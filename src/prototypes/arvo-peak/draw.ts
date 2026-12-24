@@ -287,10 +287,10 @@ function drawRoads(ctx: Ctx, game: Game, view: View): void {
       ctx.arc(at.x, at.y, 0.4, 0, 7);
       ctx.stroke();
     }
-    if (game.city.weather === 'flood' && game.weather !== 'clear' && game.floods(cell)) {
+    if (game.weather !== 'clear' && game.exposed(cell)) {
       const pulse = view.reduced ? 0.5 : 0.5 + 0.2 * Math.sin(view.clock * 5);
       ctx.globalAlpha = game.weather === 'on' ? 0.72 : pulse;
-      ctx.fillStyle = '#5f9dbd';
+      ctx.fillStyle = game.city.weather === 'wind' ? '#d9a441' : '#5f9dbd';
       disc(ctx, at.x, at.y, 0.62);
       ctx.globalAlpha = 1;
     }
@@ -477,6 +477,7 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
   if (game.city.weather === 'heat') return wash('255 190 40', 0.14);
+  if (game.city.weather === 'wind') return drawWind(ctx, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';
   ctx.lineWidth = 1.2;
@@ -488,6 +489,23 @@ function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alp
     const y = ((noise(i + 500) + t * (1.1 + noise(i + 900) * 0.5)) % 1) * (view.height + 40) - 20;
     ctx.moveTo(x, y);
     ctx.lineTo(x - 4, y + 13);
+  }
+  ctx.stroke();
+}
+
+/** Long gusts running off the Hills, east to west. */
+function drawWind(ctx: Ctx, view: View): void {
+  ctx.strokeStyle = 'rgb(255 250 235 / 50%)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  const count = Math.round((view.width * view.height) / 16000);
+  const t = view.reduced ? 0 : view.clock;
+  for (let i = 0; i < count; i++) {
+    const length = 30 + noise(i + 300) * 50;
+    const x = (1 - ((noise(i) + t * (0.3 + noise(i + 900) * 0.25)) % 1)) * (view.width + 160) - 80;
+    const y = noise(i + 500) * view.height;
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + length * 0.3, y - 7, x + length * 0.6, y + 7, x + length, y);
   }
   ctx.stroke();
 }

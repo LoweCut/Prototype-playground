@@ -13,7 +13,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind';
 type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -29,7 +29,7 @@ export interface City {
 }
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Perth', 'Adelaide', 'Hobart', 'Canberra', 'Darwin'];
+export const PLANNED = ['Perth', 'Hobart', 'Canberra', 'Darwin'];
 
 export const CITIES: City[] = [
   {
@@ -162,6 +162,50 @@ export const CITIES: City[] = [
       beach: [['South Bank', 7, 10], ['Sandgate', 8, 0], ['Manly Harbour', 13, 9], ['Wellington Point', 15, 11]],
       shops: [['Chermside', 6, 3], ['Garden City', 9, 15], ['Mt Ommaney', 2, 14]],
       footy: [['The Gabba', 9, 11], ['Lang Park', 5, 7], ['Nathan', 7, 13]],
+    },
+  },
+  {
+    id: 'adelaide',
+    name: 'Adelaide',
+    blurb: 'Squeezed between the gulf and the Hills. Evening gully winds slow roads through the bush.',
+    weather: 'wind',
+    bridges: 4,
+    colors: {
+      land: '#e3d5a0', land2: '#dccc92', bush: '#9aa468', tree: '#5d7340',
+      sand: '#fdf3d6', shallow: '#74bfc4', water: '#3c7fa3',
+    },
+    map: [
+      '~~~~~.........^^',
+      '~~..~.........^^',
+      '~..~~........^^^',
+      '~..~........^^^^',
+      '~..~.........^^^',
+      '~..~.........^^^',
+      '~..........~..^^',
+      '~.........~..^^^',
+      '~.........~.^^^^',
+      '~.....~~~~..^^^^',
+      '~....~~.....^^^^',
+      '~~~~~.......^^^^',
+      '~~..........^^^^',
+      '~~.........^^^^^',
+      '~~~........^..^^',
+      '~~~.......^^...^',
+      '~~~~.....^^....^',
+      '~~~.....^^^...^^',
+      '~~~~...^^^^..^^^',
+    ],
+    suburbs: [
+      ['Norwood', 9, 11], ['Prospect', 6, 7], ['Unley', 7, 13], ['Port Adelaide', 4, 5],
+      ['Largs Bay', 2, 2], ['Woodville', 3, 7], ['Salisbury', 9, 0], ['Golden Grove', 12, 2],
+      ['Ingle Farm', 9, 3], ['Klemzig', 8, 7], ['Magill', 11, 9], ['Burnside', 10, 12],
+      ['Mitcham', 8, 14], ['Edwardstown', 6, 14], ['Blackwood', 7, 16], ['Stirling', 12, 16],
+    ],
+    places: {
+      work: [['The CBD', 7, 11], ['Mawson Lakes', 7, 3], ['The Airport', 4, 12]],
+      beach: [['Glenelg', 3, 14], ['Henley Beach', 1, 10], ['Semaphore', 1, 4], ['Brighton', 3, 17]],
+      shops: [['Central Market', 6, 12], ['Tea Tree Plaza', 12, 5], ['Marion', 5, 16]],
+      footy: [['Adelaide Oval', 7, 8], ['Alberton', 3, 6], ['Norwood Oval', 10, 10]],
     },
   },
 ];

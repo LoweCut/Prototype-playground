@@ -3,7 +3,7 @@ import type { PrototypeMeta } from '../../shell/types';
 export default {
   title: 'Arvo Peak',
   description:
-    'Draw the roads that get Sydney, Melbourne and Brisbane to work, the beach, the shops and the footy before they lose patience.',
+    'Draw the roads that get Sydney, Melbourne, Brisbane and Adelaide to work, the beach, the shops and the footy before they lose patience.',
   emoji: '🛣️',
   created: '2026-12-24',
 } satisfies PrototypeMeta;
