@@ -13,9 +13,9 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor';
 export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass';
-type Site = [name: string, col: number, row: number];
+export type Site = [name: string, col: number, row: number];
 
 export interface City {
   id: string;
@@ -43,10 +43,13 @@ export interface City {
 
 const KIND_NAMES: Record<Kind, string> = { work: 'Work', beach: 'Beach', shops: 'Shops', footy: 'Footy' };
 export const kindName = (kind: Kind, city?: City): string => city?.kinds?.[kind]?.name ?? KIND_NAMES[kind];
+/** What later places are called, after the nearest town: "Morley Oval". */
+const EXTRA_NAMES: Record<Kind, string> = { work: 'Offices', beach: 'Beach', shops: 'Shops', footy: 'Oval' };
+export const extraName = (kind: Kind, city: City): string => city.kinds?.[kind]?.name ?? EXTRA_NAMES[kind];
 export const homeName = (city: City): string => city.home ?? 'suburb';
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Perth', 'Canberra', 'Darwin'];
+export const PLANNED = ['Canberra', 'Darwin'];
 
 export const CITIES: City[] = [
   {
@@ -315,9 +318,53 @@ export const CITIES: City[] = [
     },
   },
   {
+    id: 'perth',
+    name: 'Perth',
+    blurb: 'Long and thin, split by the Swan. The Fremantle Doctor blows in to cool tempers.',
+    weather: 'doctor',
+    bridges: 5,
+    colors: {
+      land: '#efdcb4', land2: '#e8d2a3', bush: '#a8ae7e', tree: '#66804f',
+      sand: '#fffaf0', shallow: '#5cc3cf', water: '#1f7fa8',
+    },
+    map: [
+      '~~~..........^^^',
+      '~~~...........^^',
+      '~~............^^',
+      '~~..........~.^^',
+      '~~..........~.^^',
+      '~~.........~..^^',
+      '~~........~...^^',
+      '~~......~~....^^',
+      '~~.....~~.....^^',
+      '~~..~~~~.......^',
+      '~~~~~..~~......^',
+      '~~.......~....^^',
+      '~~........~...^^',
+      '~~............^^',
+      '~~~...........^^',
+      '~~~...........^^',
+      '~~............^^',
+      '~.............^^',
+      '~~...........^^^',
+    ],
+    suburbs: [
+      ['Subiaco', 5, 7], ['Claremont', 4, 8], ['Victoria Park', 9, 9], ['Joondalup', 4, 1],
+      ['Wanneroo', 6, 1], ['Ellenbrook', 11, 1], ['Morley', 9, 5], ['Midland', 13, 5],
+      ['Kalamunda', 13, 8], ['Cannington', 10, 10], ['Applecross', 6, 10], ['Cockburn', 6, 13],
+      ['Armadale', 13, 13], ['Rockingham', 3, 17], ['Kwinana', 5, 16], ['Canning Vale', 9, 13],
+    ],
+    places: {
+      work: [['The CBD', 7, 7], ['The Airport', 12, 7], ['Henderson', 3, 14]],
+      beach: [['Cottesloe', 2, 9], ['Scarborough', 2, 5], ['Hillarys', 2, 2], ['Coogee Beach', 2, 13]],
+      shops: [['Fremantle Markets', 2, 11], ['Karrinyup', 4, 4], ['Booragoon', 5, 11]],
+      footy: [['Perth Stadium', 10, 7], ['Leederville Oval', 6, 6], ['Fremantle Oval', 3, 12]],
+    },
+  },
+  {
     id: 'australia',
     name: 'Australia',
-    blurb: 'The whole country, with its cities as outposts. Cyclones batter the roads up north.',
+    blurb: 'The whole country, with its cities as outposts. Cyclones roll in off the coast and slow roads in their path.',
     weather: 'cyclone',
     bridges: 4,
     island: true,

@@ -9,9 +9,9 @@ import type { MountContext } from '../../shell/types';
 import { Sound } from './audio';
 import { CITIES, COLS, KINDS, PLANNED, ROWS, homeName, kindName, type City } from './cities';
 import {
-  MAP_HEIGHT, MAP_WIDTH, cellFrom, cellsBetween, drawBadge, drawGame, drawTerrain, type View,
+  MAP_HEIGHT, MAP_WIDTH, W, cellFrom, cellsBetween, drawBadge, drawGame, drawTerrain, type View,
 } from './draw';
-import { GRANTS, Game, NEIGHBOURS, cellAt, type GameEvent, type GrantId } from './sim';
+import { FULL, GRANTS, Game, NEIGHBOURS, cellAt, type GameEvent, type GrantId } from './sim';
 import css from './style.css?inline';
 
 type Tool = 'road' | 'freeway' | 'roundabout' | 'erase';
@@ -28,7 +28,8 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
   freeways: [`${GRANTS.freeways} freeway upgrades`, 'Paint over roads: faster, and safe from most weather'],
 };
 const WEATHER_TEXT = {
-  cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Northern roads are much slower.', 'The cyclone has blown out.'],
+  doctor: ['A sea breeze is building off Freo.', 'The Fremantle Doctor’s in! Everyone’s patience recovers.', 'The Doctor has gone home.'],
+  cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Roads underneath it are much slower.', 'The cyclone has blown out.'],
   blizzard: ['Cloud’s rolling in. Snow soon.', 'Blizzard! Only freeways are ploughed.', 'The blizzard has cleared.'],
   fog: ['Fog’s forming upriver.', 'The Bridgewater Jerry’s in! Bridges and riverside roads are slower.', 'The fog has lifted.'],
   surf: ['Swell’s building. Beach traffic soon.', 'Surf’s up! Everyone wants the beach.', 'The swell has dropped.'],
@@ -145,31 +146,54 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   // ---------- View ----------
 
   const view: View = {
-    width: 0, height: 0, ratio: 1, camera: { scale: 1, x: 0, y: 0 }, cursor: null, drawing: false, clock: 0,
+    width: 0, height: 0, ratio: 1, camera: { scale: 1, x: 0, y: 0 }, bounds: FULL, cursor: null, drawing: false, clock: 0,
     reduced: reducedMotion.matches, puffs: [],
   };
   reducedMotion.addEventListener('change', () => (view.reduced = reducedMotion.matches), { signal });
   let zoom = 1;
 
-  const fitScale = () => Math.min(view.width / MAP_WIDTH, view.height / (MAP_HEIGHT + 0.8));
+  const fit = (cols: number, rows: number) => Math.min(view.width / (cols * W), view.height / (rows * W + 0.8));
+  const fitScale = () => fit(view.bounds.right - view.bounds.left, view.bounds.bottom - view.bounds.top);
+  /** The closest view is the same however far the city has spread. */
+  const maxZoom = () => Math.max(1, (MAX_ZOOM * fit(COLS, ROWS)) / fitScale());
 
-  /** Keep the map in frame: centred when it fits, otherwise no gap past its edges. */
+  /** Keep the open land in frame: centred when it fits, otherwise no gap past its edges. */
   function setCamera(x: number, y: number): void {
     const { camera, width, height } = view;
     camera.scale = fitScale() * zoom;
-    const hold = (at: number, size: number, room: number) =>
-      size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, at));
-    camera.x = hold(x, MAP_WIDTH * camera.scale, width);
-    camera.y = hold(y, (MAP_HEIGHT + 0.4) * camera.scale, height);
+    const { left, top, right, bottom } = view.bounds;
+    const hold = (at: number, from: number, to: number, room: number) => {
+      const start = from * camera.scale;
+      const size = (to - from) * camera.scale;
+      return size <= room ? (room - size) / 2 - start : Math.min(-start, Math.max(room - size - start, at));
+    };
+    camera.x = hold(x, left * W, right * W, width);
+    camera.y = hold(y, top * W, bottom * W + 0.4, height);
     terrainStale = true;
   }
 
   function zoomAt(x: number, y: number, factor: number): void {
     const { camera } = view;
-    const next = Math.min(MAX_ZOOM, Math.max(1, zoom * factor));
+    const next = Math.min(maxZoom(), Math.max(1, zoom * factor));
     const ratio = next / zoom;
     zoom = next;
     setCamera(x - (x - camera.x) * ratio, y - (y - camera.y) * ratio);
+  }
+
+  /** Ease out to the city's new edge, but never under a finger that's drawing. */
+  function followSpread(dt: number): void {
+    const from = view.bounds;
+    const to = game.bounds;
+    if (from === to || pointers.size > 0) return;
+    const sides = ['left', 'top', 'right', 'bottom'] as const;
+    const ease = 1 - Math.exp(-dt * 3);
+    const next = { ...from };
+    for (const side of sides) next[side] += (to[side] - from[side]) * ease;
+    const { scale, x, y } = view.camera;
+    view.bounds = view.reduced || sides.every((side) => Math.abs(to[side] - next[side]) < 0.02) ? to : next;
+    // Someone zoomed in stays exactly where they are.
+    if (zoom > 1) zoom = Math.max(1, scale / fitScale());
+    setCamera(x, y);
   }
 
   const resizer = new ResizeObserver(() => {
@@ -252,6 +276,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       if (result === 'no-roads') problem = game.stock.roads > 0 ? 'Rough country takes 2 roads per tile.' : 'No roads left. Erase some or wait for tomorrow.';
       if (result === 'no-bridges') problem = 'No bridges left. Go around, or ask for more at dawn.';
       if (result === 'blocked') problem = 'Another road is in the way. Go around it.';
+      if (result === 'outside') problem = 'That’s past the edge of town. It spreads as more people head out.';
       if (result === 'zoned') problem = 'That lot is set aside. Go around it.';
     } else if (tool === 'freeway') {
       const result = game.addFreeway(cell);
@@ -365,14 +390,15 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   canvas.addEventListener('keydown', (event) => {
     if (mode !== 'playing' || event.ctrlKey || event.metaKey || event.altKey) return;
-    const cell = view.cursor ?? cellAt(COLS >> 1, ROWS >> 1);
+    const { left, top, right, bottom } = game.bounds;
+    const cell = view.cursor ?? cellAt((left + right) >> 1, (top + bottom) >> 1);
     const row = Math.floor(cell / COLS);
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[event.key];
     if (step !== undefined) {
       event.preventDefault();
       const next = cell + step;
       const sameRow = Math.floor(next / COLS) === row;
-      if (next < 0 || next >= COLS * ROWS || (Math.abs(step) === 1 && !sameRow)) return;
+      if (!game.inside(next) || (Math.abs(step) === 1 && !sameRow)) return;
       view.cursor = next;
       if (view.drawing && NEIGHBOURS[cell]!.includes(next)) {
         useTool(cell, next);
@@ -443,7 +469,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       art.setAttribute('aria-hidden', 'true');
       const scale = 320 / MAP_WIDTH;
       drawTerrain(art.getContext('2d')!, option, {
-        width: 320, height: 240, ratio: 1, camera: { scale, x: 0, y: (240 - MAP_HEIGHT * scale) / 2 },
+        width: 320, height: 240, ratio: 1, bounds: FULL, camera: { scale, x: 0, y: (240 - MAP_HEIGHT * scale) / 2 },
       });
       const best = readBest(option);
       const card = el(
@@ -467,7 +493,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     show(
       panel(
         'Pick a city',
-        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
+        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. The more orders come in, the further the city spreads. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
         legend(),
         cards,
         el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`),
@@ -564,6 +590,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     city = next;
     game = new Game(city);
     zoom = 1;
+    view.bounds = game.bounds;
     view.puffs = [];
     view.cursor = null;
     setCamera(0, 0);
@@ -599,8 +626,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       view.puffs.push({ cell: building.cell, good: false, age: 0 });
       say(urgent ? `${building.name} is nearly out of patience!` : `People are taking too long to reach ${building.name}.`, urgent);
     } else if (event.type === 'warning') say(weather[0]!);
-    else if (event.type === 'weather') say(weather[1]!, true);
+    else if (event.type === 'weather') say(weather[1]!, !game.soothed);
     else if (event.type === 'cleared') say(weather[2]!);
+    else if (event.type === 'spread') say(event.full ? `That’s all of ${city.name} open for building.` : `${city.name} is spreading. There’s more room to build.`);
     else if (event.type === 'dawn') showDawn(event.offers);
     else if (event.type === 'over') showOver(event.building.name);
   }
@@ -617,6 +645,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       game.step(STEP);
       for (const event of game.events.splice(0)) handle(event);
     }
+    followSpread(dt);
     updateHud();
     draw();
     frame = mode === 'playing' ? requestAnimationFrame(tick) : 0;

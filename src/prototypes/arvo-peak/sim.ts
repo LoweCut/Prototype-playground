@@ -1,4 +1,4 @@
-import { COLS, KINDS, ROWS, type City, type Kind } from './cities';
+import { COLS, KINDS, ROWS, extraName, type City, type Kind, type Site } from './cities';
 
 export const DAY = 110; // seconds from 6 am to 10 pm
 const GAP = 0.34; // cells between cars
@@ -11,10 +11,34 @@ const DRAIN = 0.4; // patience a place loses each second per late job
 const MAX_DRAIN = 1.2;
 const CALM = 0.6; // patience regained each second while nothing is late
 const MAX_QUEUE = 10;
+const DEMAND = 1.12; // times as many orders each day
 const CARS = 2; // at each home
-/** Cyclones reach this far down the map. */
-export const CYCLONE_ROWS = 6;
+const CYCLONE_TIME = 34; // seconds to cross the map
+/** Cells from a cyclone's eye where roads are slowed. */
+export const CYCLONE_REACH = 3;
 const BAYS = 5; // cars a place can hold
+
+// Each order makes the city this much bigger, so it spreads exponentially.
+const SPREAD = 0.007;
+const START_SIZE = 9; // cells across and down, at least
+
+/** The part of the map that's open for building. `right` and `bottom` are just past the end. */
+export interface Bounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+export const FULL: Bounds = { left: 0, top: 0, right: COLS, bottom: ROWS };
+
+/** Stretch bounds to take in a cell, with a cell of margin where the map allows. */
+const around = (b: Bounds, col: number, row: number): Bounds => ({
+  left: Math.max(0, Math.min(b.left, col - 1)),
+  top: Math.max(0, Math.min(b.top, row - 1)),
+  right: Math.min(COLS, Math.max(b.right, col + 2)),
+  bottom: Math.min(ROWS, Math.max(b.bottom, row + 2)),
+});
+const areaOf = (b: Bounds) => (b.right - b.left) * (b.bottom - b.top);
 
 export interface Tile {
   freeway: boolean;
@@ -73,11 +97,13 @@ export type GameEvent =
   /** A place's patience has dropped below half, or to its last quarter. */
   | { type: 'impatient'; building: Building; urgent: boolean }
   | { type: 'warning' | 'weather' | 'cleared' }
+  /** There's more land to build on, for the first time or the last. */
+  | { type: 'spread'; full: boolean }
   | { type: 'dawn'; offers: GrantId[] }
   | { type: 'over'; building: Building };
 
 /** Why a road couldn't go somewhere, or 'ok' / 'same' when nothing changed. */
-export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned' | 'blocked';
+export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned' | 'blocked' | 'outside';
 
 export const cellAt = (col: number, row: number) => row * COLS + col;
 const cellCount = COLS * ROWS;
@@ -125,15 +151,25 @@ export class Game {
   weather: 'clear' | 'warning' | 'on' = 'clear';
   events: GameEvent[] = [];
 
+  bounds: Bounds;
+
   private clock = 0;
+  /** Everything ever asked for, which is what makes the city spread. */
+  private orders = 0;
+  private startBounds: Bounds;
+  private startArea: number;
+  /** How far the bounds have gone from where they started to the full map. */
+  private spread = 0;
   private lanes = new Map<number, Car[]>();
   private ready = new Map<number, number>();
-  private suburbs: [string, number, number][];
+  private suburbs: Site[];
   private places: City['places'];
   private nextSuburb = 40;
   private nextPlace = 75;
   private weatherAt = Infinity;
   private weatherLeft = 0;
+  /** Rows a cyclone starts at, bends towards and leaves by. */
+  private track: [number, number, number] = [2, 4, 5];
 
   constructor(
     readonly city: City,
@@ -154,6 +190,12 @@ export class Game {
     for (const [, col, row] of [...city.suburbs, ...KINDS.flatMap((k) => city.places[k])]) {
       this.zoned.add(cellAt(col, row));
     }
+    let start: Bounds = { left: COLS, top: ROWS, right: 0, bottom: 0 };
+    for (const [, col, row] of [...city.suburbs.slice(0, 3), city.places.work[0]!, city.places.beach[0]!]) start = around(start, col, row);
+    while (start.right - start.left < START_SIZE) start = { ...start, left: Math.max(0, start.left - 1), right: Math.min(COLS, start.right + 1) };
+    while (start.bottom - start.top < START_SIZE) start = { ...start, top: Math.max(0, start.top - 1), bottom: Math.min(ROWS, start.bottom + 1) };
+    this.bounds = this.startBounds = start;
+    this.startArea = areaOf(start);
     this.openPlace('work');
     this.openPlace('beach');
     for (let i = 0; i < 3; i++) this.openSuburb();
@@ -172,6 +214,46 @@ export class Game {
     return this.terrain(cell) === '~';
   }
 
+  /** Whether the city has spread as far as this cell. */
+  inside(cell: number): boolean {
+    const { left, top, right, bottom } = this.bounds;
+    return colOf(cell) >= left && colOf(cell) < right && rowOf(cell) >= top && rowOf(cell) < bottom;
+  }
+
+  private updateBounds(): void {
+    const before = areaOf(this.bounds);
+    const full = areaOf(FULL);
+    if (before === full) return;
+    const target = Math.min(full, this.startArea * Math.exp(SPREAD * this.orders));
+    const s = this.startBounds;
+    const at = (t: number): Bounds => ({
+      left: Math.round(s.left * (1 - t)),
+      top: Math.round(s.top * (1 - t)),
+      right: Math.round(s.right + (COLS - s.right) * t),
+      bottom: Math.round(s.bottom + (ROWS - s.bottom) * t),
+    });
+    while (this.spread < 1 && areaOf(at(this.spread)) < target) this.spread = Math.min(1, this.spread + 0.01);
+    this.bounds = at(this.spread);
+    const after = areaOf(this.bounds);
+    if (after > before && (after === full || before === this.startArea)) this.events.push({ type: 'spread', full: after === full });
+  }
+
+  /**
+   * Take a named site from the list: the first one the city has reached or,
+   * if `stretch` is set, the nearest one, with the city growing out to it.
+   */
+  private takeSite(sites: Site[], stretch: boolean): Site | undefined {
+    let index = sites.findIndex(([, col, row]) => this.inside(cellAt(col, row)));
+    if (index < 0 && stretch && sites.length > 0) {
+      const extra = sites.map(([, col, row]) => areaOf(around(this.bounds, col, row)));
+      index = extra.indexOf(Math.min(...extra));
+      const [, col, row] = sites[index]!;
+      this.startBounds = around(this.startBounds, col, row);
+      this.updateBounds();
+    }
+    return index < 0 ? undefined : sites.splice(index, 1)[0];
+  }
+
   linksOf(cell: number): Set<number> {
     let set = this.links.get(cell);
     if (!set) this.links.set(cell, (set = new Set()));
@@ -180,7 +262,7 @@ export class Game {
 
   /**
    * Road this city's weather slows: low road beside water in a flood, any road
-   * in a blizzard, northern road in a cyclone, road
+   * in a blizzard, road under a cyclone, road
    * through bush in a gully wind. Bridges and freeways are safe from both, but
    * not from fog, which settles on the water and everything beside it.
    */
@@ -191,7 +273,10 @@ export class Game {
     if (this.city.weather === 'fog') return this.isWater(cell) || byWater();
     if (tile.freeway) return false;
     if (this.city.weather === 'blizzard') return true; // only freeways get ploughed
-    if (this.city.weather === 'cyclone') return rowOf(cell) <= CYCLONE_ROWS;
+    if (this.city.weather === 'cyclone') {
+      const eye = this.cyclone;
+      return !!eye && Math.hypot(colOf(cell) - eye.col, rowOf(cell) - eye.row) <= CYCLONE_REACH;
+    }
     if (this.city.weather === 'wind') return this.terrain(cell) === '^';
     return this.city.weather === 'flood' && !this.isWater(cell) && byWater();
   }
@@ -209,7 +294,7 @@ export class Game {
   join(a: number, b: number): BuildResult {
     const result = this.connect(a, b);
     if (result !== 'blocked') return result;
-    const via = corners(a, b).filter((c) => !this.zoned.has(c) && !this.buildings.has(c));
+    const via = corners(a, b).filter((c) => this.inside(c) && !this.zoned.has(c) && !this.buildings.has(c));
     const bare = (c: number) => (this.tiles.has(c) ? 0 : 1);
     via.sort((c, d) => bare(c) - bare(d));
     if (via[0] === undefined) return 'blocked';
@@ -220,6 +305,7 @@ export class Game {
   /** Join two neighbouring cells, paving either one if it's bare. */
   connect(a: number, b: number): BuildResult {
     if (this.linksOf(a).has(b)) return 'same';
+    if (!this.inside(a) || !this.inside(b)) return 'outside';
     if (this.zoned.has(a) || this.zoned.has(b)) return 'zoned';
     if (this.isBlocked(a, b)) return 'blocked';
     let roads = 0;
@@ -328,17 +414,14 @@ export class Game {
     this.nextSuburb -= dt;
     if (this.nextSuburb <= 0) {
       this.openSuburb();
-      this.nextSuburb = 42;
+      this.nextSuburb = Math.max(24, 42 - this.day * 2);
     }
     this.nextPlace -= dt;
     if (this.nextPlace <= 0) {
-      const count = (kind: Kind) => this.city.places[kind].length - this.places[kind].length;
-      const options = KINDS.filter((kind) => this.places[kind].length > 0);
-      // Shops then footy arrive first; after that, whichever there's least of.
-      options.sort((a, b) => count(a) - count(b) || KINDS.indexOf(a) - KINDS.indexOf(b));
-      // Leave enough homes to go round.
-      if (options[0] && this.suburbs.length > 0) this.openPlace(options[0]);
-      this.nextPlace = 85;
+      // Shops then footy arrive first; after that, take turns so every kind keeps growing.
+      const [kind] = [...KINDS].sort((a, b) => this.count(a, false) - this.count(b, false));
+      this.openPlace(kind!);
+      this.nextPlace = Math.max(45, 85 - this.day * 5);
     }
   }
 
@@ -348,23 +431,52 @@ export class Game {
 
   /** Open a home for whichever open kind has the fewest homes per place. */
   private openSuburb(): void {
-    const site = this.suburbs.shift();
-    if (!site) return;
     const need = (kind: Kind) => this.count(kind, true) / this.count(kind, false);
     const kinds = KINDS.filter((kind) => this.count(kind, false) > 0).sort((a, b) => need(a) - need(b));
-    this.open(site, 'suburb', kinds[0]!);
+    const site = this.takeSite(this.suburbs, false) ?? this.findSite('suburb', kinds[0]!) ?? this.takeSite(this.suburbs, true);
+    if (site) this.open(site, 'suburb', kinds[0]!);
   }
 
   private openPlace(kind: Kind): void {
-    const [site, ...rest] = this.places[kind];
-    this.places[kind] = rest;
+    const sites = this.places[kind];
+    const first = this.count(kind, false) === 0;
+    const site = this.takeSite(sites, first) ?? this.findSite(kind, kind) ?? this.takeSite(sites, true);
     if (!site) return;
     this.open(site, kind, kind);
     // The first of its kind needs somebody to go there.
     if (this.clock > 0 && this.count(kind, true) === 0) this.openSuburb();
   }
 
-  private open([name, col, row]: [string, number, number], kind: Building['kind'], serves: Kind): void {
+  /**
+   * Somewhere free for the city to grow once its named sites are used up: open
+   * land with room around it, a fair drive from what it needs to reach.
+   */
+  private findSite(kind: Building['kind'], serves: Kind): Site | null {
+    const all = [...this.buildings.values()];
+    const names = new Set(all.map((b) => b.name));
+    const partners = all.filter((b) => b.serves === serves && (b.kind === 'suburb') !== (kind === 'suburb'));
+    const gap = (cell: number, b: Building) => Math.hypot(colOf(cell) - colOf(b.cell), rowOf(cell) - rowOf(b.cell));
+    // Real beaches need water. Perisher's slopes don't.
+    const coastal = kind === 'beach' && !this.city.kinds?.beach;
+    const sites: Site[] = [];
+    for (let cell = 0; cell < cellCount; cell++) {
+      if (!this.inside(cell) || this.terrain(cell) !== '.' || this.tiles.has(cell) || this.zoned.has(cell) || this.buildings.has(cell)) continue;
+      const near = NEIGHBOURS[cell]!;
+      if (near.some((n) => this.buildings.has(n)) || (coastal && !near.some((n) => this.isWater(n)))) continue;
+      if (near.filter((n) => !this.isWater(n) && !this.zoned.has(n)).length < 3) continue;
+      if (partners.length > 0 && !partners.some((b) => gap(cell, b) >= 2 && gap(cell, b) <= 6)) continue;
+      const [town] = all.filter((b) => b.kind === 'suburb' && !/ (North|South|East|West)$/.test(b.name)).sort((a, b) => gap(cell, a) - gap(cell, b));
+      if (!town) continue;
+      const across = colOf(cell) - colOf(town.cell);
+      const down = rowOf(cell) - rowOf(town.cell);
+      const side = Math.abs(across) > Math.abs(down) ? (across > 0 ? 'East' : 'West') : down > 0 ? 'South' : 'North';
+      const name = `${town.name} ${kind === 'suburb' ? side : extraName(kind, this.city)}`;
+      if (!names.has(name)) sites.push([name, colOf(cell), rowOf(cell)]);
+    }
+    return sites[Math.floor(this.random() * sites.length)] ?? null;
+  }
+
+  private open([name, col, row]: Site, kind: Building['kind'], serves: Kind): void {
     const cell = cellAt(col, row);
     const building: Building = {
       cell, name, kind, serves, born: this.clock, carsHome: CARS, queue: [],
@@ -376,7 +488,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, blizzard: 9 + this.random() * 5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, blizzard: 9 + this.random() * 5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -388,7 +500,8 @@ export class Game {
     } else if (this.time >= this.weatherAt) {
       this.weatherAt = Infinity;
       this.weather = 'on';
-      this.weatherLeft = this.city.weather === 'heat' || this.city.weather === 'surf' ? 24 : 14;
+      this.weatherLeft = { heat: 24, surf: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
+      this.track = [1 + this.random() * 3, 3 + this.random() * 6, 2 + this.random() * 7];
       this.events.push({ type: 'weather' });
     } else if (this.weather === 'clear' && this.time >= this.weatherAt - 6) {
       this.weather = 'warning';
@@ -396,9 +509,22 @@ export class Game {
     }
   }
 
+  /** The eye of the cyclone, in cells. It curves in from the Coral Sea and out to the west. */
+  get cyclone(): { col: number; row: number } | null {
+    if (this.weather !== 'on' || this.city.weather !== 'cyclone') return null;
+    const t = 1 - this.weatherLeft / CYCLONE_TIME;
+    const [start, middle, end] = this.track;
+    return { col: 17 - 19 * t, row: start * (1 - t) ** 2 + middle * 2 * t * (1 - t) + end * t ** 2 };
+  }
+
   private clearWeather(): void {
     this.weather = 'clear';
     this.events.push({ type: 'cleared' });
+  }
+
+  /** A cool breeze: patience recovers everywhere, even where jobs are late. */
+  get soothed(): boolean {
+    return this.weather === 'on' && this.city.weather === 'doctor';
   }
 
   /** Heat or good surf is sending everyone to the beach. */
@@ -415,10 +541,9 @@ export class Game {
     return 0.4 + (demand(kind, this.hour) + early) * 0.6 * love;
   }
 
-  /** Demand creeps up at first, then climbs, so every run ends eventually. */
+  /** Demand grows by the same share each day, so every run ends eventually. */
   private get growth(): number {
-    const days = this.day - 1;
-    return 1 + 0.15 * days + 0.04 * days ** 2;
+    return DEMAND ** (this.day - 1);
   }
 
   private updatePlaces(dt: number): void {
@@ -426,7 +551,11 @@ export class Game {
       if (place.kind === 'suburb') continue;
       place.nextJob -= dt * this.bustle(place.kind) * this.growth;
       if (place.nextJob <= 0) {
-        if (place.queue.length < MAX_QUEUE) place.queue.push({ age: 0, fair: this.fairTime(place), taken: false });
+        if (place.queue.length < MAX_QUEUE) {
+          place.queue.push({ age: 0, fair: this.fairTime(place), taken: false });
+          this.orders++;
+          this.updateBounds();
+        }
         place.nextJob = 6 + this.random() * 4;
       }
       for (const job of place.queue) job.age += dt;
@@ -461,7 +590,7 @@ export class Game {
       if (b.kind === 'suburb') continue;
       b.late = b.queue.filter((job) => job.age > job.fair).length;
       const before = b.patience;
-      const change = b.late > 0 ? -Math.min(MAX_DRAIN, b.late * DRAIN) : CALM;
+      const change = this.soothed ? CALM * 3 : b.late > 0 ? -Math.min(MAX_DRAIN, b.late * DRAIN) : CALM;
       b.patience = Math.min(100, Math.max(0, before + change * dt));
       if (b.patience === 0) return b;
       for (const mark of [50, 25]) {

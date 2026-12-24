@@ -1,8 +1,8 @@
 import { COLS, ROWS, type City, type Glyph, type Kind, type Weather } from './cities';
-import { CYCLONE_ROWS, NEIGHBOURS, cellAt, type Building, type Car, type Game } from './sim';
+import { CYCLONE_REACH, NEIGHBOURS, cellAt, type Bounds, type Building, type Car, type Game } from './sim';
 
 /** Map units per cell. The camera turns units into pixels. */
-const W = 1.7;
+export const W = 1.7;
 export const MAP_WIDTH = COLS * W;
 export const MAP_HEIGHT = ROWS * W;
 
@@ -39,6 +39,8 @@ export interface View {
   height: number;
   ratio: number;
   camera: Camera;
+  /** The open part of the map as drawn, easing towards the game's. */
+  bounds: Bounds;
   /** Cell under the pointer or keyboard cursor. */
   cursor: number | null;
   drawing: boolean;
@@ -209,7 +211,7 @@ function outlinesOf(city: City): { water: Path2D; bush: Path2D } {
 }
 
 /** Land and water, running past the grid so the map fills any screen. */
-export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'height' | 'ratio' | 'camera'>): void {
+export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'height' | 'ratio' | 'camera' | 'bounds'>): void {
   const { width, height, ratio, camera } = view;
   const { colors } = city;
   const { water, bush } = outlinesOf(city);
@@ -274,11 +276,12 @@ export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'he
   ctx.stroke(water);
   ctx.restore();
 
-  // Beyond the council boundary you can't build, so it's washed out.
-  ctx.fillStyle = 'rgb(255 255 255 / 24%)';
+  // Beyond the edge of town you can't build, so it's washed out.
+  ctx.fillStyle = 'rgb(255 255 255 / 34%)';
   ctx.beginPath();
   ctx.rect(-PAD_X * W, -PAD_Y * W, (COLS + PAD_X * 2) * W, (ROWS + PAD_Y * 2) * W);
-  ctx.roundRect(0, 0, MAP_WIDTH, MAP_HEIGHT, 0.8);
+  const { left, top, right, bottom } = view.bounds;
+  ctx.roundRect(left * W, top * W, (right - left) * W, (bottom - top) * W, 0.8);
   ctx.fill('evenodd');
 }
 
@@ -346,7 +349,7 @@ function drawZones(ctx: Ctx, game: Game): void {
   ctx.setLineDash([0.16, 0.2]);
   ctx.beginPath();
   for (const cell of game.zoned) {
-    plate(ctx, cellCentre(cell), 0.46);
+    if (game.inside(cell)) plate(ctx, cellCentre(cell), 0.46);
   }
   ctx.stroke();
   ctx.setLineDash([]);
@@ -746,10 +749,11 @@ function drawNames(ctx: Ctx, game: Game, view: View): void {
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
   if (game.beachRush) return wash('255 190 40', 0.14);
-  if (game.city.weather === 'wind') return drawWind(ctx, view);
+  if (game.city.weather === 'wind') return drawWind(ctx, view, -1);
+  if (game.soothed) return drawWind(ctx, view, 1);
   if (game.city.weather === 'fog') return drawFog(ctx, game.city, view);
   if (game.city.weather === 'blizzard') return drawSnow(ctx, view, wash);
-  if (game.city.weather === 'cyclone') return drawCyclone(ctx, view);
+  if (game.city.weather === 'cyclone') return drawCyclone(ctx, game, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';
   ctx.lineWidth = 1.2;
@@ -785,18 +789,21 @@ function drawSnow(ctx: Ctx, view: View, wash: (color: string, alpha: number) => 
   ctx.stroke();
 }
 
-/** A slow spiral over the north. Storms down here turn clockwise. */
-function drawCyclone(ctx: Ctx, view: View): void {
+/** A spiral following the cyclone's eye. Storms down here turn clockwise. */
+function drawCyclone(ctx: Ctx, game: Game, view: View): void {
+  const eye = game.cyclone;
+  if (!eye) return;
   const { camera, ratio } = view;
   ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
-  const reach = (CYCLONE_ROWS + 1) * W;
-  const shade = ctx.createLinearGradient(0, 0, 0, reach);
-  shade.addColorStop(0, 'rgb(40 55 80 / 38%)');
-  shade.addColorStop(0.8, 'rgb(40 55 80 / 26%)');
+  ctx.translate((eye.col + 0.5) * W, (eye.row + 0.5) * W);
+  // The dark patch covers the roads it slows, with a soft edge just outside.
+  const reach = (CYCLONE_REACH + 0.9) * W;
+  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, reach);
+  shade.addColorStop(0, 'rgb(40 55 80 / 46%)');
+  shade.addColorStop(0.8, 'rgb(40 55 80 / 34%)');
   shade.addColorStop(1, 'rgb(40 55 80 / 0%)');
   ctx.fillStyle = shade;
-  ctx.fillRect(-PAD_X * W, -PAD_Y * W, (COLS + PAD_X * 2) * W, PAD_Y * W + reach);
-  ctx.translate(10 * W, 3.2 * W);
+  disc(ctx, 0, 0, reach);
   ctx.rotate(view.reduced ? 0 : view.clock * 1.3);
   ctx.fillStyle = 'rgb(245 250 255 / 62%)';
   for (let arm = 0; arm < 4; arm++) {
@@ -827,8 +834,8 @@ function drawFog(ctx: Ctx, city: City, view: View): void {
   }
 }
 
-/** Long gusts running off the Hills, east to west. */
-function drawWind(ctx: Ctx, view: View): void {
+/** Long gusts, heading east (1) or west (-1). */
+function drawWind(ctx: Ctx, view: View, way: 1 | -1): void {
   ctx.strokeStyle = 'rgb(255 250 235 / 50%)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -836,7 +843,8 @@ function drawWind(ctx: Ctx, view: View): void {
   const t = view.reduced ? 0 : view.clock;
   for (let i = 0; i < count; i++) {
     const length = 30 + noise(i + 300) * 50;
-    const x = (1 - ((noise(i) + t * (0.3 + noise(i + 900) * 0.25)) % 1)) * (view.width + 160) - 80;
+    const run = (noise(i) + t * (0.3 + noise(i + 900) * 0.25)) % 1;
+    const x = (way > 0 ? run : 1 - run) * (view.width + 160) - 80;
     const y = noise(i + 500) * view.height;
     ctx.moveTo(x, y);
     ctx.bezierCurveTo(x + length * 0.3, y - 7, x + length * 0.6, y + 7, x + length, y);
