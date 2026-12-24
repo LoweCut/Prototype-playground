@@ -25,13 +25,15 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
   roads: [`${GRANTS.roads} extra roads`, 'For new suburbs and second routes'],
   bridges: [`${GRANTS.bridges} bridges`, 'Each one covers a tile of water'],
   roundabouts: [`${GRANTS.roundabouts} roundabouts`, 'Put on a junction so more cars get through'],
-  freeways: [`${GRANTS.freeways} freeway upgrades`, 'Paint over roads: faster, and above floodwater'],
+  freeways: [`${GRANTS.freeways} freeway upgrades`, 'Paint over roads: faster, and safe from floods and gully winds'],
 };
 const KIND_TEXT: Record<Kind, string> = { work: 'Work', beach: 'Beach', shops: 'Shops', footy: 'Footy' };
 const WEATHER_TEXT = {
+  surf: ['Swell’s building. Beach traffic soon.', 'Surf’s up! Everyone wants the beach.', 'The swell has dropped.'],
   heat: ['It’s warming up. Beach traffic soon.', 'Scorcher! Everyone wants the beach.', 'The heat has eased.'],
   shower: ['Dark clouds. A shower’s close.', 'Shower! All roads are slower.', 'The shower has passed.'],
   flood: ['Storm coming. Low roads by the water will flood.', 'Storm! Low roads by the water are flooded.', 'The water has gone down.'],
+  wind: ['The wind’s turning. Bush roads will slow soon.', 'Gully winds! Roads through the bush are slower.', 'The wind has dropped.'],
 };
 const STEP = 1 / 30;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -242,10 +244,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     let problem = '';
     if (tool === 'road') {
       if (from === null) return;
-      const result = game.connect(from, cell);
+      const result = game.join(from, cell);
       if (result === 'ok') sound.pave();
       if (result === 'no-roads') problem = game.stock.roads > 0 ? 'Bush takes 2 roads per tile.' : 'No roads left. Erase some or wait for tomorrow.';
       if (result === 'no-bridges') problem = 'No bridges left. Go around, or ask for more at dawn.';
+      if (result === 'blocked') problem = 'Another road is in the way. Go around it.';
       if (result === 'zoned') problem = 'That lot is set aside. Go around it.';
     } else if (tool === 'freeway') {
       const result = game.addFreeway(cell);
@@ -288,7 +291,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
         x: strokeFrom.x + ((to.x - strokeFrom.x) * i) / steps,
         y: strokeFrom.y + ((to.y - strokeFrom.y) * i) / steps,
       };
-      const cell = cellUnder(point, 0.72);
+      const cell = cellUnder(point, 0.7);
       if (cell === null || cell === strokeCell) continue;
       const way = strokeCell === null ? [cell] : cellsBetween(strokeCell, cell, (c) => game.isWater(c) || game.zoned.has(c));
       for (const next of way) {

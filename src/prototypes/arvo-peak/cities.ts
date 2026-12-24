@@ -2,9 +2,8 @@
  * City maps. To add a city, append to CITIES: everything else (menu card, best
  * score, weather) reads from here.
  *
- * `map` is ROWS strings of COLS characters on a hex grid where odd rows sit
- * half a cell to the right: `.` land, `^` bush (costs double), `~` water (needs
- * a bridge). `sites` are [name, column, row]; they're on land and never share a cell.
+ * `map` is ROWS strings of COLS characters on a square grid: `.` land, `^` bush (costs double), `~` water (needs
+ * a bridge). Water that only touches at corners still joins up. `sites` are [name, column, row]; they're on land and never share a cell.
  * The first three suburbs, first work and first beach open the game, so
  * keep them close together. The rest open in random order.
  */
@@ -13,7 +12,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf';
 type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -22,6 +21,8 @@ export interface City {
   blurb: string;
   weather: Weather;
   bridges: number;
+  /** How keen people are on the beach. 1 if left out. */
+  beachLove?: number;
   colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
   map: string[];
   suburbs: Site[];
@@ -29,7 +30,7 @@ export interface City {
 }
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Perth', 'Adelaide', 'Hobart', 'Canberra', 'Darwin'];
+export const PLANNED = ['Perth', 'Hobart', 'Canberra', 'Darwin'];
 
 export const CITIES: City[] = [
   {
@@ -162,6 +163,95 @@ export const CITIES: City[] = [
       beach: [['South Bank', 7, 10], ['Sandgate', 8, 0], ['Manly Harbour', 13, 9], ['Wellington Point', 15, 11]],
       shops: [['Chermside', 6, 3], ['Garden City', 9, 15], ['Mt Ommaney', 2, 14]],
       footy: [['The Gabba', 9, 11], ['Lang Park', 5, 7], ['Nathan', 7, 13]],
+    },
+  },
+  {
+    id: 'adelaide',
+    name: 'Adelaide',
+    blurb: 'Squeezed between the gulf and the Hills. Evening gully winds slow roads through the bush.',
+    weather: 'wind',
+    bridges: 4,
+    colors: {
+      land: '#e3d5a0', land2: '#dccc92', bush: '#9aa468', tree: '#5d7340',
+      sand: '#fdf3d6', shallow: '#74bfc4', water: '#3c7fa3',
+    },
+    map: [
+      '~~~~~.........^^',
+      '~~..~.........^^',
+      '~..~~........^^^',
+      '~..~........^^^^',
+      '~..~.........^^^',
+      '~..~.........^^^',
+      '~..........~..^^',
+      '~.........~..^^^',
+      '~.........~.^^^^',
+      '~.....~~~~..^^^^',
+      '~....~~.....^^^^',
+      '~~~~~.......^^^^',
+      '~~..........^^^^',
+      '~~.........^^^^^',
+      '~~~........^..^^',
+      '~~~.......^^...^',
+      '~~~~.....^^....^',
+      '~~~.....^^^...^^',
+      '~~~~...^^^^..^^^',
+    ],
+    suburbs: [
+      ['Norwood', 9, 11], ['Prospect', 6, 7], ['Unley', 7, 13], ['Port Adelaide', 4, 5],
+      ['Largs Bay', 2, 2], ['Woodville', 3, 7], ['Salisbury', 9, 0], ['Golden Grove', 12, 2],
+      ['Ingle Farm', 9, 3], ['Klemzig', 8, 7], ['Magill', 11, 9], ['Burnside', 10, 12],
+      ['Mitcham', 8, 14], ['Edwardstown', 6, 14], ['Blackwood', 7, 16], ['Stirling', 12, 16],
+    ],
+    places: {
+      work: [['The CBD', 7, 11], ['Mawson Lakes', 7, 3], ['The Airport', 4, 12]],
+      beach: [['Glenelg', 3, 14], ['Henley Beach', 1, 10], ['Semaphore', 1, 4], ['Brighton', 3, 17]],
+      shops: [['Central Market', 6, 12], ['Tea Tree Plaza', 12, 5], ['Marion', 5, 16]],
+      footy: [['Adelaide Oval', 7, 8], ['Alberton', 3, 6], ['Norwood Oval', 10, 10]],
+    },
+  },
+  {
+    id: 'gold-coast',
+    name: 'Gold Coast',
+    blurb: 'One long strip of sand, cut up by creeks. When the surf’s up, work can wait.',
+    weather: 'surf',
+    bridges: 5,
+    beachLove: 1.25,
+    colors: {
+      land: '#f0dfae', land2: '#ebd79f', bush: '#8fb07a', tree: '#4f8a5e',
+      sand: '#fff6d8', shallow: '#6fd0c9', water: '#2a9db0',
+    },
+    map: [
+      '^....~~~~.~~~~~~',
+      '^.....~~~.~~~~~~',
+      '^......~~.~~~~~~',
+      '^^.....~~~~~~~~~',
+      '^^......~.~~~~~~',
+      '^^......~.~~~~~~',
+      '^^......~.~~~~~~',
+      '^^.....~~.~~~~~~',
+      '^^....~~..~~~~~~',
+      '^^...~~...~~~~~~',
+      '^^.~~~....~~~~~~',
+      '^^........~~~~~~',
+      '^^....~~...~~~~~',
+      '^^^........~~~~~',
+      '^^^^....~~~~~~~~',
+      '^^^^^........~~~',
+      '^^^^^^..~~~~~~~~',
+      '^^^^^^^.......~~',
+      '^^^^^^^........~',
+    ],
+    suburbs: [
+      ['Labrador', 6, 4], ['Ashmore', 5, 7], ['Isle of Capri', 7, 9], ['Nerang', 3, 8],
+      ['Runaway Bay', 6, 2], ['Coomera', 3, 0], ['Hope Island', 4, 1], ['Pacific Pines', 2, 4],
+      ['Merrimac', 4, 11], ['Varsity Lakes', 8, 13], ['Mudgeeraba', 3, 12], ['Palm Beach', 11, 15],
+      ['Elanora', 8, 15], ['Tugun', 10, 17], ['Miami', 10, 12], ['Main Beach', 9, 6],
+    ],
+    places: {
+      work: [['Southport', 7, 5], ['The Airport', 11, 18], ['Griffith Uni', 4, 5]],
+      beach: [['Surfers Paradise', 9, 8], ['Burleigh Heads', 10, 13], ['Coolangatta', 13, 17], ['Broadbeach', 9, 10]],
+      shops: [['Pacific Fair', 8, 11], ['Robina', 5, 12], ['Helensvale', 3, 2]],
+      footy: [['Carrara', 6, 10], ['Robina Stadium', 4, 13], ['Pizzey Park', 9, 12]],
     },
   },
 ];
