@@ -1,16 +1,17 @@
 import { COLS, KINDS, ROWS, type City, type Kind } from './cities';
 
-export const DAY = 72; // seconds from 6 am to 10 pm
+export const DAY = 110; // seconds from 6 am to 10 pm
 const GAP = 0.34; // cells between cars
-const SPEED = 1.9; // cells per second
+const SPEED = 1.6; // cells per second
 const FAST = 1.8; // freeway multiplier
-// A trip's fair time, from wanting to go until arriving, grows with distance.
-const FAIR_BASE = 24; // seconds
-const FAIR_PER_CELL = 1; // seconds, against about 0.5 on an empty road
-const DRAIN = 1; // patience a suburb loses each second per late trip
-const MAX_DRAIN = 2;
+// A job's fair time, from coming up until someone arrives, grows with distance.
+const FAIR_BASE = 34; // seconds
+const FAIR_PER_CELL = 1.5; // seconds, against about 0.6 on an empty road
+const DRAIN = 0.4; // patience a place loses each second per late job
+const MAX_DRAIN = 1.2;
 const CALM = 0.6; // patience regained each second while nothing is late
-const MAX_QUEUE = 8;
+const MAX_QUEUE = 10;
+const CARS = 2; // at each home
 /** Cyclones reach this far down the map. */
 export const CYCLONE_ROWS = 6;
 const BAYS = 5; // cars a place can hold
@@ -20,11 +21,13 @@ export interface Tile {
   roundabout: boolean;
 }
 
-export interface Trip {
-  kind: Kind;
+/** Something a place needs one person for. It waits there until they arrive. */
+export interface Job {
   age: number;
   /** Seconds it can take before it counts as late. */
   fair: number;
+  /** Someone's on the way. */
+  taken: boolean;
 }
 
 export interface Building {
@@ -32,15 +35,18 @@ export interface Building {
   name: string;
   kind: Kind | 'suburb';
   born: number;
-  /** Suburbs only. */
-  queue: Trip[];
+  /** The kind of place its people go to, or for a place, its own kind. */
+  serves: Kind;
+  /** Homes only. */
   carsHome: number;
-  nextTrip: number;
-  /** 0 to 100. Falls while this suburb's trips are late; at 0 the game ends. */
+  /** The rest is for places only. */
+  queue: Job[];
+  nextJob: number;
+  /** 0 to 100. Falls while jobs here are late; at 0 the game ends. */
   patience: number;
-  /** Trips running late right now, waiting or driving. */
+  /** Jobs running late right now. */
   late: number;
-  /** Places only. */
+  /** Cars here now. */
   parked: number;
 }
 
@@ -48,7 +54,7 @@ export interface Car {
   home: Building;
   place: Building;
   state: 'out' | 'parked' | 'back';
-  trip: Trip;
+  job: Job;
   path: number[];
   /** Driving from path[at] to path[at + 1], `p` of the way there. */
   at: number;
@@ -64,7 +70,7 @@ export const GRANTS: Record<GrantId, number> = { roads: 12, bridges: 2, roundabo
 export type GameEvent =
   | { type: 'opened'; building: Building }
   | { type: 'arrived'; cell: number }
-  /** A suburb's patience has dropped below half, or to its last quarter. */
+  /** A place's patience has dropped below half, or to its last quarter. */
   | { type: 'impatient'; building: Building; urgent: boolean }
   | { type: 'warning' | 'weather' | 'cleared' }
   | { type: 'dawn'; offers: GrantId[] }
@@ -124,8 +130,8 @@ export class Game {
   private ready = new Map<number, number>();
   private suburbs: [string, number, number][];
   private places: City['places'];
-  private nextSuburb = 24;
-  private nextPlace = 44;
+  private nextSuburb = 40;
+  private nextPlace = 75;
   private weatherAt = Infinity;
   private weatherLeft = 0;
 
@@ -148,9 +154,9 @@ export class Game {
     for (const [, col, row] of [...city.suburbs, ...KINDS.flatMap((k) => city.places[k])]) {
       this.zoned.add(cellAt(col, row));
     }
-    for (let i = 0; i < 3; i++) this.openSuburb();
     this.openPlace('work');
     this.openPlace('beach');
+    for (let i = 0; i < 3; i++) this.openSuburb();
     this.planWeather();
   }
 
@@ -305,7 +311,7 @@ export class Game {
     this.clock += dt;
     this.growCity(dt);
     this.updateWeather(dt);
-    this.updateSuburbs(dt);
+    this.updatePlaces(dt);
     this.moveCars(dt);
     const angry = this.updatePatience(dt);
     if (angry) {
@@ -322,7 +328,7 @@ export class Game {
     this.nextSuburb -= dt;
     if (this.nextSuburb <= 0) {
       this.openSuburb();
-      this.nextSuburb = 30;
+      this.nextSuburb = 42;
     }
     this.nextPlace -= dt;
     if (this.nextPlace <= 0) {
@@ -330,26 +336,40 @@ export class Game {
       const options = KINDS.filter((kind) => this.places[kind].length > 0);
       // Shops then footy arrive first; after that, whichever there's least of.
       options.sort((a, b) => count(a) - count(b) || KINDS.indexOf(a) - KINDS.indexOf(b));
-      if (options[0]) this.openPlace(options[0]);
-      this.nextPlace = 46;
+      // Leave enough homes to go round.
+      if (options[0] && this.suburbs.length > 0) this.openPlace(options[0]);
+      this.nextPlace = 85;
     }
   }
 
+  private count(kind: Kind, homes: boolean): number {
+    return [...this.buildings.values()].filter((b) => b.serves === kind && (b.kind === 'suburb') === homes).length;
+  }
+
+  /** Open a home for whichever open kind has the fewest homes per place. */
   private openSuburb(): void {
     const site = this.suburbs.shift();
-    if (site) this.open(site, 'suburb');
+    if (!site) return;
+    const need = (kind: Kind) => this.count(kind, true) / this.count(kind, false);
+    const kinds = KINDS.filter((kind) => this.count(kind, false) > 0).sort((a, b) => need(a) - need(b));
+    this.open(site, 'suburb', kinds[0]!);
   }
 
   private openPlace(kind: Kind): void {
     const [site, ...rest] = this.places[kind];
     this.places[kind] = rest;
-    if (site) this.open(site, kind);
+    if (!site) return;
+    this.open(site, kind, kind);
+    // The first of its kind needs somebody to go there.
+    if (this.clock > 0 && this.count(kind, true) === 0) this.openSuburb();
   }
 
-  private open([name, col, row]: [string, number, number], kind: Building['kind']): void {
+  private open([name, col, row]: [string, number, number], kind: Building['kind'], serves: Kind): void {
     const cell = cellAt(col, row);
-    const nextTrip = this.clock === 0 ? 8 + this.random() * 5 : 14;
-    const building: Building = { cell, name, kind, born: this.clock, queue: [], carsHome: 4, nextTrip, patience: 100, late: 0, parked: 0 };
+    const building: Building = {
+      cell, name, kind, serves, born: this.clock, carsHome: CARS, queue: [],
+      nextJob: this.clock === 0 ? 10 : 22, patience: 100, late: 0, parked: 0,
+    };
     this.zoned.delete(cell);
     this.buildings.set(cell, building);
     if (this.clock > 0) this.events.push({ type: 'opened', building });
@@ -386,56 +406,60 @@ export class Game {
     return this.weather === 'on' && (this.city.weather === 'heat' || this.city.weather === 'surf');
   }
 
-  private updateSuburbs(dt: number): void {
-    const open = KINDS.filter((kind) => [...this.buildings.values()].some((b) => b.kind === kind));
-    const weights = open.map((kind) => {
-      const love = kind === 'beach' ? (this.city.beachLove ?? 1) * (this.beachRush ? 2.4 : 1) : 1;
-      // Surfers don't wait for midday.
-      const early = kind === 'beach' && this.beachRush && this.city.weather === 'surf' ? 0.4 : 0;
-      return (demand(kind, this.hour) + early) * love;
-    });
-    const total = weights.reduce((sum, w) => sum + w, 0);
-    for (const suburb of this.buildings.values()) {
-      if (suburb.kind !== 'suburb') continue;
-      suburb.nextTrip -= dt * (0.35 + total * 0.65) * (1 + 0.13 * (this.day - 1));
-      if (suburb.nextTrip <= 0) {
-        let pick = this.random() * total;
-        const kind = open.find((_, i) => (pick -= weights[i]!) <= 0) ?? 'work';
-        if (suburb.queue.length < MAX_QUEUE) suburb.queue.push({ kind, age: 0, fair: this.fairTime(suburb.cell, kind) });
-        suburb.nextTrip = 7 + this.random() * 5;
+  /** How busy a kind of place is at the moment, around 0.4 to 1.5. */
+  private bustle(kind: Kind): number {
+    if (kind !== 'beach') return 0.4 + demand(kind, this.hour) * 0.6;
+    // Surfers don't wait for midday.
+    const early = this.beachRush && this.city.weather === 'surf' ? 0.4 : 0;
+    const love = (this.city.beachLove ?? 1) * (this.beachRush ? 2 : 1);
+    return 0.4 + (demand(kind, this.hour) + early) * 0.6 * love;
+  }
+
+  /** Demand creeps up at first, then climbs, so every run ends eventually. */
+  private get growth(): number {
+    const days = this.day - 1;
+    return 1 + 0.15 * days + 0.04 * days ** 2;
+  }
+
+  private updatePlaces(dt: number): void {
+    for (const place of this.buildings.values()) {
+      if (place.kind === 'suburb') continue;
+      place.nextJob -= dt * this.bustle(place.kind) * this.growth;
+      if (place.nextJob <= 0) {
+        if (place.queue.length < MAX_QUEUE) place.queue.push({ age: 0, fair: this.fairTime(place), taken: false });
+        place.nextJob = 6 + this.random() * 4;
       }
-      for (const trip of suburb.queue) trip.age += dt;
-      this.dispatch(suburb);
+      for (const job of place.queue) job.age += dt;
+      this.dispatch(place);
     }
   }
 
-  /** How long a trip should take, judged by the nearest place of its kind. */
-  private fairTime(from: number, kind: Kind): number {
+  /** How long people should take to get here, judged by the nearest matching home. */
+  private fairTime(place: Building): number {
     let nearest = Infinity;
-    for (const { cell, kind: other } of this.buildings.values()) {
-      if (other !== kind) continue;
-      const across = Math.abs(colOf(cell) - colOf(from));
-      const down = Math.abs(rowOf(cell) - rowOf(from));
+    for (const { cell, kind, serves } of this.buildings.values()) {
+      if (kind !== 'suburb' || serves !== place.kind) continue;
+      const across = Math.abs(colOf(cell) - colOf(place.cell));
+      const down = Math.abs(rowOf(cell) - rowOf(place.cell));
       nearest = Math.min(nearest, Math.max(across, down) + (Math.SQRT2 - 1) * Math.min(across, down));
     }
-    return FAIR_BASE + nearest * FAIR_PER_CELL;
+    return FAIR_BASE + (nearest === Infinity ? 0 : nearest * FAIR_PER_CELL);
   }
 
-  /** The suburb closest to running out of patience. */
+  /** The place closest to running out of patience. */
   get leastPatient(): Building {
     let least: Building | undefined;
     for (const b of this.buildings.values()) {
-      if (b.kind === 'suburb' && (!least || b.patience < least.patience)) least = b;
+      if (b.kind !== 'suburb' && (!least || b.patience < least.patience)) least = b;
     }
     return least!;
   }
 
-  /** Wear down suburbs whose trips are late. Returns one that has run out, if any. */
+  /** Wear down places whose jobs are late. Returns one that has run out, if any. */
   private updatePatience(dt: number): Building | undefined {
-    for (const b of this.buildings.values()) b.late = b.queue.filter((trip) => trip.age > trip.fair).length;
-    for (const car of this.cars) if (car.state === 'out' && car.trip.age > car.trip.fair) car.home.late++;
     for (const b of this.buildings.values()) {
-      if (b.kind !== 'suburb') continue;
+      if (b.kind === 'suburb') continue;
+      b.late = b.queue.filter((job) => job.age > job.fair).length;
       const before = b.patience;
       const change = b.late > 0 ? -Math.min(MAX_DRAIN, b.late * DRAIN) : CALM;
       b.patience = Math.min(100, Math.max(0, before + change * dt));
@@ -447,22 +471,22 @@ export class Game {
     return undefined;
   }
 
-  private dispatch(suburb: Building): void {
-    if (suburb.carsHome === 0 || suburb.queue.length === 0 || this.linksOf(suburb.cell).size === 0) return;
-    const tried = new Set<Kind>();
-    for (const [i, trip] of suburb.queue.entries()) {
-      if (tried.has(trip.kind)) continue;
-      tried.add(trip.kind);
-      const path = this.route(suburb.cell, (cell) => this.buildings.get(cell)?.kind === trip.kind);
-      if (!path || !this.hasRoom(path[0]!, path[1]!)) continue;
-      suburb.queue.splice(i, 1);
-      suburb.carsHome--;
-      const place = this.buildings.get(path.at(-1)!)!;
-      const car: Car = { home: suburb, place, state: 'out', trip, path, at: 0, p: 0, wait: 0, timer: 0 };
-      this.cars.push(car);
-      this.lane(path[0]!, path[1]!).push(car);
-      return;
-    }
+  /** Send the closest free car from a matching home to the oldest job nobody has taken. */
+  private dispatch(place: Building): void {
+    const job = place.queue.find((j) => !j.taken);
+    if (!job || this.linksOf(place.cell).size === 0) return;
+    const ready = (b: Building | undefined) => b?.kind === 'suburb' && b.serves === place.kind && b.carsHome > 0;
+    if (![...this.buildings.values()].some(ready)) return;
+    const back = this.route(place.cell, (cell) => ready(this.buildings.get(cell)));
+    if (!back) return;
+    const home = this.buildings.get(back.at(-1)!)!;
+    const path = this.route(home.cell, (cell) => cell === place.cell);
+    if (!path || !this.hasRoom(path[0]!, path[1]!)) return;
+    job.taken = true;
+    home.carsHome--;
+    const car: Car = { home, place, state: 'out', job, path, at: 0, p: 0, wait: 0, timer: 0 };
+    this.cars.push(car);
+    this.lane(path[0]!, path[1]!).push(car);
   }
 
   // ---------- Traffic ----------
@@ -556,7 +580,6 @@ export class Game {
     }
 
     for (const car of [...this.cars]) {
-      car.trip.age += dt;
       if (car.state === 'parked' && (car.timer -= dt) <= 0) this.leavePlace(car);
     }
   }
@@ -572,9 +595,11 @@ export class Game {
         car.state = 'parked';
         car.timer = 1.6;
         this.trips++;
-        // The quicker the trip, the happier the suburb.
-        const spare = Math.max(0, 1 - car.trip.age / car.trip.fair);
-        car.home.patience = Math.min(100, car.home.patience + spare * 10);
+        // The quicker the trip, the happier the place.
+        const { place, job } = car;
+        place.queue.splice(place.queue.indexOf(job), 1);
+        const spare = Math.max(0, 1 - job.age / job.fair);
+        place.patience = Math.min(100, place.patience + spare * 10);
         this.events.push({ type: 'arrived', cell });
       } else {
         this.goHome(car);
@@ -626,7 +651,7 @@ export class Game {
       }
       const lane = this.lane(from, to);
       lane.splice(lane.indexOf(car), 1);
-      if (car.state === 'out') car.home.queue.unshift(car.trip);
+      if (car.state === 'out') car.job.taken = false;
       this.goHome(car);
     }
   }

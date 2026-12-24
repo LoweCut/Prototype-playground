@@ -35,7 +35,7 @@ export interface City {
   kinds?: Partial<Record<Kind, { name: string; glyph: Glyph }>>;
   /** How keen people are on the beach. 1 if left out. */
   beachLove?: number;
-  colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string; roof?: string };
+  colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
   map: string[];
   suburbs: Site[];
   places: Record<Kind, Site[]>;
@@ -377,7 +377,7 @@ export const CITIES: City[] = [
     },
     colors: {
       land: '#e6edf3', land2: '#d9e4ed', bush: '#b7cbd0', tree: '#5d7d7b',
-      sand: '#ffffff', shallow: '#a5cde0', water: '#6a9fbe', roof: '#4d6f99',
+      sand: '#ffffff', shallow: '#a5cde0', water: '#6a9fbe',
     },
     map: [
       '^^^^^^........^^',

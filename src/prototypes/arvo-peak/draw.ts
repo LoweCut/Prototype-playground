@@ -502,11 +502,11 @@ function drawCar(ctx: Ctx, car: Car, game: Game): void {
     ctx.lineTo(0.75, 0.17);
     ctx.fill();
   }
-  ctx.fillStyle = car.state === 'out' && car.trip.age > car.trip.fair ? WARN : '#fffaf0';
+  ctx.fillStyle = car.state === 'out' && car.job.age > car.job.fair ? WARN : '#fffaf0';
   ctx.beginPath();
   ctx.roundRect(-0.25, -0.125, 0.5, 0.25, 0.06);
   ctx.fill();
-  ctx.fillStyle = car.state === 'out' ? KIND_COLORS[car.trip.kind] : '#a59d94';
+  ctx.fillStyle = car.state === 'out' ? KIND_COLORS[car.home.serves] : '#a59d94';
   ctx.fillRect(-0.21, -0.09, 0.23, 0.18);
   ctx.fillStyle = INK;
   ctx.fillRect(0.08, -0.09, 0.07, 0.18);
@@ -632,6 +632,7 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    drawPatience(ctx, building, view);
     return;
   }
   ctx.fillStyle = '#fffaf0';
@@ -647,18 +648,27 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  for (const [dx, dy, s] of [[-0.32, -0.08, 0.3], [0.32, -0.12, 0.3], [0, 0.3, 0.34]] as const) {
+  // Roofs and the badge in front say where these people go.
+  const color = KIND_COLORS[building.serves];
+  for (const [dx, dy, s] of [[-0.34, -0.2, 0.33], [0.34, -0.2, 0.33]] as const) {
     ctx.fillStyle = '#d9cdb8';
     ctx.fillRect(x + dx - s * 0.75, y + dy - s * 0.1, s * 1.5, s * 0.85);
-    ctx.fillStyle = game.city.colors.roof ?? '#b5512f';
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(x + dx - s, y + dy);
     ctx.lineTo(x + dx, y + dy - s * 0.95);
     ctx.lineTo(x + dx + s, y + dy);
     ctx.fill();
   }
+  ctx.fillStyle = color;
+  kindShape(ctx, building.serves, x, y + 0.36, 0.26);
+  ctx.fill();
+}
+
+/** What's left of a place's patience. It beats while jobs are late. */
+function drawPatience(ctx: Ctx, building: Building, view: View): void {
+  const { x, y } = cellCentre(building.cell);
   if (building.patience < 99.5) {
-    // What's left of this suburb's patience. It beats while trips are late.
     const beat = building.late > 0 && !view.reduced ? 0.04 * Math.sin(view.clock * 7) : 0;
     ctx.beginPath();
     ctx.arc(x, y, 1.04, 0, 7);
@@ -673,44 +683,49 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
   }
 }
 
-/** Drawn above the light, like names, so it stays readable at night. */
+/**
+ * Jobs piled up at a place, in rows of five. Solid ones still need somebody;
+ * outlined ones have a car on the way. Drawn above the light to stay readable.
+ */
 function drawQueue(ctx: Ctx, building: Building, view: View): void {
+  const { queue, serves } = building;
+  if (queue.length === 0) return;
   const { x, y } = cellCentre(building.cell);
-  const { scale } = view.camera;
-  if (building.queue.length > 0) {
-    const shown = building.queue.slice(0, 5);
-    const r = Math.max(0.2, 4 / scale);
-    const step = r * 2.7;
-    const left = x - ((shown.length - 1) * step) / 2;
-    const top = y - 1.1;
-    ctx.fillStyle = '#fffaf0';
-    ctx.beginPath();
-    ctx.roundRect(left - r * 1.7, top - r * 1.7, (shown.length - 1) * step + r * 3.4, r * 3.4, r * 1.7);
-    ctx.fill();
-    shown.forEach((trip, i) => {
-      ctx.fillStyle = KIND_COLORS[trip.kind];
-      kindShape(ctx, trip.kind, left + i * step, top, r);
-      ctx.fill();
-    });
-  }
+  const r = Math.max(0.2, 4 / view.camera.scale);
+  const step = r * 2.7;
+  const rows = Math.ceil(queue.length / 5);
+  const cols = Math.min(5, queue.length);
+  const bottom = y - 1.12;
+  const left = x - ((cols - 1) * step) / 2;
+  ctx.fillStyle = '#fffaf0';
+  ctx.beginPath();
+  ctx.roundRect(left - r * 1.7, bottom - (rows - 1) * step - r * 1.7, (cols - 1) * step + r * 3.4, (rows - 1) * step + r * 3.4, r * 1.7);
+  ctx.fill();
+  ctx.fillStyle = ctx.strokeStyle = KIND_COLORS[serves];
+  ctx.lineWidth = r * 0.45;
+  [...queue].sort((a, b) => Number(a.taken) - Number(b.taken)).forEach((job, i) => {
+    kindShape(ctx, serves, left + (i % 5) * step, bottom - Math.floor(i / 5) * step, job.taken ? r * 0.8 : r);
+    if (job.taken) ctx.stroke();
+    else ctx.fill();
+  });
 }
 
 /**
- * Names under buildings. Homes go first, least patient first, and a name that
+ * Names under buildings. Places go first, least patient first, and a name that
  * would cover another is left out until there's room (zooming in makes some).
  */
 function drawNames(ctx: Ctx, game: Game, view: View): void {
   const { scale } = view.camera;
-  const rank = (b: Building) => (b.kind === 'suburb' ? b.patience : 200);
+  const rank = (b: Building) => (b.kind === 'suburb' ? 200 : b.patience);
   const taken: { x: number; y: number; w: number }[] = [];
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const building of [...game.buildings.values()].sort((a, b) => rank(a) - rank(b))) {
     const { name, patience, kind, cell } = building;
-    // On small screens names would cover the map, so only homes in trouble get one.
-    if (scale < 17 && (kind !== 'suburb' || patience >= 40)) continue;
-    const text = kind === 'suburb' && patience < 99.5 ? `${name} ${Math.ceil(patience)}%` : name;
+    // On small screens names would cover the map, so only places in trouble get one.
+    if (scale < 17 && (kind === 'suburb' || patience >= 40)) continue;
+    const text = kind !== 'suburb' && patience < 99.5 ? `${name} ${Math.ceil(patience)}%` : name;
     const at = cellCentre(cell);
     const x = at.x * scale;
     const y = (at.y + 1.02) * scale;

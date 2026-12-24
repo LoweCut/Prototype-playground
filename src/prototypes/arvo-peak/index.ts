@@ -467,7 +467,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     show(
       panel(
         'Pick a city',
-        el('p', {}, 'Drag roads from suburbs to the places people want to go. What they want changes through the day. Each suburb has its own patience: slow trips wear it down and quick ones win it back. If any suburb runs out, the game’s over.'),
+        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
         legend(),
         cards,
         el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`),
@@ -538,7 +538,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     );
   }
 
-  function showOver(suburb: string): void {
+  function showOver(place: string): void {
     mode = 'over';
     sound.over();
     const best = readBest(city);
@@ -546,8 +546,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     if (record) save(bestKey(city), JSON.stringify({ trips: game.trips, day: game.day }));
     show(
       panel(
-        `${suburb} has had enough`,
-        el('p', {}, `Trips from there were taking too long, and ${city.name} went with it.`),
+        `${place} has had enough`,
+        el('p', {}, `People were taking too long to get there, so that’s it for ${city.name}.`),
         el('p', { className: 'arvo-peak__score' }, `${count(game.trips, 'trip')} in ${count(game.day, 'day')}`),
         el('p', {}, record ? 'That’s your best run here.' : `Your best here is ${count(best.trips, 'trip')}.`),
         el(
@@ -571,8 +571,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     pickTool('road');
     updateHud();
     resume();
-    const [morning, midday] = [kindName('work', city), kindName('beach', city)].map((name) => name.toLowerCase());
-    say(`Drag from a red-ringed ${homeName(city)} to ${morning} and ${midday}.`);
+    say(`Drag a road from each ${homeName(city)} to the place with the same colour.`);
   }
 
   function setFast(on: boolean): void {
@@ -590,7 +589,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       const { building } = event;
       sound.opened();
       view.puffs.push({ cell: building.cell, good: true, age: 0 });
-      say(building.kind === 'suburb' ? `New ${homeName(city)}: ${building.name}` : `Now open: ${building.name} (${kindName(building.kind, city).toLowerCase()})`);
+      say(building.kind === 'suburb' ? `New ${homeName(city)}: ${building.name}, for ${kindName(building.serves, city).toLowerCase()}` : `Now open: ${building.name} (${kindName(building.kind, city).toLowerCase()})`);
     } else if (event.type === 'arrived') {
       sound.arrive();
       view.puffs.push({ cell: event.cell, good: true, age: 0 });
@@ -598,7 +597,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       const { building, urgent } = event;
       sound.lost();
       view.puffs.push({ cell: building.cell, good: false, age: 0 });
-      say(urgent ? `${building.name} is nearly out of patience!` : `Trips from ${building.name} are taking too long.`, urgent);
+      say(urgent ? `${building.name} is nearly out of patience!` : `People are taking too long to reach ${building.name}.`, urgent);
     } else if (event.type === 'warning') say(weather[0]!);
     else if (event.type === 'weather') say(weather[1]!, true);
     else if (event.type === 'cleared') say(weather[2]!);
