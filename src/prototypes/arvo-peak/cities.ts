@@ -12,7 +12,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog';
 type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -30,7 +30,7 @@ export interface City {
 }
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Perth', 'Hobart', 'Canberra', 'Darwin'];
+export const PLANNED = ['Perth', 'Canberra', 'Darwin'];
 
 export const CITIES: City[] = [
   {
@@ -252,6 +252,50 @@ export const CITIES: City[] = [
       beach: [['Surfers Paradise', 9, 8], ['Burleigh Heads', 10, 13], ['Coolangatta', 13, 17], ['Broadbeach', 9, 10]],
       shops: [['Pacific Fair', 8, 11], ['Robina', 5, 12], ['Helensvale', 3, 2]],
       footy: [['Carrara', 6, 10], ['Robina Stadium', 4, 13], ['Pizzey Park', 9, 12]],
+    },
+  },
+  {
+    id: 'hobart',
+    name: 'Hobart',
+    blurb: 'Pinned between kunanyi and the Derwent. Morning fog rolls downriver and slows every bridge.',
+    weather: 'fog',
+    bridges: 5,
+    colors: {
+      land: '#d9d8b8', land2: '#d0d0ab', bush: '#8ba58a', tree: '#46695c',
+      sand: '#f4efdc', shallow: '#6f9fb0', water: '#335f7d',
+    },
+    map: [
+      '^^~~....^^^^^...',
+      '^..~....^^^^^...',
+      '^..~.....^^^....',
+      '^...~....^^^....',
+      '^^..~~...^^^....',
+      '^^...~....^^^...',
+      '^^....~..^^^....',
+      '^^^...~...^^....',
+      '^^^...~~..^....~',
+      '^^^^...~......~~',
+      '^^^^...~~....~~~',
+      '^^^^...~~~....~~',
+      '^^^^....~~~~~.~~',
+      '^^^^....~~~~~.~~',
+      '^^^.....~~~~~.~~',
+      '^^......~~~~~..~',
+      '^^.....~~~~...~~',
+      '^......~~~...~~~',
+      '^^....~~~~~~~~~~',
+    ],
+    suburbs: [
+      ['Sandy Bay', 6, 11], ['New Town', 5, 8], ['Lindisfarne', 8, 7], ['Glenorchy', 4, 6],
+      ['Claremont', 2, 3], ['Bridgewater', 2, 1], ['Old Beach', 5, 2], ['Risdon Vale', 8, 5],
+      ['Howrah', 10, 10], ['Rokeby', 10, 11], ['Taroona', 7, 13], ['Kingston', 4, 15],
+      ['South Hobart', 5, 10], ['Cambridge', 12, 7], ['Opossum Bay', 11, 17], ['Margate', 3, 17],
+    ],
+    places: {
+      work: [['The CBD', 6, 9], ['The Airport', 14, 7], ['Derwent Park', 4, 7]],
+      beach: [['Bellerive', 9, 10], ['Kingston Beach', 6, 16], ['Seven Mile Beach', 13, 9], ['Lauderdale', 12, 11]],
+      shops: [['Salamanca', 6, 10], ['Eastlands', 9, 8], ['Northgate', 3, 5]],
+      footy: [['Bellerive Oval', 10, 9], ['North Hobart Oval', 5, 9], ['KGV Oval', 4, 5]],
     },
   },
 ];

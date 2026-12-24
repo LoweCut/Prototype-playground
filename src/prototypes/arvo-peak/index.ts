@@ -29,6 +29,7 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
 };
 const KIND_TEXT: Record<Kind, string> = { work: 'Work', beach: 'Beach', shops: 'Shops', footy: 'Footy' };
 const WEATHER_TEXT = {
+  fog: ['Fog’s forming upriver.', 'The Bridgewater Jerry’s in! Bridges and riverside roads are slower.', 'The fog has lifted.'],
   surf: ['Swell’s building. Beach traffic soon.', 'Surf’s up! Everyone wants the beach.', 'The swell has dropped.'],
   heat: ['It’s warming up. Beach traffic soon.', 'Scorcher! Everyone wants the beach.', 'The heat has eased.'],
   shower: ['Dark clouds. A shower’s close.', 'Shower! All roads are slower.', 'The shower has passed.'],

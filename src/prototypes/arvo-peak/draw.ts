@@ -1,4 +1,4 @@
-import { COLS, ROWS, type City, type Kind } from './cities';
+import { COLS, ROWS, type City, type Kind, type Weather } from './cities';
 import { NEIGHBOURS, cellAt, type Building, type Car, type Game } from './sim';
 
 /** Map units per cell. The camera turns units into pixels. */
@@ -347,6 +347,9 @@ function drawZones(ctx: Ctx, game: Game): void {
   ctx.setLineDash([]);
 }
 
+/** Tint on roads the weather is slowing. Floodwater blue if not listed. */
+const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf' };
+
 const between = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 /**
@@ -430,7 +433,7 @@ function drawRoads(ctx: Ctx, game: Game, view: View): void {
       const pulse = view.reduced ? 0.5 : 0.5 + 0.2 * Math.sin(view.clock * 5);
       ctx.globalAlpha = game.weather === 'on' ? 0.72 : pulse;
       ctx.lineCap = 'butt';
-      stroke([{ cell, links: [...game.linksOf(cell)] }], 0.8, game.city.weather === 'wind' ? '#d9a441' : '#5f9dbd');
+      stroke([{ cell, links: [...game.linksOf(cell)] }], 0.8, EXPOSED[game.city.weather] ?? '#5f9dbd');
       ctx.lineCap = 'round';
       ctx.globalAlpha = 1;
     }
@@ -662,6 +665,7 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
   if (game.beachRush) return wash('255 190 40', 0.14);
   if (game.city.weather === 'wind') return drawWind(ctx, view);
+  if (game.city.weather === 'fog') return drawFog(ctx, game.city, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';
   ctx.lineWidth = 1.2;
@@ -675,6 +679,21 @@ function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alp
     ctx.lineTo(x - 4, y + 13);
   }
   ctx.stroke();
+}
+
+/** A bank of fog lying on the water, thinning out over the shore. */
+function drawFog(ctx: Ctx, city: City, view: View): void {
+  const { water } = outlinesOf(city);
+  const { camera, ratio } = view;
+  const drift = view.reduced ? 0 : Math.sin(view.clock * 0.9) * 0.2;
+  ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
+  ctx.fillStyle = 'rgb(240 245 247 / 42%)';
+  ctx.fill(water);
+  ctx.strokeStyle = 'rgb(240 245 247 / 17%)';
+  for (const width of [1.2, 2.4, 3.6]) {
+    ctx.lineWidth = width + drift;
+    ctx.stroke(water);
+  }
 }
 
 /** Long gusts running off the Hills, east to west. */

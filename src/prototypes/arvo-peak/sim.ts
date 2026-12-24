@@ -157,13 +157,17 @@ export class Game {
 
   /**
    * Road this city's weather slows: low road beside water in a flood, road
-   * through bush in a gully wind. Bridges and freeways are safe from both.
+   * through bush in a gully wind. Bridges and freeways are safe from both, but
+   * not from fog, which settles on the water and everything beside it.
    */
   exposed(cell: number): boolean {
     const tile = this.tiles.get(cell);
-    if (!tile || tile.freeway) return false;
+    if (!tile) return false;
+    const byWater = () => NEIGHBOURS[cell]!.some((n) => this.isWater(n));
+    if (this.city.weather === 'fog') return this.isWater(cell) || byWater();
+    if (tile.freeway) return false;
     if (this.city.weather === 'wind') return this.terrain(cell) === '^';
-    return this.city.weather === 'flood' && !this.isWater(cell) && NEIGHBOURS[cell]!.some((n) => this.isWater(n));
+    return this.city.weather === 'flood' && !this.isWater(cell) && byWater();
   }
 
   // ---------- Building ----------
@@ -332,7 +336,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -428,7 +432,7 @@ export class Game {
     let speed = SPEED * (fast ? FAST : 1);
     if (this.weather === 'on') {
       if (this.city.weather === 'shower') speed *= 0.6;
-      if (this.exposed(from) || this.exposed(to)) speed *= 0.3;
+      if (this.exposed(from) || this.exposed(to)) speed *= this.city.weather === 'fog' ? 0.5 : 0.3;
     }
     return speed / stepLength(from, to);
   }
