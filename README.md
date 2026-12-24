@@ -2,6 +2,8 @@
 
 Small interactive prototypes in one library. UI follows [DESIGN.md](DESIGN.md).
 
+**Open the library:** https://lowecut.github.io/Prototype-playground/
+
 ## Run it
 
 ```bash
@@ -31,3 +33,17 @@ opens at `#/my-idea`:
 
 `src/prototypes/drift` is a working example, and `src/shell/types.ts` documents
 the format.
+
+## Publishing
+
+Every push to `main` builds the site and publishes it to GitHub Pages, using
+`.github/workflows/pages.yml`. Pull requests are built too, but not published.
+This needs **Settings → Pages → Build and deployment → Source** set to
+**GitHub Actions**.
+
+## Modelling characters
+
+The `character-modelling` skill in `.claude/skills/` guides Claude through
+building a 3D character in Blender from a reference image. Ask for a character
+and attach the image. The method comes from
+[Adam-Vozzo/Prototype-Playground](https://github.com/Adam-Vozzo/Prototype-Playground/tree/main/tools/characters).

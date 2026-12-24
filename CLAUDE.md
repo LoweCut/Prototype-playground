@@ -14,8 +14,11 @@
 - Clean up everything in `mount`'s return value or via `signal`; the host mounts/unmounts on navigation.
 - Verify with `npm run build` (runs `tsc --noEmit` then `vite build`) and check the chunk list:
   the main `index-*.js` should stay small.
+- 3D characters: use the `character-modelling` skill.
 
 ## Workflow (owner's standing instruction)
 
 - **Always merge changes to `main`.** Work on the session branch, open a PR, and once `npm run build`
   passes and any CI checks are green, merge it into `main` yourself. Don't leave PRs waiting for review.
+- Merging to `main` publishes to GitHub Pages via `.github/workflows/pages.yml`:
+  https://lowecut.github.io/Prototype-playground/ (prototype links: `#/<slug>`).
