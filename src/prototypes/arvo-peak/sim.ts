@@ -58,24 +58,28 @@ export type GameEvent =
   | { type: 'over' };
 
 /** Why a road couldn't go somewhere, or 'ok' / 'same' when nothing changed. */
-export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned';
+export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned' | 'blocked';
 
 export const cellAt = (col: number, row: number) => row * COLS + col;
 const cellCount = COLS * ROWS;
 
-/** Neighbours on a hex grid whose odd rows sit half a cell right. */
-export const NEIGHBOURS: number[][] = Array.from({ length: cellCount }, (_, cell) => {
-  const col = cell % COLS;
-  const row = Math.floor(cell / COLS);
-  const shift = row & 1;
-  return [
-    [col - 1, row], [col + 1, row],
-    [col - 1 + shift, row - 1], [col + shift, row - 1],
-    [col - 1 + shift, row + 1], [col + shift, row + 1],
-  ]
-    .filter(([c, r]) => c! >= 0 && c! < COLS && r! >= 0 && r! < ROWS)
-    .map(([c, r]) => cellAt(c!, r!));
-});
+const colOf = (cell: number) => cell % COLS;
+const rowOf = (cell: number) => Math.floor(cell / COLS);
+
+/** The eight cells around each one, straight neighbours first. */
+export const NEIGHBOURS: number[][] = Array.from({ length: cellCount }, (_, cell) =>
+  [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]
+    .map(([dc, dr]) => [colOf(cell) + dc!, rowOf(cell) + dr!] as const)
+    .filter(([c, r]) => c >= 0 && c < COLS && r >= 0 && r < ROWS)
+    .map(([c, r]) => cellAt(c, r)),
+);
+
+/** The two cells a diagonal step squeezes between. Empty for straight steps. */
+function corners(a: number, b: number): number[] {
+  if (colOf(a) === colOf(b) || rowOf(a) === rowOf(b)) return [];
+  return [cellAt(colOf(a), rowOf(b)), cellAt(colOf(b), rowOf(a))];
+}
+const stepLength = (a: number, b: number) => (corners(a, b).length > 0 ? Math.SQRT2 : 1);
 
 const bump = (hour: number, centre: number, width: number) => Math.exp(-(((hour - centre) / width) ** 2));
 
@@ -164,10 +168,30 @@ export class Game {
 
   // ---------- Building ----------
 
+  /** A diagonal can't slip across a river or through another diagonal. */
+  isBlocked(a: number, b: number): boolean {
+    const [c, d] = corners(a, b);
+    if (c === undefined || d === undefined) return false;
+    return this.linksOf(c).has(d) || (this.isWater(c) && this.isWater(d) && !this.isWater(a) && !this.isWater(b));
+  }
+
+  /** Like connect, but a blocked diagonal goes by way of a corner instead. */
+  join(a: number, b: number): BuildResult {
+    const result = this.connect(a, b);
+    if (result !== 'blocked') return result;
+    const via = corners(a, b).filter((c) => !this.zoned.has(c) && !this.buildings.has(c));
+    const bare = (c: number) => (this.tiles.has(c) ? 0 : 1);
+    via.sort((c, d) => bare(c) - bare(d));
+    if (via[0] === undefined) return 'blocked';
+    const first = this.connect(a, via[0]);
+    return first === 'ok' || first === 'same' ? this.connect(via[0], b) : first;
+  }
+
   /** Join two neighbouring cells, paving either one if it's bare. */
   connect(a: number, b: number): BuildResult {
     if (this.linksOf(a).has(b)) return 'same';
     if (this.zoned.has(a) || this.zoned.has(b)) return 'zoned';
+    if (this.isBlocked(a, b)) return 'blocked';
     let roads = 0;
     let bridges = 0;
     const bare = [a, b].filter((cell) => !this.tiles.has(cell) && !this.buildings.has(cell));
@@ -308,7 +332,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -320,7 +344,7 @@ export class Game {
     } else if (this.time >= this.weatherAt) {
       this.weatherAt = Infinity;
       this.weather = 'on';
-      this.weatherLeft = this.city.weather === 'heat' ? 24 : 14;
+      this.weatherLeft = this.city.weather === 'heat' || this.city.weather === 'surf' ? 24 : 14;
       this.events.push({ type: 'weather' });
     } else if (this.weather === 'clear' && this.time >= this.weatherAt - 6) {
       this.weather = 'warning';
@@ -333,11 +357,19 @@ export class Game {
     this.events.push({ type: 'cleared' });
   }
 
+  /** Heat or good surf is sending everyone to the beach. */
+  get beachRush(): boolean {
+    return this.weather === 'on' && (this.city.weather === 'heat' || this.city.weather === 'surf');
+  }
+
   private updateSuburbs(dt: number): void {
     const open = KINDS.filter((kind) => [...this.buildings.values()].some((b) => b.kind === kind));
-    const weights = open.map(
-      (kind) => demand(kind, this.hour) * (kind === 'beach' && this.city.weather === 'heat' && this.weather === 'on' ? 2.4 : 1),
-    );
+    const weights = open.map((kind) => {
+      const love = kind === 'beach' ? (this.city.beachLove ?? 1) * (this.beachRush ? 2.4 : 1) : 1;
+      // Surfers don't wait for midday.
+      const early = kind === 'beach' && this.beachRush && this.city.weather === 'surf' ? 0.4 : 0;
+      return (demand(kind, this.hour) + early) * love;
+    });
     const total = weights.reduce((sum, w) => sum + w, 0);
     for (const suburb of this.buildings.values()) {
       if (suburb.kind !== 'suburb') continue;
@@ -387,9 +419,10 @@ export class Game {
 
   private hasRoom(from: number, to: number): boolean {
     const last = this.lane(from, to).at(-1);
-    return !last || last.p >= GAP;
+    return !last || last.p >= GAP / stepLength(from, to);
   }
 
+  /** Share of the way between two cells covered each second. */
   private speed(from: number, to: number): number {
     const fast = this.tiles.get(from)?.freeway && this.tiles.get(to)?.freeway;
     let speed = SPEED * (fast ? FAST : 1);
@@ -397,7 +430,7 @@ export class Game {
       if (this.city.weather === 'shower') speed *= 0.6;
       if (this.exposed(from) || this.exposed(to)) speed *= 0.3;
     }
-    return speed;
+    return speed / stepLength(from, to);
   }
 
   /** Seconds a junction is held after each car goes through. */
@@ -443,11 +476,13 @@ export class Game {
     for (const [key, lane] of this.lanes) {
       if (lane.length === 0) continue;
       const to = key % cellCount;
-      const move = this.speed(Math.floor(key / cellCount), to) * dt;
+      const from = Math.floor(key / cellCount);
+      const move = this.speed(from, to) * dt;
+      const gap = GAP / stepLength(from, to);
       let limit = 1;
       for (const car of lane) {
         car.p = Math.max(car.p, Math.min(car.p + move, limit));
-        limit = car.p - GAP;
+        limit = car.p - gap;
       }
       const head = lane[0]!;
       if (head.p >= 1) {
@@ -531,8 +566,7 @@ export class Game {
       const goal = car.path.at(-1)!;
       const rest = gone === car.at ? null : this.route(to, (cell) => cell === goal);
       if (rest) {
-        car.path = [from, ...rest];
-        car.at = 0;
+        car.path = [...car.path.slice(0, car.at + 1), ...rest];
         continue;
       }
       const lane = this.lane(from, to);

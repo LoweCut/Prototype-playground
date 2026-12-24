@@ -1,10 +1,10 @@
 import { COLS, ROWS, type City, type Kind } from './cities';
 import { NEIGHBOURS, cellAt, type Building, type Car, type Game } from './sim';
 
-/** Everything is drawn in cells: a hex has corner radius 1, and the camera scales it. */
-const W = Math.sqrt(3);
-export const MAP_WIDTH = (COLS + 0.5) * W;
-export const MAP_HEIGHT = (ROWS - 1) * 1.5 + 2;
+/** Map units per cell. The camera turns units into pixels. */
+const W = 1.7;
+export const MAP_WIDTH = COLS * W;
+export const MAP_HEIGHT = ROWS * W;
 
 export const KIND_COLORS: Record<Kind, string> = {
   work: '#3b4a9c',
@@ -20,7 +20,7 @@ const LINE = '#f7e7bd';
 const WARN = '#c3261b';
 
 export interface Camera {
-  /** Pixels per cell unit, and where the map's top left corner is. */
+  /** Pixels per map unit, and where the map's top left corner is. */
   scale: number;
   x: number;
   y: number;
@@ -45,39 +45,26 @@ export interface View {
   puffs: { cell: number; good: boolean; age: number }[];
 }
 
-const centre = (col: number, row: number): Point => ({
-  x: (col + 0.5 + (row & 1 ? 0.5 : 0)) * W,
-  y: row * 1.5 + 1,
+export const cellCentre = (cell: number): Point => ({
+  x: ((cell % COLS) + 0.5) * W,
+  y: (Math.floor(cell / COLS) + 0.5) * W,
 });
-export const cellCentre = (cell: number): Point => centre(cell % COLS, Math.floor(cell / COLS));
 
-/** The cell at a map point, or null outside the grid. `reach` < 1 ignores corners. */
-export function cellFrom(x: number, y: number, reach = 1): number | null {
-  const near = Math.round((y - 1) / 1.5);
-  let best: number | null = null;
-  let distance = reach;
-  for (let row = Math.max(0, near - 1); row <= Math.min(ROWS - 1, near + 1); row++) {
-    const col = Math.round(x / W - 0.5 - (row & 1 ? 0.5 : 0));
-    if (col < 0 || col >= COLS) continue;
-    const c = centre(col, row);
-    const d = Math.hypot(c.x - x, c.y - y);
-    if (d < distance) {
-      distance = d;
-      best = cellAt(col, row);
-    }
-  }
-  return best;
+/** The cell at a map point, or null outside the grid. A `reach` ignores points further from its middle. */
+export function cellFrom(x: number, y: number, reach = Infinity): number | null {
+  const col = Math.floor(x / W);
+  const row = Math.floor(y / W);
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
+  const cell = cellAt(col, row);
+  const middle = cellCentre(cell);
+  return Math.hypot(middle.x - x, middle.y - y) <= reach ? cell : null;
 }
 
 type Ctx = CanvasRenderingContext2D;
 
-function hex(ctx: Ctx, { x, y }: Point, r: number): void {
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i + Math.PI / 6;
-    if (i === 0) ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    else ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-  }
-  ctx.closePath();
+/** A rounded square around a cell's middle. */
+function plate(ctx: Ctx, { x, y }: Point, half: number): void {
+  ctx.roundRect(x - half, y - half, half * 2, half * 2, half * 0.42);
 }
 
 /** Repeatable noise from 0 to 1. */
@@ -86,77 +73,209 @@ const noise = (n: number) => {
   return v - Math.floor(v);
 };
 
+/** Cells drawn past each side of the grid, so the map fills any screen. */
+const PAD_X = 34;
+const PAD_Y = 16;
+const RIM = 3; // cells traced past the grid; beyond that outlines run straight
+const DETAIL = 6; // samples per cell
+
+/** Which kind of ground a cell is. Past the edge, the edge repeats. */
+function ground(city: City, col: number, row: number): string {
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
+  return city.map[clamp(row, ROWS - 1)]![clamp(col, COLS - 1)]!;
+}
+
+/**
+ * The smooth outline of all cells of one type. Neighbouring cells are joined
+ * by thick strokes, sampled onto a fine grid and blurred to round the corners,
+ * then traced along the halfway line.
+ */
+function outline(city: City, type: string, reach: number): Path2D {
+  const cols = COLS + RIM * 2;
+  const rows = ROWS + RIM * 2;
+  const w = cols * DETAIL;
+  const h = rows * DETAIL;
+  const is = (c: number, r: number) => ground(city, c - RIM, r - RIM) === type;
+  let field = new Float32Array(w * h);
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (!is(col, row)) continue;
+      const near = [[1, 0], [0, 1], [1, 1], [-1, 1]].filter(([c, r]) => is(col + c!, row + r!));
+      const solid = near.length >= 3 && is(col + 1, row) && is(col, row + 1) && is(col + 1, row + 1);
+      const cx = (col + 0.5) * DETAIL - 0.5;
+      const cy = (row + 0.5) * DETAIL - 0.5;
+      const span = Math.ceil(1.5 * DETAIL);
+      for (let y = Math.max(0, Math.floor(cy) - DETAIL); y <= Math.min(h - 1, cy + span); y++) {
+        for (let x = Math.max(0, Math.floor(cx) - span); x <= Math.min(w - 1, cx + span); x++) {
+          const dx = (x - cx) / DETAIL;
+          const dy = (y - cy) / DETAIL;
+          const hit =
+            (solid && dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1) ||
+            Math.hypot(dx, dy) <= reach ||
+            near.some(([c, r]) => {
+              const t = Math.min(1, Math.max(0, (dx * c! + dy * r!) / (c! * c! + r! * r!)));
+              // A diagonal beside a full corner only softens it, so headlands keep their tips.
+              const spare = c !== 0 && r !== 0 && (is(col + c!, row) || is(col, row + r!));
+              return Math.hypot(dx - c! * t, dy - r! * t) <= (spare ? 0.28 : reach);
+            });
+          if (hit) field[y * w + x] = 1;
+        }
+      }
+    }
+  }
+
+  // Three passes of a small box blur, each way, come close to a Gaussian.
+  for (let pass = 0; pass < 6; pass++) {
+    const next = new Float32Array(w * h);
+    const across = pass % 2 === 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let i = -2; i <= 2; i++) {
+          const sx = across ? Math.min(w - 1, Math.max(0, x + i)) : x;
+          const sy = across ? y : Math.min(h - 1, Math.max(0, y + i));
+          sum += field[sy * w + sx]!;
+        }
+        next[y * w + x] = sum / 5;
+      }
+    }
+    field = next;
+  }
+
+  // Marching squares. The border counts as outside, which closes every shape.
+  const at = (x: number, y: number) => (x <= 0 || y <= 0 || x >= w - 1 || y >= h - 1 ? 0 : field[y * w + x]!);
+  // Points on the border are pushed out past any screen.
+  const unit = (v: number, size: number, cells: number, pad: number) => {
+    if (v <= 1) return -pad * W;
+    if (v >= size - 2) return (cells + pad) * W;
+    return ((v + 0.5) / DETAIL - RIM) * W;
+  };
+  /** Traced edges by the grid edge they start on, as [end edge, x, y]. */
+  const edges = new Map<number, [number, number, number]>();
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      const v = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)] as const;
+      const inside = v.map((value) => value >= 0.5);
+      if (inside.every((i) => i === inside[0])) continue;
+      const cut = (a: number, b: number) => (0.5 - v[a]!) / (v[b]! - v[a]!);
+      const side = (i: number): [number, number, number] => {
+        if (i === 0) return [(y * w + x) * 2, x + cut(0, 1), y];
+        if (i === 1) return [(y * w + x + 1) * 2 + 1, x + 1, y + cut(1, 2)];
+        if (i === 2) return [((y + 1) * w + x) * 2, x + cut(3, 2), y + 1];
+        return [(y * w + x) * 2 + 1, x, y + cut(0, 3)];
+      };
+      // Walk with the inside on the right: leave where in turns to out, clockwise.
+      for (let i = 0; i < 4; i++) {
+        if (inside[i] || !inside[(i + 1) % 4]) continue;
+        let j = (i + 1) % 4;
+        while (inside[(j + 1) % 4]) j = (j + 1) % 4;
+        const [from, fx, fy] = side(i);
+        edges.set(from, [side(j)[0], fx, fy]);
+      }
+    }
+  }
+  const path = new Path2D();
+  while (edges.size > 0) {
+    let [key] = edges.keys();
+    const points: Point[] = [];
+    for (let edge = edges.get(key!); edge; edge = edges.get(key!)) {
+      edges.delete(key!);
+      points.push({ x: unit(edge[1], w, COLS, PAD_X), y: unit(edge[2], h, ROWS, PAD_Y) });
+      key = edge[0];
+    }
+    // Curve through the middle of each edge, so no facets show up close.
+    const middle = (i: number) => between(points[i]!, points[(i + 1) % points.length]!, 0.5);
+    const start = middle(points.length - 1);
+    path.moveTo(start.x, start.y);
+    points.forEach((point, i) => {
+      const end = middle(i);
+      path.quadraticCurveTo(point.x, point.y, end.x, end.y);
+    });
+    path.closePath();
+  }
+  return path;
+}
+
+const outlines = new Map<string, { water: Path2D; bush: Path2D }>();
+function outlinesOf(city: City): { water: Path2D; bush: Path2D } {
+  let paths = outlines.get(city.id);
+  if (!paths) outlines.set(city.id, (paths = { water: outline(city, '~', 0.47), bush: outline(city, '^', 0.6) }));
+  return paths;
+}
+
 /** Land and water, running past the grid so the map fills any screen. */
 export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'height' | 'ratio' | 'camera'>): void {
   const { width, height, ratio, camera } = view;
   const { colors } = city;
+  const { water, bush } = outlinesOf(city);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.fillStyle = colors.water;
+  ctx.fillStyle = colors.land;
   ctx.fillRect(0, 0, width, height);
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.scale, camera.scale);
-
-  const left = Math.floor(-camera.x / camera.scale / W) - 1;
-  const right = Math.ceil((width - camera.x) / camera.scale / W) + 1;
-  const top = Math.floor(-camera.y / camera.scale / 1.5) - 1;
-  const bottom = Math.ceil((height - camera.y) / camera.scale / 1.5) + 1;
-  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
-  const land: { at: Point; bush: boolean; seed: number; outside: boolean }[] = [];
-  for (let row = top; row <= bottom; row++) {
-    for (let col = left; col <= right; col++) {
-      const type = city.map[clamp(row, ROWS - 1)]![clamp(col, COLS - 1)]!;
-      if (type === '~') continue;
-      const outside = row < 0 || row >= ROWS || col < 0 || col >= COLS;
-      land.push({ at: centre(col, row), bush: type === '^', seed: row * 97 + col, outside });
-    }
-  }
-
   ctx.lineJoin = 'round';
-  const all = new Path2D();
-  for (const { at } of land) {
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i + Math.PI / 6;
-      all[i ? 'lineTo' : 'moveTo'](at.x + Math.cos(a), at.y + Math.sin(a));
-    }
-    all.closePath();
-  }
-  ctx.strokeStyle = colors.shallow;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 1.5;
-  ctx.stroke(all);
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 0.75;
-  ctx.stroke(all);
-  ctx.strokeStyle = colors.sand;
-  ctx.lineWidth = 0.32;
-  ctx.stroke(all);
 
-  for (const { at, bush, seed } of land) {
-    ctx.fillStyle = bush ? colors.bush : noise(seed) > 0.5 ? colors.land : colors.land2;
-    ctx.beginPath();
-    hex(ctx, at, 1.01);
-    ctx.fill();
-  }
-  ctx.fillStyle = colors.tree;
-  for (const { at, bush, seed } of land) {
-    if (!bush) continue;
-    ctx.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a = noise(seed + i * 7) * 6.3;
-      const d = 0.2 + noise(seed + i * 13) * 0.5;
-      const r = 0.13 + noise(seed + i * 5) * 0.12;
-      const x = at.x + Math.cos(a) * d;
-      const y = at.y + Math.sin(a) * d;
-      ctx.moveTo(x + r, y);
-      ctx.arc(x, y, r, 0, 7);
-    }
-    ctx.fill();
-  }
-  // Beyond the council boundary you can't build, so it's washed out.
-  ctx.fillStyle = 'rgb(255 255 255 / 28%)';
+  // Broad, soft patches so the land isn't one flat colour.
+  ctx.fillStyle = colors.land2;
   ctx.beginPath();
-  for (const { at, outside } of land) if (outside) hex(ctx, at, 1.01);
+  for (let i = 0; i < 90; i++) {
+    const x = (noise(i) * (COLS + PAD_X * 2) - PAD_X) * W;
+    const y = (noise(i + 200) * (ROWS + PAD_Y * 2) - PAD_Y) * W;
+    const r = 2 + noise(i + 400) * 3;
+    ctx.moveTo(x + r * 1.5, y);
+    ctx.ellipse(x, y, r * 1.5, r, 0, 0, 7);
+  }
   ctx.fill();
+
+  ctx.fillStyle = colors.bush;
+  ctx.fill(bush);
+  ctx.save();
+  ctx.clip(bush);
+  ctx.fillStyle = colors.tree;
+  ctx.beginPath();
+  const first = (at: number, pad: number) => Math.max(-pad, Math.floor(-at / camera.scale / W));
+  const lastCol = Math.min(COLS + PAD_X, (width - camera.x) / camera.scale / W);
+  const lastRow = Math.min(ROWS + PAD_Y, (height - camera.y) / camera.scale / W);
+  for (let row = first(camera.y, PAD_Y); row < lastRow; row++) {
+    for (let col = first(camera.x, PAD_X); col < lastCol; col++) {
+      if (ground(city, col, row) !== '^') continue;
+      const seed = row * 97 + col;
+      for (let i = 0; i < 6; i++) {
+        const x = (col + 0.15 + noise(seed + i * 7) * 0.7) * W;
+        const y = (row + 0.15 + noise(seed + i * 13) * 0.7) * W;
+        const r = 0.12 + noise(seed + i * 5) * 0.13;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, 7);
+      }
+    }
+  }
+  ctx.fill();
+  ctx.restore();
+
+  // Sand along the shore, then water with the shallows inside it.
+  ctx.strokeStyle = colors.sand;
+  ctx.lineWidth = 0.42;
+  ctx.stroke(water);
+  ctx.save();
+  ctx.clip(water);
+  ctx.fillStyle = colors.water;
+  ctx.fill(water);
+  ctx.strokeStyle = colors.shallow;
+  ctx.globalAlpha = 0.4;
+  ctx.lineWidth = 1.5;
+  ctx.stroke(water);
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 0.7;
+  ctx.stroke(water);
+  ctx.restore();
+
+  // Beyond the council boundary you can't build, so it's washed out.
+  ctx.fillStyle = 'rgb(255 255 255 / 24%)';
+  ctx.beginPath();
+  ctx.rect(-PAD_X * W, -PAD_Y * W, (COLS + PAD_X * 2) * W, (ROWS + PAD_Y * 2) * W);
+  ctx.roundRect(0, 0, MAP_WIDTH, MAP_HEIGHT, 0.8);
+  ctx.fill('evenodd');
 }
 
 export function drawGame(ctx: Ctx, game: Game, terrain: HTMLCanvasElement, view: View): void {
@@ -170,14 +289,14 @@ export function drawGame(ctx: Ctx, game: Game, terrain: HTMLCanvasElement, view:
   if (view.drawing) drawGrid(ctx, game);
   drawZones(ctx, game);
   drawRoads(ctx, game, view);
-  for (const car of game.cars) if (car.state !== 'parked') drawCar(ctx, car, game.hour);
+  for (const car of game.cars) if (car.state !== 'parked') drawCar(ctx, car, game);
   for (const building of game.buildings.values()) drawBuilding(ctx, building, game, view);
 
   if (view.cursor !== null) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 0.11;
     ctx.beginPath();
-    hex(ctx, cellCentre(view.cursor), 0.93);
+    plate(ctx, cellCentre(view.cursor), 0.8);
     ctx.stroke();
   }
 
@@ -210,9 +329,9 @@ export function drawGame(ctx: Ctx, game: Game, terrain: HTMLCanvasElement, view:
 
 function drawGrid(ctx: Ctx, game: Game): void {
   ctx.strokeStyle = 'rgb(43 39 51 / 16%)';
-  ctx.lineWidth = 0.04;
+  ctx.lineWidth = 0.05;
   ctx.beginPath();
-  for (let cell = 0; cell < COLS * ROWS; cell++) if (!game.isWater(cell)) hex(ctx, cellCentre(cell), 1);
+  for (let cell = 0; cell < COLS * ROWS; cell++) if (!game.isWater(cell)) plate(ctx, cellCentre(cell), 0.76);
   ctx.stroke();
 }
 
@@ -222,65 +341,85 @@ function drawZones(ctx: Ctx, game: Game): void {
   ctx.setLineDash([0.16, 0.2]);
   ctx.beginPath();
   for (const cell of game.zoned) {
-    const at = cellCentre(cell);
-    ctx.moveTo(at.x + 0.42, at.y);
-    ctx.arc(at.x, at.y, 0.42, 0, 7);
+    plate(ctx, cellCentre(cell), 0.46);
   }
   ctx.stroke();
   ctx.setLineDash([]);
 }
 
-function drawRoads(ctx: Ctx, game: Game, view: View): void {
-  const roads: [Point, Point][] = [];
-  const bridges: [Point, Point][] = [];
-  const freeways: [Point, Point][] = [];
-  for (const [a, links] of game.links) {
-    for (const b of links) {
-      if (b < a) continue;
-      const line: [Point, Point] = [cellCentre(a), cellCentre(b)];
-      roads.push(line);
-      if (game.isWater(a) || game.isWater(b)) bridges.push(line);
-      if (game.tiles.get(a)?.freeway && game.tiles.get(b)?.freeway) freeways.push(line);
+const between = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/**
+ * The road on one cell, from halfway to each linked neighbour. Every pair of
+ * arms gets a curve, so bends are round and junctions have splayed corners.
+ */
+function traceTile(ctx: Ctx, cell: number, links: number[], junction: boolean): void {
+  const at = cellCentre(cell);
+  const ends = links.map((link) => between(at, cellCentre(link), 0.5));
+  if (ends.length !== 2 || junction) {
+    for (const end of ends) {
+      ctx.moveTo(end.x, end.y);
+      ctx.lineTo(at.x, at.y);
     }
   }
-  const stroke = (lines: [Point, Point][], width: number, color: string) => {
+  if (junction) return;
+  for (const [i, a] of ends.entries()) {
+    for (const b of ends.slice(i + 1)) {
+      // Curves between arms that nearly touch would only fill the gap in.
+      const facing = (a.x - at.x) * (b.x - at.x) + (a.y - at.y) * (b.y - at.y);
+      if (ends.length > 2 && facing > 0.1) continue;
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(at.x, at.y, b.x, b.y);
+    }
+  }
+}
+
+function drawRoads(ctx: Ctx, game: Game, view: View): void {
+  const cells = [...game.links].filter(([, links]) => links.size > 0).map(([cell, links]) => ({ cell, links: [...links] }));
+  const isFreeway = (cell: number) => !!game.tiles.get(cell)?.freeway;
+  const freeways = cells
+    .filter(({ cell }) => isFreeway(cell))
+    .map(({ cell, links }) => ({ cell, links: links.filter(isFreeway) }))
+    .filter(({ links }) => links.length > 0);
+  const bridges = cells.filter(({ cell }) => game.isWater(cell));
+  const stroke = (tiles: typeof cells, width: number, color: string) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
-    for (const [a, b] of lines) {
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-    }
+    for (const { cell, links } of tiles) traceTile(ctx, cell, links, game.buildings.has(cell));
     ctx.stroke();
   };
   ctx.save();
   ctx.translate(0.08, 0.22);
-  stroke(bridges, 0.72, 'rgb(20 30 50 / 28%)');
+  stroke(bridges, 0.76, 'rgb(20 30 50 / 28%)');
   ctx.restore();
-  stroke(bridges, 0.94, '#fff8e6');
-  stroke(roads, 0.78, 'rgb(255 250 235 / 75%)');
-  stroke(roads, 0.62, ROAD);
-  stroke(freeways, 0.84, '#f3b32b');
-  stroke(freeways, 0.72, FREEWAY);
-  ctx.setLineDash([0.14, 0.2]);
+  stroke(cells, 0.8, 'rgb(255 250 235 / 80%)');
   ctx.lineCap = 'butt';
-  stroke(roads, 0.045, LINE);
+  stroke(bridges, 0.98, '#fff8e6');
+  ctx.lineCap = 'round';
+  stroke(cells, 0.64, ROAD);
+  stroke(freeways, 0.86, '#f3b32b');
+  stroke(freeways, 0.74, FREEWAY);
+  // Lane markings stop short of junctions.
+  ctx.setLineDash([0.15, 0.19]);
+  ctx.lineCap = 'butt';
+  stroke(cells.filter(({ cell, links }) => links.length < 3 && !game.buildings.has(cell)), 0.05, LINE);
   ctx.setLineDash([]);
   ctx.lineCap = 'round';
 
   for (const [cell, tile] of game.tiles) {
     const at = cellCentre(cell);
     if (tile.roundabout) {
+      ctx.fillStyle = 'rgb(255 250 235 / 80%)';
+      disc(ctx, at.x, at.y, 0.77);
       ctx.fillStyle = tile.freeway ? FREEWAY : ROAD;
-      disc(ctx, at.x, at.y, 0.66);
+      disc(ctx, at.x, at.y, 0.69);
+      stroke([{ cell, links: [...game.linksOf(cell)] }], 0.6, tile.freeway ? FREEWAY : ROAD);
       ctx.fillStyle = LINE;
-      disc(ctx, at.x, at.y, 0.27);
+      disc(ctx, at.x, at.y, 0.33);
       ctx.fillStyle = '#5d8f55';
-      disc(ctx, at.x, at.y, 0.21);
-    } else if (game.linksOf(cell).size > 2) {
-      ctx.fillStyle = tile.freeway ? FREEWAY : ROAD;
-      disc(ctx, at.x, at.y, 0.38);
-    } else if (tile.freeway && ![...game.linksOf(cell)].some((n) => game.tiles.get(n)?.freeway)) {
+      disc(ctx, at.x, at.y, 0.27);
+    } else if (tile.freeway && ![...game.linksOf(cell)].some(isFreeway)) {
       ctx.strokeStyle = '#f3b32b'; // paid for, but needs a second freeway tile
       ctx.lineWidth = 0.08;
       ctx.beginPath();
@@ -290,8 +429,9 @@ function drawRoads(ctx: Ctx, game: Game, view: View): void {
     if (game.weather !== 'clear' && game.exposed(cell)) {
       const pulse = view.reduced ? 0.5 : 0.5 + 0.2 * Math.sin(view.clock * 5);
       ctx.globalAlpha = game.weather === 'on' ? 0.72 : pulse;
-      ctx.fillStyle = game.city.weather === 'wind' ? '#d9a441' : '#5f9dbd';
-      disc(ctx, at.x, at.y, 0.62);
+      ctx.lineCap = 'butt';
+      stroke([{ cell, links: [...game.linksOf(cell)] }], 0.8, game.city.weather === 'wind' ? '#d9a441' : '#5f9dbd');
+      ctx.lineCap = 'round';
       ctx.globalAlpha = 1;
     }
   }
@@ -303,15 +443,49 @@ function disc(ctx: Ctx, x: number, y: number, r: number): void {
   ctx.fill();
 }
 
+const LANE = 0.16; // how far left of the centre line cars keep
+const HOLD_BACK = 0.3; // cars are drawn this share of a cell late, so queues stop short of junctions
+const RING = 0.47; // roundabout driving radius
+
+/** Where a car is on its curve across the map, and how much of the lane offset applies. */
+function along(path: number[], s: number, game: Game): Point & { lane: number } {
+  const link = Math.min(path.length - 2, Math.max(0, Math.floor(s)));
+  const q = s - link;
+  // Each cell is crossed from halfway in to halfway out; t is how far across.
+  const i = q < 0.5 ? link : link + 1;
+  const t = q < 0.5 ? q + 0.5 : q - 0.5;
+  const cell = path[i]!;
+  const at = cellCentre(cell);
+  const before = path[i - 1];
+  const after = path[i + 1];
+  if (before === undefined) return { ...between(at, cellCentre(after!), t - 0.5), lane: 1 };
+  if (after === undefined) return { ...between(cellCentre(before), at, t + 0.5), lane: 1 };
+  const a = between(at, cellCentre(before), 0.5);
+  const b = between(at, cellCentre(after), 0.5);
+  if (game.tiles.get(cell)?.roundabout && before !== after) {
+    // Give way, then clockwise round the island.
+    const enter = Math.atan2(a.y - at.y, a.x - at.x) + 0.35;
+    let sweep = Math.atan2(b.y - at.y, b.x - at.x) - 0.35 - enter;
+    while (sweep <= 0) sweep += Math.PI * 2;
+    const ring = (angle: number) => ({ x: at.x + Math.cos(angle) * RING, y: at.y + Math.sin(angle) * RING });
+    if (t < 0.25) return { ...between(a, ring(enter), t * 4), lane: 1 - t * 4 };
+    if (t > 0.75) return { ...between(ring(enter + sweep), b, t * 4 - 3), lane: t * 4 - 3 };
+    return { ...ring(enter + sweep * (t - 0.25) * 2), lane: 0 };
+  }
+  return { ...between(between(a, at, t), between(at, b, t), t), lane: 1 };
+}
+
 /** A ute, on the left. Its colour says where it's off to; empty trays are coming home. */
-function drawCar(ctx: Ctx, car: Car, hour: number): void {
-  const a = cellCentre(car.path[car.at]!);
-  const b = cellCentre(car.path[car.at + 1]!);
-  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+function drawCar(ctx: Ctx, car: Car, game: Game): void {
+  const { hour } = game;
+  const s = Math.max(0, car.at + car.p - HOLD_BACK);
+  const spot = along(car.path, s, game);
+  const back = along(car.path, Math.max(0, s - 0.03), game);
+  const front = along(car.path, s + 0.03, game);
   ctx.save();
-  ctx.translate(a.x + (b.x - a.x) * car.p, a.y + (b.y - a.y) * car.p);
-  ctx.rotate(angle);
-  ctx.translate(0, -0.155);
+  ctx.translate(spot.x, spot.y);
+  ctx.rotate(Math.atan2(front.y - back.y, front.x - back.x));
+  ctx.translate(0, -LANE * spot.lane);
   if (hour > 18.5) {
     ctx.fillStyle = 'rgb(255 236 160 / 45%)';
     ctx.beginPath();
@@ -402,11 +576,21 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
     kindShape(ctx, building.kind, x + 0.06, y + 0.14, 0.86);
     ctx.fill();
     drawBadge(ctx, building.kind, x, y, 0.82);
+    if (building.kind === 'beach' && game.beachRush) {
+      const beat = view.reduced ? 0.5 : (view.clock * 0.8) % 1;
+      ctx.globalAlpha = 1 - beat;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.12;
+      ctx.beginPath();
+      ctx.arc(x, y, 0.95 + beat * 0.8, 0, 7);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     return;
   }
   ctx.fillStyle = '#fffaf0';
   ctx.beginPath();
-  hex(ctx, { x, y }, 0.84);
+  plate(ctx, { x, y }, 0.76);
   ctx.fill();
   if (game.linksOf(building.cell).size === 0) {
     // Not on the network yet.
@@ -458,7 +642,7 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
     });
   }
   // On small screens names would cover the map; the status line announces them instead.
-  if (scale < 19) return;
+  if (scale < 17) return;
   ctx.save();
   ctx.translate(x, y + 1.02);
   ctx.scale(1 / scale, 1 / scale);
@@ -476,7 +660,7 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
 }
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
-  if (game.city.weather === 'heat') return wash('255 190 40', 0.14);
+  if (game.beachRush) return wash('255 190 40', 0.14);
   if (game.city.weather === 'wind') return drawWind(ctx, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';

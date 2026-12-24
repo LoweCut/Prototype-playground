@@ -2,9 +2,8 @@
  * City maps. To add a city, append to CITIES: everything else (menu card, best
  * score, weather) reads from here.
  *
- * `map` is ROWS strings of COLS characters on a hex grid where odd rows sit
- * half a cell to the right: `.` land, `^` bush (costs double), `~` water (needs
- * a bridge). `sites` are [name, column, row]; they're on land and never share a cell.
+ * `map` is ROWS strings of COLS characters on a square grid: `.` land, `^` bush (costs double), `~` water (needs
+ * a bridge). Water that only touches at corners still joins up. `sites` are [name, column, row]; they're on land and never share a cell.
  * The first three suburbs, first work and first beach open the game, so
  * keep them close together. The rest open in random order.
  */
@@ -13,7 +12,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf';
 type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -22,6 +21,8 @@ export interface City {
   blurb: string;
   weather: Weather;
   bridges: number;
+  /** How keen people are on the beach. 1 if left out. */
+  beachLove?: number;
   colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
   map: string[];
   suburbs: Site[];
@@ -206,6 +207,51 @@ export const CITIES: City[] = [
       beach: [['Glenelg', 3, 14], ['Henley Beach', 1, 10], ['Semaphore', 1, 4], ['Brighton', 3, 17]],
       shops: [['Central Market', 6, 12], ['Tea Tree Plaza', 12, 5], ['Marion', 5, 16]],
       footy: [['Adelaide Oval', 7, 8], ['Alberton', 3, 6], ['Norwood Oval', 10, 10]],
+    },
+  },
+  {
+    id: 'gold-coast',
+    name: 'Gold Coast',
+    blurb: 'One long strip of sand, cut up by creeks. When the surf’s up, work can wait.',
+    weather: 'surf',
+    bridges: 5,
+    beachLove: 1.25,
+    colors: {
+      land: '#f0dfae', land2: '#ebd79f', bush: '#8fb07a', tree: '#4f8a5e',
+      sand: '#fff6d8', shallow: '#6fd0c9', water: '#2a9db0',
+    },
+    map: [
+      '^....~~~~.~~~~~~',
+      '^.....~~~.~~~~~~',
+      '^......~~.~~~~~~',
+      '^^.....~~~~~~~~~',
+      '^^......~.~~~~~~',
+      '^^......~.~~~~~~',
+      '^^......~.~~~~~~',
+      '^^.....~~.~~~~~~',
+      '^^....~~..~~~~~~',
+      '^^...~~...~~~~~~',
+      '^^.~~~....~~~~~~',
+      '^^........~~~~~~',
+      '^^....~~...~~~~~',
+      '^^^........~~~~~',
+      '^^^^....~~~~~~~~',
+      '^^^^^........~~~',
+      '^^^^^^..~~~~~~~~',
+      '^^^^^^^.......~~',
+      '^^^^^^^........~',
+    ],
+    suburbs: [
+      ['Labrador', 6, 4], ['Ashmore', 5, 7], ['Isle of Capri', 7, 9], ['Nerang', 3, 8],
+      ['Runaway Bay', 6, 2], ['Coomera', 3, 0], ['Hope Island', 4, 1], ['Pacific Pines', 2, 4],
+      ['Merrimac', 4, 11], ['Varsity Lakes', 8, 13], ['Mudgeeraba', 3, 12], ['Palm Beach', 11, 15],
+      ['Elanora', 8, 15], ['Tugun', 10, 17], ['Miami', 10, 12], ['Main Beach', 9, 6],
+    ],
+    places: {
+      work: [['Southport', 7, 5], ['The Airport', 11, 18], ['Griffith Uni', 4, 5]],
+      beach: [['Surfers Paradise', 9, 8], ['Burleigh Heads', 10, 13], ['Coolangatta', 13, 17], ['Broadbeach', 9, 10]],
+      shops: [['Pacific Fair', 8, 11], ['Robina', 5, 12], ['Helensvale', 3, 2]],
+      footy: [['Carrara', 6, 10], ['Robina Stadium', 4, 13], ['Pizzey Park', 9, 12]],
     },
   },
 ];
