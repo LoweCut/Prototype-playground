@@ -4,6 +4,7 @@
  *
  * `map` is ROWS strings of COLS characters on a square grid: `.` land, `^` bush (costs double), `~` water (needs
  * a bridge). Water that only touches at corners still joins up. `sites` are [name, column, row]; they're on land and never share a cell.
+ * `suburbs` are where people live: towns or whole cities on the bigger maps.
  * The first three suburbs, first work and first beach open the game, so
  * keep them close together. The rest open in random order.
  */
@@ -12,7 +13,8 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard';
+export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass';
 type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -21,13 +23,27 @@ export interface City {
   blurb: string;
   weather: Weather;
   bridges: number;
+  /** Surrounded by sea. Otherwise the map's edges carry on past it. */
+  island?: boolean;
+  /** Roads to start with. 26 if left out. */
+  roads?: number;
+  /** How many of `suburbs` always open before the rest. 3 if left out. */
+  majors?: number;
+  /** What to call the places people live. "suburb" if left out. */
+  home?: string;
+  /** Other names and pictures for kinds of trip. Their time of day stays the same. */
+  kinds?: Partial<Record<Kind, { name: string; glyph: Glyph }>>;
   /** How keen people are on the beach. 1 if left out. */
   beachLove?: number;
-  colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
+  colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string; roof?: string };
   map: string[];
   suburbs: Site[];
   places: Record<Kind, Site[]>;
 }
+
+const KIND_NAMES: Record<Kind, string> = { work: 'Work', beach: 'Beach', shops: 'Shops', footy: 'Footy' };
+export const kindName = (kind: Kind, city?: City): string => city?.kinds?.[kind]?.name ?? KIND_NAMES[kind];
+export const homeName = (city: City): string => city.home ?? 'suburb';
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
 export const PLANNED = ['Perth', 'Canberra', 'Darwin'];
@@ -296,6 +312,105 @@ export const CITIES: City[] = [
       beach: [['Bellerive', 9, 10], ['Kingston Beach', 6, 16], ['Seven Mile Beach', 13, 9], ['Lauderdale', 12, 11]],
       shops: [['Salamanca', 6, 10], ['Eastlands', 9, 8], ['Northgate', 3, 5]],
       footy: [['Bellerive Oval', 10, 9], ['North Hobart Oval', 5, 9], ['KGV Oval', 4, 5]],
+    },
+  },
+  {
+    id: 'australia',
+    name: 'Australia',
+    blurb: 'The whole country, with its cities as outposts. Cyclones batter the roads up north.',
+    weather: 'cyclone',
+    bridges: 4,
+    island: true,
+    roads: 40,
+    majors: 10,
+    home: 'city',
+    colors: {
+      land: '#e0a070', land2: '#d9945f', bush: '#a9a068', tree: '#6d7a45',
+      sand: '#f8e3bd', shallow: '#62bcc2', water: '#2b7f9e',
+    },
+    map: [
+      '~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~.~~~~',
+      '~~~~~~....~..~~~',
+      '~~~~~..^^.~..~~~',
+      '~~~~.........~~~',
+      '~~~...........~~',
+      '~..............~',
+      '............^..~',
+      '.............^..',
+      '~............^..',
+      '~...........^...',
+      '~.^..~~~.......~',
+      '~..~~~~~~~.....~',
+      '~~~~~~~~~~~...~~',
+      '~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~..~~',
+      '~~~~~~~~~~~~^.~~',
+      '~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~',
+    ],
+    suburbs: [
+      ['Sydney', 14, 11], ['Canberra', 13, 12], ['Melbourne', 12, 13], ['Brisbane', 15, 8],
+      ['Adelaide', 9, 11], ['Perth', 1, 10], ['Hobart', 13, 16], ['Darwin', 6, 2],
+      ['Gold Coast', 15, 9], ['Newcastle', 15, 10], ['Townsville', 13, 5], ['Cairns', 12, 4],
+      ['Alice Springs', 8, 7], ['Broome', 4, 4], ['Kalgoorlie', 4, 10], ['Geraldton', 1, 8],
+    ],
+    places: {
+      work: [['Hunter Valley', 12, 9], ['The Pilbara', 3, 6], ['Olympic Dam', 9, 9], ['Mount Isa', 10, 6]],
+      beach: [['Jervis Bay', 14, 12], ['Cottesloe', 1, 11], ['The Whitsundays', 13, 6], ['Cable Beach', 3, 5]],
+      shops: [['Wagga Wagga', 12, 11], ['Toowoomba', 14, 7], ['Katherine', 7, 4], ['Bunbury', 2, 12]],
+      footy: [['The MCG', 11, 13], ['Perth Stadium', 2, 9], ['Adelaide Oval', 10, 11], ['Cazalys', 11, 3]],
+    },
+  },
+  {
+    id: 'perisher',
+    name: 'Perisher',
+    blurb: 'Snow country. Get skiers from the villages to the slopes, and mind the blizzards.',
+    weather: 'blizzard',
+    bridges: 4,
+    home: 'village',
+    kinds: {
+      work: { name: 'Lessons', glyph: 'flag' },
+      beach: { name: 'Slopes', glyph: 'mountain' },
+      shops: { name: 'Lunch', glyph: 'mug' },
+      footy: { name: 'Pub', glyph: 'glass' },
+    },
+    colors: {
+      land: '#e6edf3', land2: '#d9e4ed', bush: '#b7cbd0', tree: '#5d7d7b',
+      sand: '#ffffff', shallow: '#a5cde0', water: '#6a9fbe', roof: '#4d6f99',
+    },
+    map: [
+      '^^^^^^........^^',
+      '^^^^..~~~~~~~...',
+      '^^^..~.....~~~..',
+      '^^..~......~~~..',
+      '^^.........~~~..',
+      '^^......^^.~~~..',
+      '^^^.....^...~~..',
+      '^^.........~~...',
+      '^^^......~~.....',
+      '^^^^...~~.......',
+      '^^^...~......^^.',
+      '^^...~.....^^^..',
+      '^...~......^^...',
+      '^..~......^^....',
+      '^^~...^^^.......',
+      '^^~..^^^^.......',
+      '^^^..^^^........',
+      '^^^^^^^.........',
+      '^^^^^^^^........',
+    ],
+    suburbs: [
+      ['Perisher Valley', 5, 6], ['Smiggin Holes', 7, 4], ['Bullocks Flat', 6, 8], ['Guthega', 4, 4],
+      ['Charlotte Pass', 2, 7], ['Thredbo', 2, 12], ['Jindabyne', 12, 8], ['East Jindabyne', 14, 4],
+      ['Crackenback', 8, 11], ['Sawpit Creek', 9, 3], ['Island Bend', 7, 0], ['Wilsons Valley', 7, 2],
+      ['Kalkite', 13, 0], ['Moonbah', 10, 11], ['Berridale', 15, 6], ['Dalgety', 15, 13],
+    ],
+    places: {
+      work: [['Ski School', 3, 8], ['Thredbo Lessons', 3, 11], ['Snow Centre', 13, 9]],
+      beach: [['Front Valley', 8, 7], ['Blue Cow', 3, 5], ['Mt Perisher', 4, 9], ['Eagles Nest', 1, 13]],
+      shops: [['Skiers’ Canteen', 10, 6], ['Lake Bakery', 11, 9], ['River Hut', 3, 10]],
+      footy: [['Smiggins Tavern', 8, 3], ['The Jindy Pub', 13, 8], ['Alpine Bar', 5, 10]],
     },
   },
 ];

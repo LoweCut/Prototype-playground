@@ -11,6 +11,8 @@ const DRAIN = 1; // patience a suburb loses each second per late trip
 const MAX_DRAIN = 2;
 const CALM = 0.6; // patience regained each second while nothing is late
 const MAX_QUEUE = 8;
+/** Cyclones reach this far down the map. */
+export const CYCLONE_ROWS = 6;
 const BAYS = 5; // cars a place can hold
 
 export interface Tile {
@@ -131,8 +133,13 @@ export class Game {
     readonly city: City,
     private random: () => number = Math.random,
   ) {
-    this.stock = { roads: 26, bridges: city.bridges, roundabouts: 1, freeways: 0 };
-    this.suburbs = [...city.suburbs.slice(0, 3), ...this.shuffle(city.suburbs.slice(3))];
+    this.stock = { roads: city.roads ?? 26, bridges: city.bridges, roundabouts: 1, freeways: 0 };
+    const majors = city.majors ?? 3;
+    this.suburbs = [
+      ...city.suburbs.slice(0, 3),
+      ...this.shuffle(city.suburbs.slice(3, majors)),
+      ...this.shuffle(city.suburbs.slice(majors)),
+    ];
     this.places = { ...city.places };
     for (const kind of KINDS) {
       const [first, ...rest] = city.places[kind];
@@ -166,7 +173,8 @@ export class Game {
   }
 
   /**
-   * Road this city's weather slows: low road beside water in a flood, road
+   * Road this city's weather slows: low road beside water in a flood, any road
+   * in a blizzard, northern road in a cyclone, road
    * through bush in a gully wind. Bridges and freeways are safe from both, but
    * not from fog, which settles on the water and everything beside it.
    */
@@ -176,6 +184,8 @@ export class Game {
     const byWater = () => NEIGHBOURS[cell]!.some((n) => this.isWater(n));
     if (this.city.weather === 'fog') return this.isWater(cell) || byWater();
     if (tile.freeway) return false;
+    if (this.city.weather === 'blizzard') return true; // only freeways get ploughed
+    if (this.city.weather === 'cyclone') return rowOf(cell) <= CYCLONE_ROWS;
     if (this.city.weather === 'wind') return this.terrain(cell) === '^';
     return this.city.weather === 'flood' && !this.isWater(cell) && byWater();
   }
@@ -346,7 +356,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, blizzard: 9 + this.random() * 5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -475,7 +485,7 @@ export class Game {
     let speed = SPEED * (fast ? FAST : 1);
     if (this.weather === 'on') {
       if (this.city.weather === 'shower') speed *= 0.6;
-      if (this.exposed(from) || this.exposed(to)) speed *= this.city.weather === 'fog' ? 0.5 : 0.3;
+      if (this.exposed(from) || this.exposed(to)) speed *= ['fog', 'blizzard'].includes(this.city.weather) ? 0.5 : 0.3;
     }
     return speed / stepLength(from, to);
   }

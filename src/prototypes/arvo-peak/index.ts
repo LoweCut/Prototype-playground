@@ -7,7 +7,7 @@ import { icon } from '../../lib/icon';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import { Sound } from './audio';
-import { CITIES, COLS, KINDS, PLANNED, ROWS, type City, type Kind } from './cities';
+import { CITIES, COLS, KINDS, PLANNED, ROWS, homeName, kindName, type City } from './cities';
 import {
   MAP_HEIGHT, MAP_WIDTH, cellFrom, cellsBetween, drawBadge, drawGame, drawTerrain, type View,
 } from './draw';
@@ -22,13 +22,14 @@ const TOOLS: [Tool, string, IconNode][] = [
   ['erase', 'Erase', Eraser],
 ];
 const GRANT_TEXT: Record<GrantId, [string, string]> = {
-  roads: [`${GRANTS.roads} extra roads`, 'For new suburbs and second routes'],
+  roads: [`${GRANTS.roads} extra roads`, 'For new links and second routes'],
   bridges: [`${GRANTS.bridges} bridges`, 'Each one covers a tile of water'],
   roundabouts: [`${GRANTS.roundabouts} roundabouts`, 'Put on a junction so more cars get through'],
-  freeways: [`${GRANTS.freeways} freeway upgrades`, 'Paint over roads: faster, and safe from floods and gully winds'],
+  freeways: [`${GRANTS.freeways} freeway upgrades`, 'Paint over roads: faster, and safe from most weather'],
 };
-const KIND_TEXT: Record<Kind, string> = { work: 'Work', beach: 'Beach', shops: 'Shops', footy: 'Footy' };
 const WEATHER_TEXT = {
+  cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Northern roads are much slower.', 'The cyclone has blown out.'],
+  blizzard: ['Cloud’s rolling in. Snow soon.', 'Blizzard! Only freeways are ploughed.', 'The blizzard has cleared.'],
   fog: ['Fog’s forming upriver.', 'The Bridgewater Jerry’s in! Bridges and riverside roads are slower.', 'The fog has lifted.'],
   surf: ['Swell’s building. Beach traffic soon.', 'Surf’s up! Everyone wants the beach.', 'The swell has dropped.'],
   heat: ['It’s warming up. Beach traffic soon.', 'Scorcher! Everyone wants the beach.', 'The heat has eased.'],
@@ -218,7 +219,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     setText(tripsText, count(game.trips, 'trip'));
     setText(bridgesText, `${count(game.stock.bridges, 'bridge')} left`);
     const least = game.leastPatient;
-    setText(patienceText, least.patience > 99.5 ? 'All suburbs happy' : `Least patient: ${least.name} ${Math.ceil(least.patience)}%`);
+    setText(patienceText, least.patience > 99.5 ? 'Everyone’s happy' : `Least patient: ${least.name} ${Math.ceil(least.patience)}%`);
     patienceFill.style.transform = `scaleX(${least.patience / 100})`;
     patience.classList.toggle('is-low', least.patience < 30);
     setText(counts.road, String(game.stock.roads));
@@ -248,7 +249,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       if (from === null) return;
       const result = game.join(from, cell);
       if (result === 'ok') sound.pave();
-      if (result === 'no-roads') problem = game.stock.roads > 0 ? 'Bush takes 2 roads per tile.' : 'No roads left. Erase some or wait for tomorrow.';
+      if (result === 'no-roads') problem = game.stock.roads > 0 ? 'Rough country takes 2 roads per tile.' : 'No roads left. Erase some or wait for tomorrow.';
       if (result === 'no-bridges') problem = 'No bridges left. Go around, or ask for more at dawn.';
       if (result === 'blocked') problem = 'Another road is in the way. Go around it.';
       if (result === 'zoned') problem = 'That lot is set aside. Go around it.';
@@ -422,14 +423,14 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     return b;
   };
 
-  function legend(): HTMLElement {
+  function legend(at?: City): HTMLElement {
     const list = el('ul', { className: 'arvo-peak__legend' });
     list.setAttribute('role', 'list');
     for (const kind of KINDS) {
       const badge = el('canvas', { width: 64, height: 64 });
       badge.setAttribute('aria-hidden', 'true');
-      drawBadge(badge.getContext('2d')!, kind, 32, 32, 24);
-      list.append(el('li', {}, badge, KIND_TEXT[kind]));
+      drawBadge(badge.getContext('2d')!, kind, 32, 32, 24, at);
+      list.append(el('li', {}, badge, kindName(kind, at)));
     }
     return list;
   }
@@ -489,6 +490,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       panel(
         'Paused',
         el('p', {}, `${city.name}, day ${game.day}. ${count(game.trips, 'trip')} so far.`),
+        legend(city),
         el('p', { className: 'arvo-peak__note' }, 'Pinch or scroll to zoom. Keys: 1 to 4 pick a tool, P pauses.'),
         el(
           'div',
@@ -569,7 +571,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     pickTool('road');
     updateHud();
     resume();
-    say('Drag from a red-ringed suburb to work and to the beach.');
+    const [morning, midday] = [kindName('work', city), kindName('beach', city)].map((name) => name.toLowerCase());
+    say(`Drag from a red-ringed ${homeName(city)} to ${morning} and ${midday}.`);
   }
 
   function setFast(on: boolean): void {
@@ -587,7 +590,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       const { building } = event;
       sound.opened();
       view.puffs.push({ cell: building.cell, good: true, age: 0 });
-      say(building.kind === 'suburb' ? `New suburb: ${building.name}` : `Now open: ${building.name} (${KIND_TEXT[building.kind].toLowerCase()})`);
+      say(building.kind === 'suburb' ? `New ${homeName(city)}: ${building.name}` : `Now open: ${building.name} (${kindName(building.kind, city).toLowerCase()})`);
     } else if (event.type === 'arrived') {
       sound.arrive();
       view.puffs.push({ cell: event.cell, good: true, age: 0 });

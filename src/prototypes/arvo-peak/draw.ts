@@ -1,5 +1,5 @@
-import { COLS, ROWS, type City, type Kind, type Weather } from './cities';
-import { NEIGHBOURS, cellAt, type Building, type Car, type Game } from './sim';
+import { COLS, ROWS, type City, type Glyph, type Kind, type Weather } from './cities';
+import { CYCLONE_ROWS, NEIGHBOURS, cellAt, type Building, type Car, type Game } from './sim';
 
 /** Map units per cell. The camera turns units into pixels. */
 const W = 1.7;
@@ -84,6 +84,7 @@ const DETAIL = 6; // samples per cell
 
 /** Which kind of ground a cell is. Past the edge, the edge repeats. */
 function ground(city: City, col: number, row: number): string {
+  if (city.island && (col < 0 || row < 0 || col >= COLS || row >= ROWS)) return '~';
   const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
   return city.map[clamp(row, ROWS - 1)]![clamp(col, COLS - 1)]!;
 }
@@ -327,7 +328,8 @@ export function drawGame(ctx: Ctx, game: Game, terrain: HTMLCanvasElement, view:
   if (game.weather === 'on') drawWeather(ctx, game, view, wash);
 
   ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
-  for (const building of game.buildings.values()) drawLabels(ctx, building, view);
+  for (const building of game.buildings.values()) drawQueue(ctx, building, view);
+  drawNames(ctx, game, view);
 }
 
 function drawGrid(ctx: Ctx, game: Game): void {
@@ -351,7 +353,7 @@ function drawZones(ctx: Ctx, game: Game): void {
 }
 
 /** Tint on roads the weather is slowing. Floodwater blue if not listed. */
-const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf' };
+const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf', blizzard: '#dfeaf2' };
 
 const between = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
@@ -527,7 +529,7 @@ export function kindShape(ctx: Ctx, kind: Kind, x: number, y: number, r: number)
 }
 
 /** White picture inside a place's badge. */
-function glyph(ctx: Ctx, kind: Kind, x: number, y: number, r: number): void {
+function glyph(ctx: Ctx, kind: Glyph, x: number, y: number, r: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(r, r);
@@ -555,6 +557,44 @@ function glyph(ctx: Ctx, kind: Kind, x: number, y: number, r: number): void {
     ctx.beginPath();
     ctx.arc(0, -0.2, 0.22, Math.PI, 0);
     ctx.stroke();
+  } else if (kind === 'flag') {
+    ctx.moveTo(-0.32, 0.6);
+    ctx.lineTo(-0.32, -0.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-0.26, -0.58);
+    ctx.lineTo(0.5, -0.28);
+    ctx.lineTo(-0.26, 0.06);
+    ctx.fill();
+  } else if (kind === 'mountain') {
+    ctx.moveTo(-0.68, 0.42);
+    ctx.lineTo(-0.12, -0.55);
+    ctx.lineTo(0.16, -0.08);
+    ctx.lineTo(0.3, -0.28);
+    ctx.lineTo(0.68, 0.42);
+    ctx.fill();
+  } else if (kind === 'mug') {
+    ctx.roundRect(-0.42, -0.12, 0.6, 0.56, 0.1);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0.2, 0.12, 0.17, -Math.PI / 2, Math.PI / 2);
+    for (const px of [-0.26, 0.02]) {
+      ctx.moveTo(px, -0.24);
+      ctx.lineTo(px, -0.5);
+    }
+    ctx.stroke();
+  } else if (kind === 'glass') {
+    ctx.moveTo(-0.34, -0.36);
+    ctx.lineTo(0.34, -0.36);
+    ctx.lineTo(0.24, 0.52);
+    ctx.lineTo(-0.24, 0.52);
+    ctx.fill();
+    ctx.beginPath();
+    for (const px of [-0.22, 0, 0.22]) {
+      ctx.moveTo(px + 0.16, -0.42);
+      ctx.arc(px, -0.42, 0.16, 0, 7);
+    }
+    ctx.fill();
   } else {
     for (const [px, h] of [[-0.45, 0.28], [-0.16, 0.5], [0.16, 0.5], [0.45, 0.28]] as const) {
       ctx.moveTo(px, 0.42);
@@ -565,14 +605,14 @@ function glyph(ctx: Ctx, kind: Kind, x: number, y: number, r: number): void {
   ctx.restore();
 }
 
-export function drawBadge(ctx: Ctx, kind: Kind, x: number, y: number, r: number): void {
+export function drawBadge(ctx: Ctx, kind: Kind, x: number, y: number, r: number, city?: City): void {
   ctx.fillStyle = KIND_COLORS[kind];
   kindShape(ctx, kind, x, y, r);
   ctx.fill();
   ctx.lineWidth = r * 0.14;
   ctx.strokeStyle = '#fffaf0';
   ctx.stroke();
-  glyph(ctx, kind, x, y, r * (kind === 'footy' ? 0.85 : 0.95));
+  glyph(ctx, city?.kinds?.[kind]?.glyph ?? kind, x, y, r * (kind === 'footy' ? 0.85 : 0.95));
 }
 
 function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): void {
@@ -581,7 +621,7 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
     ctx.fillStyle = 'rgb(43 39 51 / 25%)';
     kindShape(ctx, building.kind, x + 0.06, y + 0.14, 0.86);
     ctx.fill();
-    drawBadge(ctx, building.kind, x, y, 0.82);
+    drawBadge(ctx, building.kind, x, y, 0.82, game.city);
     if (building.kind === 'beach' && game.beachRush) {
       const beat = view.reduced ? 0.5 : (view.clock * 0.8) % 1;
       ctx.globalAlpha = 1 - beat;
@@ -610,7 +650,7 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
   for (const [dx, dy, s] of [[-0.32, -0.08, 0.3], [0.32, -0.12, 0.3], [0, 0.3, 0.34]] as const) {
     ctx.fillStyle = '#d9cdb8';
     ctx.fillRect(x + dx - s * 0.75, y + dy - s * 0.1, s * 1.5, s * 0.85);
-    ctx.fillStyle = '#b5512f';
+    ctx.fillStyle = game.city.colors.roof ?? '#b5512f';
     ctx.beginPath();
     ctx.moveTo(x + dx - s, y + dy);
     ctx.lineTo(x + dx, y + dy - s * 0.95);
@@ -633,8 +673,8 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
   }
 }
 
-/** Queues and names, above the light so they stay readable at night. */
-function drawLabels(ctx: Ctx, building: Building, view: View): void {
+/** Drawn above the light, like names, so it stays readable at night. */
+function drawQueue(ctx: Ctx, building: Building, view: View): void {
   const { x, y } = cellCentre(building.cell);
   const { scale } = view.camera;
   if (building.queue.length > 0) {
@@ -653,30 +693,48 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
       ctx.fill();
     });
   }
-  // On small screens names would cover the map, so only suburbs in trouble get one.
-  const troubled = building.kind === 'suburb' && building.patience < 40;
-  if (scale < 17 && !troubled) return;
-  const text = building.kind === 'suburb' && building.patience < 99.5 ? `${building.name} ${Math.ceil(building.patience)}%` : building.name;
-  ctx.save();
-  ctx.translate(x, y + 1.02);
-  ctx.scale(1 / scale, 1 / scale);
+}
+
+/**
+ * Names under buildings. Homes go first, least patient first, and a name that
+ * would cover another is left out until there's room (zooming in makes some).
+ */
+function drawNames(ctx: Ctx, game: Game, view: View): void {
+  const { scale } = view.camera;
+  const rank = (b: Building) => (b.kind === 'suburb' ? b.patience : 200);
+  const taken: { x: number; y: number; w: number }[] = [];
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = 'rgb(255 250 240 / 92%)';
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -8, w, 16, 8);
-  ctx.fill();
-  ctx.fillStyle = INK;
-  ctx.fillText(text, 0, 0.5);
-  ctx.restore();
+  for (const building of [...game.buildings.values()].sort((a, b) => rank(a) - rank(b))) {
+    const { name, patience, kind, cell } = building;
+    // On small screens names would cover the map, so only homes in trouble get one.
+    if (scale < 17 && (kind !== 'suburb' || patience >= 40)) continue;
+    const text = kind === 'suburb' && patience < 99.5 ? `${name} ${Math.ceil(patience)}%` : name;
+    const at = cellCentre(cell);
+    const x = at.x * scale;
+    const y = (at.y + 1.02) * scale;
+    const w = ctx.measureText(text).width + 10;
+    if (taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - y) < 16)) continue;
+    taken.push({ x, y, w });
+    ctx.save();
+    ctx.scale(1 / scale, 1 / scale);
+    ctx.fillStyle = 'rgb(255 250 240 / 92%)';
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 8, w, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
 }
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
   if (game.beachRush) return wash('255 190 40', 0.14);
   if (game.city.weather === 'wind') return drawWind(ctx, view);
   if (game.city.weather === 'fog') return drawFog(ctx, game.city, view);
+  if (game.city.weather === 'blizzard') return drawSnow(ctx, view, wash);
+  if (game.city.weather === 'cyclone') return drawCyclone(ctx, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';
   ctx.lineWidth = 1.2;
@@ -690,6 +748,53 @@ function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alp
     ctx.lineTo(x - 4, y + 13);
   }
   ctx.stroke();
+}
+
+function drawSnow(ctx: Ctx, view: View, wash: (color: string, alpha: number) => void): void {
+  wash('235 243 250', 0.3);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgb(70 100 130 / 45%)'; // keeps flakes visible over snow
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  const count = Math.round((view.width * view.height) / 3500);
+  const t = view.reduced ? 0 : view.clock;
+  for (let i = 0; i < count; i++) {
+    const r = 1.4 + noise(i + 300) * 1.8;
+    const fall = (noise(i + 500) + t * (0.12 + r * 0.05)) % 1;
+    const x = ((noise(i) + t * 0.12) % 1) * (view.width + 20) - 10 + Math.sin(t * 2 + i) * 4;
+    const y = fall * (view.height + 20) - 10;
+    ctx.moveTo(x + r, y);
+    ctx.arc(x, y, r, 0, 7);
+  }
+  ctx.fill();
+  ctx.stroke();
+}
+
+/** A slow spiral over the north. Storms down here turn clockwise. */
+function drawCyclone(ctx: Ctx, view: View): void {
+  const { camera, ratio } = view;
+  ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
+  const reach = (CYCLONE_ROWS + 1) * W;
+  const shade = ctx.createLinearGradient(0, 0, 0, reach);
+  shade.addColorStop(0, 'rgb(40 55 80 / 38%)');
+  shade.addColorStop(0.8, 'rgb(40 55 80 / 26%)');
+  shade.addColorStop(1, 'rgb(40 55 80 / 0%)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-PAD_X * W, -PAD_Y * W, (COLS + PAD_X * 2) * W, PAD_Y * W + reach);
+  ctx.translate(10 * W, 3.2 * W);
+  ctx.rotate(view.reduced ? 0 : view.clock * 1.3);
+  ctx.fillStyle = 'rgb(245 250 255 / 62%)';
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.rotate(Math.PI / 2);
+    // One tapering shape per arm: out along its front edge, back along the other.
+    ctx.beginPath();
+    for (let i = 0; i <= 32; i++) {
+      const n = i <= 16 ? i : 32 - i;
+      const r = 0.7 + n * 0.24 + (i <= 16 ? 1 : -1) * (0.3 - n * 0.0185);
+      ctx.lineTo(Math.cos(-n * 0.17) * r, Math.sin(-n * 0.17) * r);
+    }
+    ctx.fill();
+  }
 }
 
 /** A bank of fog lying on the water, thinning out over the shore. */
