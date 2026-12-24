@@ -1,0 +1,443 @@
+/* Shared tokens and global rules. The reasoning is in DESIGN.md. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Touch targets (§2) */
+  --tap-min: 24px;
+  --tap: 40px;
+  --tap-lg: 48px;
+  --gap-tap: 8px;
+
+  /* Motion (§7) */
+  --dur-1: 100ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+  --dur-4: 360ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Shape (§10) */
+  --radius-control: 8px;
+  --radius-card: 14px;
+
+  /* Colour */
+  --bg: #edf1ee;
+  --surface: #ffffff;
+  --surface-hover: #f3f7f4;
+  --surface-press: #dfe7e2;
+  --text: #15201b;
+  --text-muted: #506058;
+  --line: #cbd5cf;
+  --control-line: #75857c;
+  --accent: #0a6c4c;
+  --accent-hover: #085c40;
+  --accent-press: #064a33;
+  --on-accent: #ffffff;
+  --focus: #1757d6;
+
+  /* Screen edge: at least 8px plus the safe area (§2, §6) */
+  --edge: 16px;
+  --edge-left: calc(var(--edge) + env(safe-area-inset-left));
+  --edge-right: calc(var(--edge) + env(safe-area-inset-right));
+  --edge-bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101714;
+    --surface: #1a2420;
+    --surface-hover: #22302a;
+    --surface-press: #0b110e;
+    --text: #e8efeb;
+    --text-muted: #a1b1a9;
+    --line: #31403a;
+    --control-line: #71847a;
+    --accent: #62d3a4;
+    --accent-hover: #7ce0b6;
+    --accent-press: #46b688;
+    --on-accent: #08231a;
+    --focus: #8ab4ff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+    --dur-4: 0ms;
+  }
+}
+
+/* ---------- Global ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* touch-action isn't inherited, so controls need it too. */
+a,
+button,
+input,
+select,
+label {
+  touch-action: manipulation;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 4px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.btn--primary {
+  min-width: var(--tap-lg);
+  min-height: var(--tap-lg);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn--icon {
+  padding: 0;
+}
+
+.icon--media {
+  fill: currentColor;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--surface-hover);
+  }
+  .btn--primary:hover {
+    background: var(--accent-hover);
+  }
+}
+
+.btn:active {
+  background: var(--surface-press);
+  transform: scale(0.96);
+}
+
+.btn--primary:active {
+  background: var(--accent-press);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Busy: see setBusy() in src/lib/feedback.ts */
+[aria-busy='true'].btn {
+  cursor: progress;
+}
+
+.spinner {
+  animation: spin 800ms linear infinite;
+}
+
+/* No icon to replace: the spinner covers the label, which keeps its width. */
+.spinner--overlay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.btn:has(> .spinner--overlay) > :not(.spinner) {
+  visibility: hidden;
+}
+
+.icon--swap {
+  animation: icon-pop var(--dur-2) var(--ease-out);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes icon-pop {
+  from {
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+/* ---------- Segmented control: fieldset.segmented > label > input + span ---------- */
+
+.segmented {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.segmented label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 4px 12px;
+  border-radius: calc(var(--radius-control) - 1px);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .segmented label:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.segmented label:active {
+  background: var(--surface-press);
+}
+
+/* The underline is the cue that doesn't depend on colour. */
+.segmented label:has(:checked) {
+  background: var(--accent);
+  color: var(--on-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.segmented label:has(:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Touch screens get bigger targets. Comes after both controls so it wins. */
+@media (pointer: coarse) {
+  .btn:not(.btn--quiet),
+  .segmented label {
+    min-height: var(--tap-lg);
+  }
+}
+
+/* ---------- Library ---------- */
+
+.library {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: calc(32px + env(safe-area-inset-top)) var(--edge-right) calc(32px + var(--edge-bottom))
+    var(--edge-left);
+}
+
+.library h1 {
+  margin-bottom: 24px;
+  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+}
+
+.card:active {
+  background: var(--surface-press);
+  transform: scale(0.98);
+}
+
+.card__emoji {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.card h2 {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.card p {
+  color: var(--text-muted);
+}
+
+/* ---------- Prototype view ---------- */
+
+.prototype {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.prototype__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 8px
+    calc(8px + env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+}
+
+.prototype__bar h1 {
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prototype__stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ---------- Notices: loading, empty, error ---------- */
+
+.notice {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px var(--edge-right) 48px var(--edge-left);
+  text-align: center;
+}
+
+.notice p {
+  max-width: 48ch;
+  color: var(--text-muted);
+}
+
+.notice code {
+  overflow-wrap: anywhere;
+}
+
+.enter {
+  animation: enter var(--dur-3) var(--ease-out);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "prototype-playground",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "new": "node scripts/new.mjs",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "lucide": "^1.96.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
