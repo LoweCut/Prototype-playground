@@ -38,8 +38,9 @@ the format.
 
 Every push to `main` builds the site and publishes it to GitHub Pages, using
 `.github/workflows/pages.yml`. Pull requests are built too, but not published.
-This needs **Settings → Pages → Build and deployment → Source** set to
-**GitHub Actions**.
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+With **Deploy from a branch** it still works, but the page breaks for a short
+while after each push until the built site is published again.
 
 ## Modelling characters
 

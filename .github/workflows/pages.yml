@@ -1,12 +1,19 @@
 name: Build and publish
 
 # Builds every pull request. Pushes to main are also published to GitHub Pages.
-# Needs Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Best with Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# With "Deploy from a branch", GitHub also publishes the unbuilt source on every
+# push, which shows a blank page. The workflow_run trigger then puts the built site
+# back once that finishes.
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: [pages build and deployment]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
