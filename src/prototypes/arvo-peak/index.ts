@@ -29,6 +29,7 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
 };
 const WEATHER_TEXT = {
   doctor: ['A sea breeze is building off Freo.', 'The Fremantle Doctor’s in! Everyone’s patience recovers.', 'The Doctor has gone home.'],
+  sitting: ['The pollies are flying in. Work traffic soon.', 'Parliament’s sitting! Everyone’s off to work.', 'Parliament has risen for the day.'],
   cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Roads underneath it are much slower.', 'The cyclone has blown out.'],
   blizzard: ['Cloud’s rolling in. Snow soon.', 'Blizzard! Only freeways are ploughed.', 'The blizzard has cleared.'],
   fog: ['Fog’s forming upriver.', 'The Bridgewater Jerry’s in! Bridges and riverside roads are slower.', 'The fog has lifted.'],

@@ -576,6 +576,14 @@ function glyph(ctx: Ctx, kind: Glyph, x: number, y: number, r: number): void {
     ctx.lineTo(0.3, -0.28);
     ctx.lineTo(0.68, 0.42);
     ctx.fill();
+  } else if (kind === 'tree') {
+    ctx.rect(-0.08, 0.1, 0.16, 0.5);
+    ctx.fill();
+    for (const [dx, dy] of [[0, -0.32], [-0.27, 0], [0.27, 0]] as const) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, 0.3, 0, 7);
+      ctx.fill();
+    }
   } else if (kind === 'mug') {
     ctx.roundRect(-0.42, -0.12, 0.6, 0.56, 0.1);
     ctx.fill();
@@ -625,7 +633,7 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
     kindShape(ctx, building.kind, x + 0.06, y + 0.14, 0.86);
     ctx.fill();
     drawBadge(ctx, building.kind, x, y, 0.82, game.city);
-    if (building.kind === 'beach' && game.beachRush) {
+    if (building.kind === game.rush) {
       const beat = view.reduced ? 0.5 : (view.clock * 0.8) % 1;
       ctx.globalAlpha = 1 - beat;
       ctx.strokeStyle = '#ffffff';
@@ -748,7 +756,7 @@ function drawNames(ctx: Ctx, game: Game, view: View): void {
 }
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
-  if (game.beachRush) return wash('255 190 40', 0.14);
+  if (game.rush) return wash(game.rush === 'work' ? '70 80 170' : '255 190 40', game.rush === 'work' ? 0.07 : 0.14);
   if (game.city.weather === 'wind') return drawWind(ctx, view, -1);
   if (game.soothed) return drawWind(ctx, view, 1);
   if (game.city.weather === 'fog') return drawFog(ctx, game.city, view);
