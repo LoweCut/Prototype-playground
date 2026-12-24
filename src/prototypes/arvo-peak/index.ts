@@ -217,9 +217,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     setText(dayText, `Day ${game.day}, ${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`);
     setText(tripsText, count(game.trips, 'trip'));
     setText(bridgesText, `${count(game.stock.bridges, 'bridge')} left`);
-    setText(patienceText, `Patience ${Math.ceil(game.patience)}%`);
-    patienceFill.style.transform = `scaleX(${game.patience / 100})`;
-    patience.classList.toggle('is-low', game.patience < 35);
+    const least = game.leastPatient;
+    setText(patienceText, least.patience > 99.5 ? 'All suburbs happy' : `Least patient: ${least.name} ${Math.ceil(least.patience)}%`);
+    patienceFill.style.transform = `scaleX(${least.patience / 100})`;
+    patience.classList.toggle('is-low', least.patience < 30);
     setText(counts.road, String(game.stock.roads));
     setText(counts.freeway, String(game.stock.freeways));
     setText(counts.roundabout, String(game.stock.roundabouts));
@@ -465,7 +466,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     show(
       panel(
         'Pick a city',
-        el('p', {}, 'Drag roads from suburbs to the places people want to go. What they want changes through the day. Trips that wait too long cost you patience, and when it’s gone, so is your job.'),
+        el('p', {}, 'Drag roads from suburbs to the places people want to go. What they want changes through the day. Each suburb has its own patience: slow trips wear it down and quick ones win it back. If any suburb runs out, the game’s over.'),
         legend(),
         cards,
         el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`),
@@ -535,7 +536,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     );
   }
 
-  function showOver(): void {
+  function showOver(suburb: string): void {
     mode = 'over';
     sound.over();
     const best = readBest(city);
@@ -543,7 +544,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     if (record) save(bestKey(city), JSON.stringify({ trips: game.trips, day: game.day }));
     show(
       panel(
-        `${city.name} has had enough`,
+        `${suburb} has had enough`,
+        el('p', {}, `Trips from there were taking too long, and ${city.name} went with it.`),
         el('p', { className: 'arvo-peak__score' }, `${count(game.trips, 'trip')} in ${count(game.day, 'day')}`),
         el('p', {}, record ? 'That’s your best run here.' : `Your best here is ${count(best.trips, 'trip')}.`),
         el(
@@ -589,15 +591,16 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     } else if (event.type === 'arrived') {
       sound.arrive();
       view.puffs.push({ cell: event.cell, good: true, age: 0 });
-    } else if (event.type === 'lost') {
+    } else if (event.type === 'impatient') {
+      const { building, urgent } = event;
       sound.lost();
-      view.puffs.push({ cell: event.cell, good: false, age: 0 });
-      say(`Someone in ${game.buildings.get(event.cell)!.name} gave up waiting.`, true);
+      view.puffs.push({ cell: building.cell, good: false, age: 0 });
+      say(urgent ? `${building.name} is nearly out of patience!` : `Trips from ${building.name} are taking too long.`, urgent);
     } else if (event.type === 'warning') say(weather[0]!);
     else if (event.type === 'weather') say(weather[1]!, true);
     else if (event.type === 'cleared') say(weather[2]!);
     else if (event.type === 'dawn') showDawn(event.offers);
-    else showOver();
+    else if (event.type === 'over') showOver(event.building.name);
   }
 
   function tick(now: number): void {

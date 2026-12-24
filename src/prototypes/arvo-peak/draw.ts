@@ -19,6 +19,9 @@ const FREEWAY = '#2c2a38';
 const LINE = '#f7e7bd';
 const WARN = '#c3261b';
 
+/** Patience ring colours. The ring also shortens, so colour isn't the only cue. */
+const moodColor = (patience: number) => (patience > 60 ? '#2e8b57' : patience > 30 ? '#d98a00' : WARN);
+
 export interface Camera {
   /** Pixels per map unit, and where the map's top left corner is. */
   scale: number;
@@ -497,7 +500,7 @@ function drawCar(ctx: Ctx, car: Car, game: Game): void {
     ctx.lineTo(0.75, 0.17);
     ctx.fill();
   }
-  ctx.fillStyle = car.late ? WARN : '#fffaf0';
+  ctx.fillStyle = car.state === 'out' && car.trip.age > car.trip.fair ? WARN : '#fffaf0';
   ctx.beginPath();
   ctx.roundRect(-0.25, -0.125, 0.5, 0.25, 0.06);
   ctx.fill();
@@ -614,12 +617,18 @@ function drawBuilding(ctx: Ctx, building: Building, game: Game, view: View): voi
     ctx.lineTo(x + dx + s, y + dy);
     ctx.fill();
   }
-  const oldest = building.queue[0]?.age ?? 0;
-  if (oldest > 14) {
-    ctx.strokeStyle = WARN;
-    ctx.lineWidth = 0.17;
+  if (building.patience < 99.5) {
+    // What's left of this suburb's patience. It beats while trips are late.
+    const beat = building.late > 0 && !view.reduced ? 0.04 * Math.sin(view.clock * 7) : 0;
     ctx.beginPath();
-    ctx.arc(x, y, 0.98, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, (oldest - 14) / 22));
+    ctx.arc(x, y, 1.04, 0, 7);
+    ctx.strokeStyle = 'rgb(255 250 240 / 85%)';
+    ctx.lineWidth = 0.26;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 1.04, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * building.patience) / 100);
+    ctx.strokeStyle = moodColor(building.patience);
+    ctx.lineWidth = 0.17 + beat;
     ctx.stroke();
   }
 }
@@ -644,21 +653,23 @@ function drawLabels(ctx: Ctx, building: Building, view: View): void {
       ctx.fill();
     });
   }
-  // On small screens names would cover the map; the status line announces them instead.
-  if (scale < 17) return;
+  // On small screens names would cover the map, so only suburbs in trouble get one.
+  const troubled = building.kind === 'suburb' && building.patience < 40;
+  if (scale < 17 && !troubled) return;
+  const text = building.kind === 'suburb' && building.patience < 99.5 ? `${building.name} ${Math.ceil(building.patience)}%` : building.name;
   ctx.save();
   ctx.translate(x, y + 1.02);
   ctx.scale(1 / scale, 1 / scale);
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const w = ctx.measureText(building.name).width + 10;
+  const w = ctx.measureText(text).width + 10;
   ctx.fillStyle = 'rgb(255 250 240 / 92%)';
   ctx.beginPath();
   ctx.roundRect(-w / 2, -8, w, 16, 8);
   ctx.fill();
   ctx.fillStyle = INK;
-  ctx.fillText(building.name, 0, 0.5);
+  ctx.fillText(text, 0, 0.5);
   ctx.restore();
 }
 
