@@ -3,17 +3,13 @@ name: Build and publish
 # Builds every pull request. Pushes to main are also published to GitHub Pages.
 # Best with Settings → Pages → Build and deployment → Source: "GitHub Actions".
 # With "Deploy from a branch", GitHub also publishes the unbuilt source on every
-# push, which shows a blank page. The workflow_run trigger then puts the built site
-# back once that finishes.
+# push, which shows a blank page. The publish job waits for that to finish, so
+# the built site goes last and stays.
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_run:
-    workflows: [pages build and deployment]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -43,11 +39,23 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Wait for GitHub's branch publisher, if it's on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 60); do
+            running=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=dynamic" \
+              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length')
+            [ "$running" = 0 ] && exit 0
+            echo "Still publishing the branch…"
+            sleep 5
+          done
       - id: deployment
         uses: actions/deploy-pages@v5
