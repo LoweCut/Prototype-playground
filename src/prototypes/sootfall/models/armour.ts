@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ArmourId } from '../types';
 import { PAL, glow, matte, paint, type FlashMaterial } from './kit';
+import { fold, shaded } from './smooth';
 
 export type P3 = [number, number, number];
 
@@ -67,15 +68,16 @@ export interface Wardrobe {
 const v = (p: P3) => new THREE.Vector3(...p);
 
 export function mesh(geometry: THREE.BufferGeometry, colour: number, at: P3 = [0, 0, 0], turn: P3 = [0, 0, 0], scale: P3 = [1, 1, 1], shade = 0.2): THREE.BufferGeometry {
-  geometry.applyMatrix4(new THREE.Matrix4().compose(v(at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), v(scale)));
-  return paint(geometry, colour, shade);
+  const g = shaded(geometry);
+  g.applyMatrix4(new THREE.Matrix4().compose(v(at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), v(scale)));
+  return paint(g, colour, shade);
 }
 
 function fromTriangles(points: number[]): THREE.BufferGeometry {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
 }
 
-/** A faceted tube through `path` with a radius at each point; pointed wherever the radius is 0. */
+/** A round tube through `path` with a radius at each point; pointed wherever the radius is 0. */
 export function tube(path: P3[], radii: number[], colour: number | number[], sides = 5): THREE.BufferGeometry {
   const points = path.map(v);
   const side = new THREE.Vector3(1, 0, 0);
@@ -90,10 +92,9 @@ export function tube(path: P3[], radii: number[], colour: number | number[], sid
       return p.clone().addScaledVector(side, Math.cos(a) * radii[i]!).addScaledVector(up, Math.sin(a) * radii[i]!);
     });
   });
-  const segments: THREE.BufferGeometry[] = [];
+  const out: number[] = [], tints: number[] = [];
+  const push = (...qs: THREE.Vector3[]) => qs.forEach((q) => out.push(q.x, q.y, q.z));
   for (let i = 0; i < rings.length - 1; i++) {
-    const out: number[] = [];
-    const push = (...qs: THREE.Vector3[]) => qs.forEach((q) => out.push(q.x, q.y, q.z));
     const a = rings[i]!, b = rings[i + 1]!;
     for (let k = 0; k < sides; k++) {
       const n = (k + 1) % sides;
@@ -101,9 +102,12 @@ export function tube(path: P3[], radii: number[], colour: number | number[], sid
       if (i === 0) push(points[0]!, a[n]!, a[k]!);
       if (i === rings.length - 2) push(points[i + 1]!, b[k]!, b[n]!);
     }
-    segments.push(paint(fromTriangles(out), Array.isArray(colour) ? colour[i % colour.length]! : colour, 0));
+    const tint = new THREE.Color(Array.isArray(colour) ? colour[i % colour.length]! : colour);
+    while (tints.length < out.length) tints.push(tint.r, tint.g, tint.b);
   }
-  return mergeGeometries(segments, false)!;
+  // Settled as one piece, so there's no crease where one stretch meets the next.
+  const g = shaded(fold(fromTriangles(out), sides > 4 ? 80 : 40));
+  return g.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
 }
 
 /** A flat, two-sided polygon (fan from the first point): wings, leaves, cloth. */
@@ -457,7 +461,6 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   const flatParts = parts.map((part) => {
     const g = part.g.index ? part.g.toNonIndexed() : part.g.clone();
     g.deleteAttribute('uv');
-    g.deleteAttribute('normal');
     const position = g.getAttribute('position');
     const index = new Uint16Array(position.count * 4);
     const weight = new Float32Array(position.count * 4);
@@ -476,7 +479,6 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   });
   const merged = mergeGeometries(flatParts, false);
   if (!merged) throw new Error('Armour parts have different attributes');
-  merged.computeVertexNormals();
   parts.forEach((part) => part.g.dispose());
   flatParts.forEach((g) => g.dispose());
   return merged;
@@ -484,7 +486,7 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
 
 /** matte() plus a plum rim, scaled per vertex by the `rim` attribute. */
 export function sootMatte(): FlashMaterial {
-  const material = matte();
+  const material = matte({ smooth: true });
   const withFlash = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     withFlash(shader, renderer);

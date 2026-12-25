@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SPIKE } from '../../sim/wild/sugar';
 import { PAL, part, rng } from '../kit';
 import { blob, box, clamp01, cone, legs, limb, smooth, step, tube, type Look, type RigBuilder, type V3 } from '../shapes';
+import { fold } from '../smooth';
 
 const SILVER = 0xc3ccd2;
 const SILVER_DARK = 0x727d8a;
@@ -102,8 +103,8 @@ function crystal(at: V3, lean: V3, len: number, r: number, colour: number): THRE
     return g;
   };
   return [
-    place(part(new THREE.CylinderGeometry(r, r * 0.8, len, 5, 1, true), colour, {}, 0.45), len / 2),
-    place(part(new THREE.ConeGeometry(r, r * 1.7, 5, 1, true), CRYSTAL, {}, 0.2), len + r * 0.85),
+    place(part(fold(new THREE.CylinderGeometry(r, r * 0.8, len, 5, 1, true), 0), colour, {}, 0.45), len / 2),
+    place(part(fold(new THREE.ConeGeometry(r, r * 1.7, 5, 1, true), 0), CRYSTAL, {}, 0.2), len + r * 0.85),
   ];
 }
 

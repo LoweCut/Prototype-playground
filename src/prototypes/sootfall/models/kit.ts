@@ -1,10 +1,12 @@
 /**
- * Shared look for every model: few triangles, flat shading, tiny hand-drawn textures with hard
+ * Shared look for every model: few triangles, faceted scenery, smooth creatures with
+ * crisp edges (see smooth.ts), tiny hand-drawn textures with hard
  * pixels, warm ember light against cold dusk. Models stay cheap by baking vertex colours and
  * merging, so a whole creature is only a handful of draw calls.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { shaded } from './smooth';
 
 /** The whole prototype uses these. Keep to them, or mix between them. */
 export const PAL = {
@@ -19,9 +21,9 @@ export const PAL = {
 /** Vertex shared uniforms: white hit flash per model. */
 export interface FlashMaterial extends THREE.MeshLambertMaterial { userData: { flash: { value: number } } }
 
-/** Standard lit, flat-shaded, vertex-coloured material. Give each character its own so it can flash. */
-export function matte(options: { map?: THREE.Texture; emissive?: number; emissiveIntensity?: number; side?: THREE.Side } = {}): FlashMaterial {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...options }) as unknown as FlashMaterial;
+/** Standard lit, vertex-coloured material: faceted unless `smooth`, which uses each part's own normals. Give each character its own so it can flash. */
+export function matte({ smooth = false, ...options }: { smooth?: boolean; map?: THREE.Texture; emissive?: number; emissiveIntensity?: number; side?: THREE.Side } = {}): FlashMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !smooth, ...options }) as unknown as FlashMaterial;
   const flash = { value: 0 };
   material.userData.flash = flash;
   material.onBeforeCompile = (shader) => {
@@ -41,7 +43,7 @@ export function glow(options: { map?: THREE.Texture; transparent?: boolean; opac
 
 /** Paint a geometry one colour, optionally darker towards its base (cheap ambient occlusion). */
 export function paint(geometry: THREE.BufferGeometry, colour: number, shade = 0.25): THREE.BufferGeometry {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  const g = shaded(geometry);
   g.computeBoundingBox();
   const { min, max } = g.boundingBox!;
   const position = g.getAttribute('position');
@@ -78,7 +80,6 @@ export function build(parts: THREE.BufferGeometry[], material: THREE.Material): 
   const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   const merged = mergeGeometries(flat, false);
   if (!merged) throw new Error('Parts have different attributes');
-  merged.computeVertexNormals();
   return new THREE.Mesh(merged, material);
 }
 

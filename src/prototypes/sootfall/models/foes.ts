@@ -524,7 +524,7 @@ export function createFoe(id: FoeId, elite: EliteMod | null): FoeModel {
   root.add(pivot);
   pivot.add(body);
 
-  const material = matte({ side: THREE.DoubleSide });
+  const material = matte({ smooth: true, side: THREE.DoubleSide });
   const materials: THREE.Material[] = [material];
   const lamps: THREE.MeshBasicMaterial[] = [];
   let outline: THREE.MeshBasicMaterial | null = null;

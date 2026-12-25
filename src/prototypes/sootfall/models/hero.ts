@@ -56,7 +56,7 @@ export class HeroModel {
   private readonly skeleton: THREE.Skeleton;
   private readonly lit: FlashMaterial = sootMatte();
   private readonly unlit = glow();
-  private readonly steel: FlashMaterial = matte();
+  private readonly steel: FlashMaterial = matte({ smooth: true });
   private readonly body: THREE.SkinnedMesh;
   private readonly lights: THREE.SkinnedMesh;
   private emberFrom = 0;

@@ -13,7 +13,7 @@ export class Thumbs {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
   private readonly target = new THREE.WebGLRenderTarget(SIZE, SIZE);
-  private readonly material = matte();
+  private readonly material = matte({ smooth: true });
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     const key = new THREE.DirectionalLight(0xffe2b8, 3.2);

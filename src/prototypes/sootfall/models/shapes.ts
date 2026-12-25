@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Foe } from '../types';
 import { part } from './kit';
+import { fold } from './smooth';
 
 export type V3 = [number, number, number];
 export type Parts = () => THREE.BufferGeometry[];
@@ -21,6 +22,7 @@ export function limb(a: V3, b: V3, r0: number, r1: number, colour: number, sides
 export function blob(at: V3, size: V3, colour: number, detail = 0, lumps = 0, shade = 0.3): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, detail);
   if (lumps > 0) {
+    fold(g, 180);
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
