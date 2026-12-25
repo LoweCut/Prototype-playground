@@ -1,0 +1,878 @@
+/* Reeling, the hold, the dock and parcels. Tokens are in style.css. */
+
+.deepfreight-unsaid {
+  visibility: hidden;
+}
+.deepfreight-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: rgb(5 11 21 / 0.62);
+  animation: deepfreight-fade var(--dur-2) var(--ease-out);
+}
+.deepfreight-modal[hidden],
+.deepfreight-fishing[hidden],
+.deepfreight-catch[hidden] {
+  display: none;
+}
+@keyframes deepfreight-fade {
+  from { opacity: 0; }
+}
+@keyframes deepfreight-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+
+/* ---------- Fishing ---------- */
+
+.deepfreight-fishing {
+  position: absolute;
+  z-index: 3;
+  right: var(--edge-right);
+  bottom: calc(var(--edge-bottom) + 72px);
+  left: var(--edge-left);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: deepfreight-rise var(--dur-3) var(--ease-out);
+}
+.deepfreight-fishing__card {
+  display: flex;
+  gap: 12px;
+  width: min(100%, 352px);
+  padding: 10px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+.deepfreight-fishing__face {
+  position: relative;
+  flex: none;
+  width: 144px;
+  height: 144px;
+  border-radius: 14px;
+  background: var(--df-navy);
+}
+.deepfreight-fishing[data-kind='ring'] .deepfreight-fishing__face,
+.deepfreight-fishing[data-kind='dredge'] .deepfreight-fishing__face {
+  border-radius: 50%;
+}
+.deepfreight-fishing__face.is-miss {
+  background: #5b1819;
+}
+.deepfreight-fishing__dial,
+.deepfreight-fishing__fish {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.deepfreight-fishing__dial {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.deepfreight-fishing__fish {
+  top: 44px;
+  left: 30px;
+  width: 84px;
+}
+[data-kind='dredge'] .deepfreight-fishing__fish {
+  top: 53px;
+  left: 44px;
+  width: 57px;
+}
+[data-kind='pendulum'] .deepfreight-fishing__fish {
+  top: 26px;
+}
+[data-kind='catcher'] .deepfreight-fishing__fish {
+  left: 6px;
+}
+.deepfreight-fishing__side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.deepfreight-fishing__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 20px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.deepfreight-fishing__streak {
+  color: var(--df-teal);
+  font-size: 1.25rem;
+}
+.deepfreight-fishing__line {
+  width: 100%;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.deepfreight .deepfreight-fishing__reel {
+  flex: 1;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+.deepfreight .deepfreight-fishing__reel.is-down {
+  background: var(--accent-press);
+  transform: scale(0.96);
+}
+.deepfreight .deepfreight-fishing__stop {
+  min-height: var(--tap);
+  margin-top: 4px;
+}
+.deepfreight-fishing__hint {
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--df-chip);
+  color: var(--df-cream);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- The catch ---------- */
+
+.deepfreight-catch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--df-navy);
+}
+.deepfreight > .deepfreight-catch {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--edge-top) + 168px);
+  left: 50%;
+  width: min(320px, 100% - 24px);
+  padding: 8px 14px 8px 8px;
+  border-radius: var(--df-radius);
+  background: var(--df-cream);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.deepfreight-catch.is-in {
+  animation: deepfreight-rise var(--dur-3) var(--ease-out);
+}
+.deepfreight-catch__sprite {
+  flex: none;
+  width: 104px;
+  height: 72px;
+  border-radius: 14px;
+  background: #86c1b2;
+}
+.deepfreight-catch__sprite canvas {
+  display: block;
+  width: 96px;
+  margin: 4px;
+  image-rendering: pixelated;
+}
+.deepfreight-catch.is-aberrant .deepfreight-catch__sprite {
+  background: #4a2c4a;
+  box-shadow: inset 0 0 0 3px #c3aee6;
+}
+.deepfreight-catch__text {
+  min-width: 0;
+}
+.deepfreight-catch__name {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.deepfreight-catch__quip {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.deepfreight-catch__worth {
+  font: 700 0.875rem/1.5 var(--df-number);
+}
+.deepfreight-catch__tag {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #4a2c4a;
+  color: #e9dcff;
+}
+
+/* ---------- Hold ---------- */
+
+.deepfreight-hold {
+  --cell: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.deepfreight-hold__hull {
+  --rows: 5;
+  position: relative;
+  padding: calc(var(--cell) * 0.62) calc(var(--cell) * 0.22) calc(var(--cell) * 0.26);
+}
+.deepfreight-hold__art {
+  position: absolute;
+  top: calc(var(--cell) * -0.18);
+  left: calc(var(--cell) * -0.18);
+  width: calc(var(--cell) * 6.8);
+  height: calc(var(--cell) * (var(--rows) + 1.2));
+}
+.deepfreight-hold__art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.deepfreight-hold__rim {
+  fill: #432904;
+}
+.deepfreight-hold__deck {
+  fill: #8a5a30;
+}
+.deepfreight-hold__seams {
+  fill: none;
+  stroke: #6a4420;
+  stroke-width: 0.05;
+}
+.deepfreight-hold__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, var(--cell));
+  grid-auto-rows: var(--cell);
+  border-radius: 10px;
+  touch-action: none;
+}
+.deepfreight-hold__cell {
+  position: relative;
+}
+.deepfreight-hold__cell::before {
+  position: absolute;
+  inset: 1px;
+  border-radius: 7px;
+  content: '';
+}
+.deepfreight-hold__cell[data-state='open']::before {
+  background: #f3ddb4;
+  box-shadow: inset 0 2px 0 #cfa76e;
+}
+/* A hole with the sea in it. */
+.deepfreight-hold__cell[data-state='broken']::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%23b48141' d='M0 0h24v24H0z'/%3E%3Cpath fill='%23050b15' d='M4 3l4 2 3-3 3 3 6-2-1 6 4 3-4 3 2 6-6-1-4 3-3-4-6 2 1-6-3-4 4-3z'/%3E%3Cpath fill='%23227c75' d='M4 12h16l-1 5-4 2-4 2-3-3-4 1z'/%3E%3Cpath fill='%23ffeed5' d='M5 12h4v1H5zm6 1h5v1h-5zm-3 4h3v1H8z'/%3E%3C/svg%3E") center / cover;
+}
+.deepfreight-hold__ghosts {
+  display: contents;
+}
+.deepfreight-hold__ghost,
+.deepfreight-hold__cursor {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--y) * var(--cell));
+  left: calc(var(--x) * var(--cell));
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.deepfreight-hold__cursor {
+  z-index: 3;
+  border: 3px solid var(--focus);
+  box-shadow: inset 0 0 0 2px var(--df-cream);
+}
+.deepfreight-hold__cursor[hidden] {
+  display: none;
+}
+.deepfreight-hold__ghost.is-fit {
+  border: 3px solid #1f6b2c;
+  background: rgb(120 214 110 / 0.62);
+}
+.deepfreight-hold__ghost.is-not {
+  border: 3px dashed var(--df-danger);
+  background: repeating-linear-gradient(45deg, rgb(179 18 45 / 0.75) 0 4px, rgb(255 97 123 / 0.35) 4px 10px);
+}
+
+.deepfreight-piece {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: calc(var(--bw) * var(--cell));
+  height: calc(var(--bh) * var(--cell));
+  translate: calc(var(--x) * var(--cell)) calc(var(--y) * var(--cell));
+  pointer-events: none;
+}
+.deepfreight-piece__art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--w) * var(--cell));
+  height: calc(var(--h) * var(--cell));
+  transform: translate(-50%, -50%) rotate(var(--turn, 0deg));
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.deepfreight-piece__art svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.deepfreight-piece__art canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--sw) * var(--cell));
+  height: calc(var(--sh) * var(--cell));
+  image-rendering: pixelated;
+  transform: translate(-50%, -50%);
+}
+.deepfreight-piece__rim {
+  fill: var(--df-navy);
+}
+.deepfreight-piece__tile {
+  fill: color-mix(in srgb, var(--tile), #6b6a3a var(--spoil, 0%));
+}
+.is-aberrant .deepfreight-piece__rim {
+  fill: #6a35a8;
+}
+.deepfreight-piece.is-held .deepfreight-piece__rim {
+  fill: var(--focus);
+}
+.deepfreight-piece.is-held {
+  z-index: 3;
+}
+.deepfreight-piece.is-dragged {
+  z-index: 9;
+  translate: none;
+  filter: drop-shadow(0 8px 0 rgb(5 11 21 / 0.3));
+}
+.deepfreight-piece.is-dragged .deepfreight-piece__art {
+  scale: 1.06;
+}
+.deepfreight-hold__grid .deepfreight-piece.is-held:not(.is-dragged) {
+  opacity: 0.85;
+}
+.deepfreight-piece.is-flying {
+  z-index: 9;
+  translate: none;
+}
+
+.deepfreight-hold__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.deepfreight-hold__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.deepfreight-hold__tray {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+  border: 2px dashed var(--control-line);
+  border-radius: 14px;
+  background: var(--df-tan);
+  touch-action: none;
+}
+.deepfreight-hold__tray[hidden] {
+  display: none;
+}
+.deepfreight-hold__tray .deepfreight-piece {
+  top: auto;
+  left: auto;
+}
+.deepfreight-hold__tray .deepfreight-piece.is-dragged {
+  top: 0;
+  left: 0;
+}
+.deepfreight-hold__info {
+  min-width: 0;
+  min-height: 48px;
+}
+.deepfreight-hold__name {
+  font-weight: 800;
+  line-height: 1.3;
+}
+.deepfreight-hold__facts {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.deepfreight-hold__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.deepfreight-hold__buttons .btn {
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+/* The hold on its own */
+.deepfreight-stow__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: auto;
+  padding: 12px;
+  animation: deepfreight-rise var(--dur-3) var(--ease-out);
+}
+.deepfreight-stow .deepfreight-hold {
+  --cell: clamp(40px, min((100vw - 60px) / 6.44, (100dvh - 340px) / 5.9), 58px);
+}
+.deepfreight-stow__title {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.deepfreight-stow__head .deepfreight-catch {
+  max-width: 330px;
+}
+@media (max-height: 560px) and (min-width: 560px) {
+  .deepfreight-stow .deepfreight-hold {
+    --cell: clamp(40px, (100dvh - 56px) / 5.9, 58px);
+    flex-direction: row;
+  }
+  .deepfreight-stow__card {
+    position: relative;
+  }
+  .deepfreight-stow__head {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 260px;
+  }
+  .deepfreight-stow .deepfreight-hold__side {
+    width: 260px;
+    align-self: flex-end;
+  }
+  .deepfreight-stow .deepfreight-hold__tray {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+/* ---------- Dock ---------- */
+
+.deepfreight-dock {
+  display: grid;
+  grid-template: 'keeper' auto 'tabs' auto 'page' minmax(0, 1fr) 'actions' auto / minmax(0, 480px);
+  gap: 8px;
+  justify-content: center;
+}
+.deepfreight-dock[hidden] {
+  display: none;
+}
+.deepfreight-dock__keeper {
+  display: flex;
+  grid-area: keeper;
+  align-items: flex-end;
+  gap: 10px;
+}
+.deepfreight-dock__marge {
+  flex: none;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  overflow: hidden;
+  border: 4px solid var(--df-cream);
+  border-radius: var(--df-radius);
+  background: var(--df-teal);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.deepfreight-dock__marge canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+@media (hover: hover) {
+  .deepfreight-dock__marge:hover {
+    border-color: var(--df-gold);
+  }
+}
+.deepfreight-dock__marge:active {
+  transform: scale(0.95);
+}
+.deepfreight-dock__talk {
+  position: relative;
+  flex: 1;
+  min-height: 92px;
+  padding: 8px 14px;
+}
+.deepfreight-dock__talk::before {
+  position: absolute;
+  bottom: 30px;
+  left: -9px;
+  width: 0;
+  border: 8px solid transparent;
+  border-right-color: var(--df-cream);
+  border-left-width: 0;
+  content: '';
+}
+.deepfreight-dock__who {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.deepfreight-dock__purse {
+  position: relative;
+  color: var(--df-navy);
+  font-size: 1.125rem;
+}
+.deepfreight-dock__sum {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: -6px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--df-gold);
+  color: var(--df-navy);
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+.deepfreight-dock__bubble {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.deepfreight-dock__tabs {
+  display: grid;
+  grid-area: tabs;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--df-chip);
+}
+.deepfreight .deepfreight-dock__tabs .btn {
+  min-height: var(--tap);
+  background: transparent;
+  white-space: nowrap;
+}
+.deepfreight .deepfreight-dock__tabs .btn[aria-selected='true'] {
+  background: var(--df-cream);
+  color: var(--df-navy);
+}
+.deepfreight-dock__page {
+  display: none;
+  grid-area: page;
+  align-self: start;
+  max-height: 100%;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.deepfreight-dock__page.is-open {
+  display: block;
+}
+.deepfreight-dock .deepfreight-hold {
+  --cell: clamp(40px, min((100vw - 60px) / 6.44, (100dvh - 410px) / 5.9), 54px);
+}
+.deepfreight-dock__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 6px;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.deepfreight-dock__heading:first-child {
+  margin-top: 0;
+}
+.deepfreight-dock__list {
+  display: grid;
+  gap: 8px;
+}
+.deepfreight-dock__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.deepfreight-dock__row > :nth-last-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.deepfreight-dock__row .btn {
+  flex: none;
+  padding-inline: 10px;
+}
+.deepfreight-dock__detail {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.deepfreight-dock__meter {
+  height: 12px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border: 2px solid var(--df-navy);
+  border-radius: 6px;
+  background: var(--df-tan);
+}
+.deepfreight-dock__meter div {
+  height: 100%;
+  background: var(--df-teal);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.deepfreight-dock__actions {
+  display: grid;
+  grid-area: actions;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+.deepfreight-dock__actions .btn {
+  min-height: 52px;
+  font-size: 1rem;
+}
+@media (max-height: 640px) {
+  .deepfreight-dock__marge {
+    width: 68px;
+    height: 68px;
+  }
+  .deepfreight-dock__talk {
+    min-height: 68px;
+    padding: 4px 12px;
+  }
+  .deepfreight-dock__bubble {
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+  .deepfreight-dock__page {
+    padding: 8px;
+  }
+  .deepfreight-dock {
+    row-gap: 6px;
+  }
+  .deepfreight .deepfreight-dock__actions .btn {
+    min-height: 48px;
+  }
+  .deepfreight .deepfreight-dock .deepfreight-hold__buttons .btn {
+    min-height: var(--tap);
+  }
+  .deepfreight-dock .deepfreight-hold {
+    gap: 4px;
+  }
+  .deepfreight-dock .deepfreight-hold__side {
+    gap: 4px;
+  }
+  .deepfreight-dock .deepfreight-hold__status,
+  .deepfreight-dock .deepfreight-hold__info {
+    min-height: 40px;
+  }
+}
+/* Room for everything at once */
+@media (min-width: 760px) {
+  .deepfreight-dock {
+    grid-template: '. page shop' 1fr 'keeper page shop' auto 'actions page shop' auto '. page shop' 1fr / 180px auto minmax(0, 340px);
+    gap: 0 12px;
+  }
+  .deepfreight-dock__tabs {
+    display: none;
+  }
+  .deepfreight-dock__page {
+    display: block;
+    align-self: center;
+    max-height: calc(100dvh - 24px);
+  }
+  .deepfreight-dock__shop {
+    grid-area: shop;
+  }
+  .deepfreight-dock__keeper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .deepfreight-dock__marge {
+    align-self: center;
+  }
+  .deepfreight-dock__talk::before {
+    display: none;
+  }
+  .deepfreight-dock__actions {
+    grid-template-columns: 1fr;
+    margin-top: 12px;
+  }
+  .deepfreight-dock .deepfreight-hold {
+    --cell: clamp(40px, (100dvh - 300px) / 5.9, 58px);
+  }
+}
+@media (min-width: 760px) and (min-height: 600px) {
+  .deepfreight-dock {
+    grid-template-columns: 260px auto minmax(0, 360px);
+  }
+  .deepfreight-dock__marge {
+    width: 176px;
+    height: 176px;
+  }
+}
+
+/* ---------- Parcels ---------- */
+
+.deepfreight-choice {
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+}
+.deepfreight-choice__title {
+  width: 170px;
+}
+/* Focus rests on the title so a stray Enter opens nothing. It isn't a control. */
+.deepfreight .deepfreight-choice__title:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.deepfreight-choice__list {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 440px);
+}
+.deepfreight-parcel {
+  position: relative;
+  display: grid;
+  grid-template: 'art text' 1fr 'label label' auto / 84px minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 12px 12px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: #d5aa73;
+  color: var(--df-navy);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  animation: deepfreight-rise var(--dur-3) var(--ease-out) calc(var(--i) * 40ms) backwards;
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1);
+}
+@media (hover: hover) {
+  .deepfreight-parcel:hover {
+    background: #e2bd8a;
+    transform: translateY(-3px);
+  }
+}
+.deepfreight-parcel:active {
+  background: #c4965c;
+  transform: scale(0.97);
+}
+.deepfreight-parcel__art {
+  position: relative;
+  display: grid;
+  grid-area: art;
+  width: 84px;
+  height: 84px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--df-navy);
+  box-shadow: inset 0 0 0 4px var(--rarity);
+}
+.deepfreight-parcel__text {
+  display: flex;
+  flex-direction: column;
+  grid-area: text;
+  align-items: flex-start;
+}
+.deepfreight-parcel__rarity {
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--df-navy);
+  color: var(--rarity);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.6;
+}
+.deepfreight-parcel__name {
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.deepfreight-parcel__effect {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.deepfreight-parcel__have {
+  color: #3b2a1c;
+  font-size: 0.8125rem;
+}
+.deepfreight-parcel__label {
+  display: grid;
+  grid-area: label;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--df-cream);
+  font-size: 0.8125rem;
+}
+.deepfreight-parcel .deepfreight-key {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--df-navy);
+  color: var(--df-cream);
+}
+@media (min-width: 700px) {
+  .deepfreight-choice__list {
+    grid-template-columns: repeat(auto-fit, minmax(0, 260px));
+    justify-content: center;
+    width: 100%;
+    max-width: 860px;
+  }
+  .deepfreight-parcel {
+    grid-template: 'art' auto 'text' 1fr 'label' auto / minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) and (max-height: 640px) {
+  .deepfreight-choice,
+  .deepfreight-choice__list {
+    gap: 6px;
+  }
+  .deepfreight-choice__title {
+    width: 120px;
+  }
+  .deepfreight-parcel {
+    grid-template-columns: 72px minmax(0, 1fr);
+    padding: 8px;
+  }
+  .deepfreight-parcel__art {
+    width: 72px;
+    height: 72px;
+  }
+  .deepfreight-parcel__name {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+}
+@media (min-width: 700px) {
+  .deepfreight-fishing {
+    bottom: var(--edge-bottom);
+    align-items: flex-end;
+  }
+  .deepfreight > .deepfreight-catch {
+    top: calc(var(--edge-top) + 112px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deepfreight-modal,
+  .deepfreight-fishing,
+  .deepfreight-catch.is-in,
+  .deepfreight-stow__card,
+  .deepfreight-parcel {
+    animation: none;
+  }
+  .deepfreight-parcel:hover {
+    transform: none;
+  }
+}

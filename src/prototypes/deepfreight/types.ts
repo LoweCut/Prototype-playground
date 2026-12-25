@@ -177,7 +177,7 @@ export type EnemyState =
 export interface Enemy {
   id: number; kind: EnemyKind; elite: EliteId | null; boss: boolean;
   x: number; z: number;
-  /** Height of its middle above the sea; negative is under water. */
+  /** Height of its waterline above the sea; negative is sunk that far. */
   y: number;
   heading: number; vx: number; vz: number;
   /** Body radius in metres. */

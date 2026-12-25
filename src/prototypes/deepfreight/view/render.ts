@@ -39,7 +39,7 @@ void main() {
   vec2 uv = vUv + uDread * edge * 0.012 * vec2(sin(vUv.y * 23.0 + uTime * 1.7), cos(vUv.x * 19.0 + uTime * 1.3));
   vec4 c = texture2D(map, clamp(uv, 0.0, 1.0));
   vec3 lit = toS(clamp(c.rgb, 0.0, 1.0));
-  vec3 glowing = mix(uLamp, vec3(1.0), step(c.a, 0.02));
+  vec3 glowing = mix(toS(uLamp), vec3(1.0), step(c.a, 0.02));
   lit *= mix(glowing, toS(uTint), clamp(c.a, 0.0, 1.0));
   // Dread closes in from the corners through an ordered dither, not a smooth vignette.
   float bayer = fract(dot(mod(px, 4.0), vec2(0.5, 0.3125)) + 0.03125);

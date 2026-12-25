@@ -31,7 +31,7 @@ float tintLeft(vec2 p) {
     float d = distance(p, uLights[i].xy) / uLights[i].z;
     lit = max(lit, uLights[i].w * (1.0 - smoothstep(0.35, 1.0, d)));
   }
-  return 1.0 - floor(lit * 5.0 + 0.5) / 5.0;
+  return max(1.0 - floor(lit * 5.0 + 0.5) / 5.0, 0.05); // 0 is kept for things that glow
 }`;
 
 /** Make any built-in material obey the lamps. Custom ShaderMaterials include LIGHT_GLSL, use `lightUniforms`, and write alpha = tintLeft(worldXZ). */
