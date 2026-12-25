@@ -2,6 +2,7 @@
 import { Stamp, type IconNode } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon, setIcon } from '../../../lib/icon';
+import { small, snap } from './pixels';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, ...children: Node[]): SVGElementTagNameMap[K] {
@@ -11,7 +12,7 @@ export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Re
   return node;
 }
 
-/** A cream card. */
+/** A sheet of parcel card. */
 export const panel = (className = '', ...children: (Node | string)[]): HTMLDivElement =>
   el('div', { className: `deepfreight-panel ${className}`.trim() }, ...children);
 
@@ -24,7 +25,7 @@ export interface ButtonOptions {
   key?: string;
   onClick?: () => void;
 }
-/** A sage button; teal if primary. Its label is `.deepfreight-label`: change it with `setLabel`. */
+/** A painted plank; teal if primary. Its label is `.deepfreight-label`: change it with `setLabel`. */
 export function button(label: string, options: ButtonOptions = {}): HTMLButtonElement {
   const kind = options.kind ?? 'secondary';
   const node = el('button', { type: 'button', className: `btn btn--${kind} ${options.className ?? ''}`.trim() });
@@ -133,10 +134,10 @@ const GLYPHS: Record<string, [number, string]> = {
   '’': [1, 'M1 0L.2 3'], '.': [0.4, 'M0 11.8L.4 12'], ',': [1, 'M1 11.4L0 14'], '!': [0.5, 'M.2 0L.3 7.8M.2 11.8L.3 12'], '?': [6.5, 'M0 2.4Q.8 0 3.4 0Q6.5 0 6.5 3Q6.5 5 3.4 6.4L3.4 8M3.4 11.8L3.5 12'],
 };
 /**
- * Wobbly hand lettering, cream with a thick navy outline. Unknown characters become spaces. It scales to
+ * Wobbly hand lettering in fat pixels, cream with a thick navy outline. Unknown characters become spaces. It scales to
  * its box: size it with CSS. Lines split on \n.
  */
-export function lettering(text: string, className = ''): SVGSVGElement {
+export function lettering(text: string, className = ''): HTMLCanvasElement {
   let n = 0;
   const wobble = (by: number) => {
     const s = Math.sin(++n * 91.7 + text.length * 13.1) * 43758.5453;
@@ -163,13 +164,30 @@ export function lettering(text: string, className = ''): SVGSVGElement {
     return { d, width: x - 4.6 };
   });
   const width = Math.max(...lines.map((l) => l.width));
-  const all = svg('svg', { viewBox: `-4 -4.5 ${(width + 8).toFixed(1)} ${lines.length * 18 + 3.5}`, role: 'img', 'aria-label': text.replace('\n', ' '), class: `deepfreight-lettering ${className}`.trim() });
-  for (const layer of ['drop', 'line', 'fill']) {
-    const g = svg('g', { class: `deepfreight-lettering__${layer}` });
-    for (const l of lines) g.append(svg('path', { d: l.d, transform: `translate(${((width - l.width) / 2).toFixed(1)} 0)` }));
-    all.append(g);
-  }
-  return all;
+  // Three passes, as a sign painter would: shadow, outline, then cream with a tan lower half.
+  const K = 1.5, wide = Math.ceil((width + 8) * K), high = Math.ceil((lines.length * 18 + 3.5) * K);
+  const node = el('canvas', { className: `deepfreight-lettering ${className}`.trim(), width: wide, height: high });
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', text.replace('\n', ' '));
+  const c = small(node);
+  c.lineCap = c.lineJoin = 'round';
+  const pass = (color: string | CanvasGradient, stroke: number, dy: number, row?: number) => lines.forEach((l, i) => {
+    if (row !== undefined && row !== i) return;
+    c.setTransform(K, 0, 0, K, (4 + (width - l.width) / 2) * K, (4.5 + dy) * K);
+    c.strokeStyle = color;
+    c.lineWidth = stroke;
+    c.stroke(new Path2D(l.d));
+  });
+  pass('#101c31', 6.2, 1.4);
+  pass('#101c31', 6.2, 0);
+  lines.forEach((_, i) => {
+    const paint = c.createLinearGradient(0, i * 18, 0, i * 18 + 12);
+    paint.addColorStop(0.62, '#ffeed5');
+    paint.addColorStop(0.62, '#ecc890');
+    pass(paint, 3.1, 0, i);
+  });
+  snap(c, ['#101c31', '#ffeed5', '#ecc890']);
+  return node;
 }
 
 // ---------- Toasts ----------

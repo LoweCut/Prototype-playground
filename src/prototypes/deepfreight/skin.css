@@ -1,0 +1,258 @@
+/* What the interface is made of, over style.css and panels.css: deck planks for readouts, parcel card for
+   things you open, paper labels for words, painted planks for buttons. The images come from ui/pixels.ts.
+   One pixel here is 3 CSS pixels. Edges are shadows on four sides, which leaves the corners notched. */
+
+.deepfreight {
+  --df-px: 3px;
+  --df-edge: 0 -3px #101c31, 0 3px #101c31, -3px 0 #101c31, 3px 0 #101c31;
+  --df-bevel: inset 0 3px rgb(255 238 213 / 0.28), inset 0 -4px rgb(5 11 21 / 0.32);
+  --df-sunk: inset 0 4px rgb(5 11 21 / 0.34);
+}
+.deepfreight :is(strong, h2, h3, .btn, .segmented, .deepfreight-tag, .deepfreight-fishing__head, .deepfreight-hold__name, .deepfreight-catch__name, .deepfreight-dock__who, .deepfreight-parcel__rarity, .deepfreight-arrow, .deepfreight-dread__text, .deepfreight-heat, .deepfreight-help dt) {
+  font-family: var(--df-number);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.deepfreight :is(.icon) {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2.5;
+}
+
+/* Planks */
+.deepfreight :is(.deepfreight-chip, .deepfreight-boss > div:first-child, .deepfreight-title p, .deepfreight-say, .deepfreight-dread__text, .deepfreight-arrow span, .deepfreight-fishing__hint, .deepfreight-dock__tabs) {
+  background: var(--df-wood) 0 0 / 144px 48px #4f3120;
+  box-shadow: var(--df-edge), inset 0 3px #6f4a30;
+  color: var(--df-cream);
+  image-rendering: pixelated;
+}
+.deepfreight :is(.deepfreight-say, .deepfreight-hull, .deepfreight-ring):is(.is-danger, .is-low, .is-out) {
+  background: var(--df-danger);
+  box-shadow: var(--df-edge), inset 0 3px #d0415a;
+}
+.deepfreight .deepfreight-heat.is-hot {
+  background: #8f3410;
+}
+
+/* Card, with a strip of tape */
+.deepfreight :is(.deepfreight-panel, .deepfreight-parcel) {
+  border: 0;
+  background: linear-gradient(#ecd3a6, #ecd3a6) 50% 0 / 78px 9px no-repeat, var(--df-card) 0 0 / 96px 96px #d5aa73;
+  box-shadow: var(--df-edge), inset 0 -6px #b98b54, inset -3px 0 #c4965c;
+  image-rendering: pixelated;
+}
+.deepfreight .deepfreight-parcel {
+  transition: transform var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out);
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-parcel:hover {
+    filter: brightness(1.07);
+  }
+}
+.deepfreight .deepfreight-parcel:active {
+  filter: brightness(0.92);
+  transform: translateY(3px);
+}
+
+/* Paper */
+.deepfreight :is(.deepfreight-toast:not(.is-danger), .deepfreight-hint, .deepfreight-dock__talk, .deepfreight-catch, .deepfreight-well, .deepfreight-parcel__label) {
+  background: var(--df-cream);
+  color: var(--df-navy);
+}
+.deepfreight :is(.deepfreight-toast, .deepfreight-hint, .deepfreight-dock__talk) {
+  box-shadow: var(--df-edge), inset 0 -3px #ecd3a6;
+}
+.deepfreight .deepfreight-toast.is-danger {
+  box-shadow: var(--df-edge), inset 0 3px #d0415a;
+}
+.deepfreight > .deepfreight-catch {
+  box-shadow: var(--df-edge), inset 0 -3px #ecd3a6;
+}
+.deepfreight :is(.deepfreight-well, .deepfreight-parcel__label) {
+  box-shadow: 0 3px #b98b54;
+}
+.deepfreight .deepfreight-tag {
+  padding: 1px 7px;
+}
+
+/* Painted planks to press. They go down when you do. */
+.deepfreight .btn {
+  border: 0;
+  background: var(--df-plank) 0 0 / 144px 48px #75492a;
+  box-shadow: var(--df-edge), var(--df-bevel);
+  font-size: 1rem;
+  image-rendering: pixelated;
+}
+.deepfreight .btn--primary { background: var(--accent); }
+.deepfreight .btn--danger { background: var(--df-danger); }
+.deepfreight :is(.btn--quiet, a.btn) {
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .deepfreight .btn:hover { background: #8a5a37; }
+  .deepfreight .btn--primary:hover { background: var(--accent-hover); }
+  .deepfreight .btn--danger:hover { background: #bf1b38; }
+  .deepfreight :is(.btn--quiet, a.btn):hover { background: rgb(255 238 213 / 0.5); }
+}
+.deepfreight .btn:active,
+.deepfreight .deepfreight-fishing__reel.is-down,
+.deepfreight .deepfreight-boost.is-held {
+  background: #5a3720;
+  box-shadow: var(--df-edge), var(--df-sunk);
+  transform: translateY(3px);
+}
+.deepfreight :is(.btn--primary:active, .deepfreight-fishing__reel.is-down) { background: var(--accent-press); }
+.deepfreight .btn--danger:active { background: #7d0b1e; }
+.deepfreight .deepfreight-boost.is-held { background: #9a5c08; }
+.deepfreight :is(.btn--quiet, a.btn):active {
+  background: rgb(5 11 21 / 0.16);
+  box-shadow: none;
+}
+.deepfreight .deepfreight-toggle {
+  background: var(--df-tan);
+  color: var(--df-navy);
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-toggle:hover { background: var(--df-cream); }
+}
+.deepfreight .deepfreight-toggle:active { background: var(--df-sand); }
+.deepfreight .deepfreight-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--df-cream);
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-toggle[aria-pressed='true']:hover { background: var(--accent-hover); }
+}
+.deepfreight .deepfreight-toggle[aria-pressed='true']:active { background: var(--accent-press); }
+.deepfreight .deepfreight-ability { background: var(--accent); }
+.deepfreight .deepfreight-ability:active { background: var(--accent-press); }
+.deepfreight .deepfreight-holdbutton.is-full { background: #96400f; }
+.deepfreight .deepfreight-prompt[aria-disabled='true'] { background: #5d4a49; }
+.deepfreight .segmented {
+  gap: 3px;
+  border: 0;
+  background: var(--df-navy);
+  box-shadow: var(--df-edge);
+}
+.deepfreight .segmented label { background: var(--df-tan); }
+@media (hover: hover) {
+  .deepfreight .segmented label:hover { background: var(--df-cream); }
+}
+.deepfreight .segmented label:active { background: var(--df-sand); }
+.deepfreight .segmented label:has(:checked) {
+  background: var(--accent);
+  box-shadow: var(--df-sunk);
+}
+.deepfreight .deepfreight-dock__tabs .btn {
+  background: transparent;
+  box-shadow: none;
+}
+.deepfreight .deepfreight-dock__tabs .btn[aria-selected='true'] {
+  background: var(--df-sand);
+  color: var(--df-navy);
+}
+.deepfreight .deepfreight-item {
+  border: 0;
+  background: var(--df-navy);
+  box-shadow: var(--df-edge), inset 0 -3px var(--rarity);
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-item:hover { background: #2b3c5c; }
+}
+.deepfreight .deepfreight-item:active { transform: translateY(3px); }
+.deepfreight .deepfreight-item[aria-pressed='true'] {
+  box-shadow: 0 -3px var(--df-cream), 0 3px var(--df-cream), -3px 0 var(--df-cream), 3px 0 var(--df-cream), inset 0 -3px var(--rarity);
+}
+.deepfreight .deepfreight-panel .deepfreight-item[aria-pressed='true'] {
+  box-shadow: 0 -3px var(--accent), 0 3px var(--accent), -3px 0 var(--accent), 3px 0 var(--accent), inset 0 -3px var(--rarity);
+}
+.deepfreight .deepfreight-dock__marge {
+  border: 0;
+  box-shadow: var(--df-edge), 0 -6px var(--df-sand), 0 6px var(--df-sand), -6px 0 var(--df-sand), 6px 0 var(--df-sand);
+  margin: 6px;
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-dock__marge:hover { filter: brightness(1.08); }
+}
+
+/* Gauges: a trough with planks in it. */
+.deepfreight .deepfreight-bar,
+.deepfreight .deepfreight-dock__meter {
+  border: 0;
+  background: #101c31;
+  box-shadow: 0 0 0 3px #101c31;
+}
+.deepfreight .deepfreight-bar::after,
+.deepfreight .deepfreight-dock__meter::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(255 255 255 / 0.3) 0 3px, transparent 0 calc(100% - 3px), rgb(5 11 21 / 0.22) 0), repeating-linear-gradient(90deg, transparent 0 12px, #101c31 0 15px);
+  content: '';
+}
+.deepfreight .deepfreight-dock__meter { position: relative; }
+.deepfreight :is(.deepfreight-bar--threat, .deepfreight-bar--ring)::after { background: repeating-linear-gradient(90deg, transparent 0 9px, #101c31 0 12px); }
+
+/* Round things, still in pixels */
+.deepfreight .deepfreight-fishing__face {
+  background: var(--df-navy);
+  image-rendering: pixelated;
+}
+.deepfreight .deepfreight-fishing__face.is-miss { background: #5b1819; }
+.deepfreight .deepfreight-fishing:is([data-kind='ring'], [data-kind='dredge']) .deepfreight-fishing__face { background: var(--df-disc) 0 0 / 100% 100%; }
+.deepfreight .deepfreight-fishing:is([data-kind='ring'], [data-kind='dredge']) .deepfreight-fishing__face.is-miss { background-image: var(--df-disc-miss); }
+.deepfreight .deepfreight-stick {
+  background: var(--df-rope) 0 0 / 100% 100%;
+  box-shadow: none;
+  image-rendering: pixelated;
+}
+.deepfreight .deepfreight-stick__knob { background: var(--df-float) 0 0 / 100% 100%; }
+.deepfreight :is(.deepfreight-marker, .deepfreight-arrow) .icon { box-shadow: var(--df-edge); }
+
+.deepfreight .deepfreight-parcel__art {
+  box-shadow: 0 0 0 3px var(--df-navy), inset 0 0 0 3px var(--rarity);
+}
+.deepfreight .deepfreight-stat .deepfreight-bar { --fill: var(--df-gold); }
+.deepfreight .deepfreight-key { background: var(--df-navy); color: var(--df-cream); }
+
+/* Room for the edges, which sit outside the box */
+.deepfreight :is(.deepfreight-stack, .deepfreight-row, .deepfreight-hold__buttons, .deepfreight-dock, .deepfreight-dock__actions) { gap: 12px; }
+.deepfreight .deepfreight-choice__list { gap: 14px; }
+.deepfreight :is(.deepfreight-hud__left, .deepfreight-toasts, .deepfreight-hud__status, .deepfreight-hud__buttons, .deepfreight-hud__actions, .deepfreight-hud__pocket) { gap: 11px; }
+.deepfreight .deepfreight-tray { gap: 9px; padding: 3px; }
+.deepfreight-hud .deepfreight-tray { max-width: 330px; }
+@media (max-width: 640px), (max-height: 500px) {
+  .deepfreight-traywrap:not(.is-open) { visibility: hidden; }
+}
+.deepfreight .deepfreight-dock__meter { margin: 3px 3px 9px; }
+/* Bare wood, no paint: nothing to press here yet. */
+.deepfreight .btn:disabled {
+  background: #a98a62;
+  box-shadow: 0 -3px #6b5135, 0 3px #6b5135, -3px 0 #6b5135, 3px 0 #6b5135;
+  color: #4a3524;
+  opacity: 1;
+}
+/* Short screens: the whole menu, without scrolling. */
+@media (max-height: 660px) {
+  .deepfreight .deepfreight-dialog { gap: 9px; padding: 12px 14px; }
+  .deepfreight .deepfreight-dialog .deepfreight-stack { gap: 9px; }
+  .deepfreight .deepfreight-dialog__head .deepfreight-lettering { height: 46px; }
+}
+@media (min-width: 641px) and (max-height: 500px) {
+  .deepfreight-menu[data-screen='pause'] .deepfreight-dialog > .deepfreight-stack:last-child {
+    grid-template-columns: 1fr 1fr;
+  }
+  .deepfreight-menu[data-screen='pause'] .deepfreight-dialog__head p { display: none; }
+  /* Clear of the reel's hint. */
+  .deepfreight > .deepfreight-catch { left: 31%; }
+}
+
+/* Focus is the edge turned blue with cream round it, so it shows on card, planks and sea. */
+.deepfreight :focus-visible,
+.deepfreight .segmented label:has(:focus-visible) {
+  outline: 3px solid var(--df-cream);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+.deepfreight .deepfreight-fishing__line { margin-bottom: 7px; }

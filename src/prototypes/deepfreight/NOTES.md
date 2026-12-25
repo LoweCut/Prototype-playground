@@ -53,3 +53,12 @@ means danger and nothing else.
 Tuned with a headless bot that plays whole runs, reels at 70% accuracy and dodges with slow, noisy reactions.
 It should mostly sink in the second to fourth place at 10-17 minutes, and win now and then. Per place that means
 about 5 minutes, 4 pods, 6 items, and a Lift fight of 45-110 s. If you change enemy numbers, check that again.
+
+## Interface materials
+
+The interface is made of things from the game, in 3 px pixels: deck planks for readouts, parcel card with tape
+for anything you open, paper labels for words, painted planks for buttons, a rope coil and float for the
+thumbstick. `ui/pixels.ts` draws them and `skin.css` applies them, over the layout in `style.css` and
+`panels.css`. No rounded corners. Small drawings (eye, dial, chart, lettering, hull) are drawn at low resolution
+and passed through `snap()`. Names, numbers and buttons use Jersey 20 (OFL); sentences stay in the plain font so
+they're easy to read.
