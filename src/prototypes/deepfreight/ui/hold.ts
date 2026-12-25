@@ -7,6 +7,7 @@ import { cellsOf } from '../sim/hold';
 import type { GameCommands, GameView, Hold, Piece, Rot, Shape } from '../types';
 import { fishSprite, gearSprite } from '../view/sprites';
 import { button, setText, svg } from './kit';
+import { small, snap } from './pixels';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const reach = (name: string): HTMLElement => el('div', { className: name });
@@ -24,14 +25,14 @@ function pieceArt(p: Piece): HTMLElement {
   const w = p.shape[0]!.length, h = p.shape.length, def = p.fish && FISH[p.fish];
   const color = def ? (p.aberrant ? '#c3aee6' : def.colors[1]) : GEAR_COLOR[p.gear!];
   const cells = cellsOf(p.shape, 0), has = (x: number, y: number) => p.shape[y]?.[x] === '#';
-  const solid = (inset: number, r: number) => cells.flatMap(([x, y]) => [
-    svg('rect', { x: x * 48 + inset, y: y * 48 + inset, width: 48 - inset * 2, height: 48 - inset * 2, rx: r }),
+  const solid = (inset: number) => cells.flatMap(([x, y]) => [
+    svg('rect', { x: x * 48 + inset, y: y * 48 + inset, width: 48 - inset * 2, height: 48 - inset * 2 }),
     ...(has(x + 1, y) ? [svg('rect', { x: x * 48 + 24, y: y * 48 + inset, width: 48, height: 48 - inset * 2 })] : []),
     ...(has(x, y + 1) ? [svg('rect', { x: x * 48 + inset, y: y * 48 + 24, width: 48 - inset * 2, height: 48 })] : []),
     ...(has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1) ? [svg('rect', { x: x * 48 + 24, y: y * 48 + 24, width: 48, height: 48 })] : []),
   ]);
   const art = svg('svg', { viewBox: `0 0 ${w * 48} ${h * 48}`, 'aria-hidden': 'true' },
-    svg('g', { class: 'deepfreight-piece__rim' }, ...solid(1.5, 11)), svg('g', { class: 'deepfreight-piece__tile' }, ...solid(4.5, 8)));
+    svg('g', { class: 'deepfreight-piece__rim' }, ...solid(1)), svg('g', { class: 'deepfreight-piece__tile' }, ...solid(4)));
   const source = p.fish ? fishSprite(p.fish, p.aberrant) : gearSprite(p.gear!, p.tier ?? 1);
   const sprite = el('canvas', { width: source.width, height: source.height });
   sprite.getContext('2d')!.drawImage(source, 0, 0);
@@ -48,12 +49,24 @@ function pieceArt(p: Piece): HTMLElement {
   return node;
 }
 
-/** Planks under the grid, bow up. In cells, with a rim to spare. */
-function hullArt(w: number, h: number): SVGElement {
-  const m = w / 2, d = `M-.22 ${h - 0.5}L-.22 2.2Q-.1 .1 ${m} -.62Q${w + 0.1} .1 ${w + 0.22} 2.2L${w + 0.22} ${h - 0.5}Q${w + 0.2} ${h + 0.24} ${w - 0.6} ${h + 0.26}L.6 ${h + 0.26}Q-.2 ${h + 0.24} -.22 ${h - 0.5}Z`;
-  return svg('svg', { viewBox: `-.4 -.8 ${w + 0.8} ${h + 1.2}`, 'aria-hidden': 'true' },
-    svg('path', { d, class: 'deepfreight-hold__rim' }), svg('path', { d, class: 'deepfreight-hold__deck', transform: `translate(${m} ${h / 2}) scale(.965) translate(${-m} ${-h / 2})` }),
-    svg('path', { d: `M1.4 .5H${w - 1.4}M.4 1.5H${w - 0.4}M1.75 .5V1M${w - 1.75} .5V1M.7 1.5V2M${w - 0.7} 1.5V2`, class: 'deepfreight-hold__seams' }));
+/** Planks under the grid, bow up. In cells, with a rim to spare; twelve pixels to a cell. */
+function hullArt(w: number, h: number): HTMLElement {
+  const m = w / 2, K = 12, hull = new Path2D(`M-.22 ${h - 0.5}L-.22 2.2Q-.1 .1 ${m} -.62Q${w + 0.1} .1 ${w + 0.22} 2.2L${w + 0.22} ${h - 0.5}Q${w + 0.2} ${h + 0.24} ${w - 0.6} ${h + 0.26}L.6 ${h + 0.26}Q-.2 ${h + 0.24} -.22 ${h - 0.5}Z`);
+  const node = el('canvas', { width: Math.round((w + 0.8) * K), height: Math.round((h + 1.2) * K) });
+  node.setAttribute('aria-hidden', 'true');
+  const c = small(node), RIM = '#101c31', PAINT = '#c0421c', DECK = '#75492a', SEAM = '#5f3a20';
+  c.setTransform(K, 0, 0, K, 0.4 * K, 0.8 * K);
+  c.lineJoin = 'round';
+  c.save();
+  c.clip(hull);
+  c.fillStyle = DECK;
+  c.fillRect(-1, -1, w + 2, h + 2);
+  c.fillStyle = SEAM;
+  for (let y = 0; y <= h * 2; y++) (c.fillRect(-1, y / 2 - 0.04, w + 2, 1 / K), c.fillRect(((y * 7) % 5) + 0.6, y / 2, 1 / K, 0.5));
+  for (const [width, color] of [[0.68, RIM], [0.52, PAINT], [0.17, RIM]] as const) (c.lineWidth = width, c.strokeStyle = color, c.stroke(hull));
+  c.restore();
+  snap(c, [RIM, PAINT, DECK, SEAM]);
+  return node;
 }
 
 /** A copy with its picture: `cloneNode` leaves canvases blank. */

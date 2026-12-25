@@ -2,13 +2,16 @@
 import * as THREE from 'three';
 import { el } from '../../../lib/dom';
 import type { GameView, PoiKind } from '../types';
+import { small, snap } from './pixels';
 
-const SIZE = 104, DPR = 2, RANGE = 80, SIGHT = 48;
+/** Two CSS pixels to each of its own. */
+const SIZE = 104, DPR = 0.5, RANGE = 80, SIGHT = 48;
 const INK = '#101c31', CREAM = '#ffeed5';
+const PALETTE = [INK, CREAM, '#2b7f78', '#737c12', '#a49d9c', '#ffb0f0', '#f2b63c', '#d5aa73', '#b9c6ff', '#ff617b', '#75492a'];
 
 export class Chart {
   readonly root = el('canvas', { className: 'deepfreight-chart', width: SIZE * DPR, height: SIZE * DPR });
-  private c = this.root.getContext('2d')!;
+  private c = small(this.root);
   private last = -1e9;
   private seen = new Set<number>();
   private seed = '';
@@ -32,12 +35,12 @@ export class Chart {
     const yaw = Math.atan2(this.ahead.x, this.ahead.z), s = Math.sin(yaw), cos = Math.cos(yaw);
     const range = moon ? world.radius * 1.1 : RANGE;
     const cx = moon ? 0 : boat.x, cz = moon ? 0 : boat.z;
-    const R = SIZE / 2, k = (R - 5) / range;
+    const R = SIZE / 2, k = (R - 8) / range;
     const at = (x: number, z: number, rim = false): [number, number, boolean] => {
       const dx = x - cx, dz = z - cz;
       let px = (dz * s - dx * cos) * k, py = -(dx * s + dz * cos) * k;
-      const d = Math.hypot(px, py), far = d > R - 10;
-      if (rim && far) (px *= (R - 10) / d), (py *= (R - 10) / d);
+      const d = Math.hypot(px, py), far = d > R - 14;
+      if (rim && far) (px *= (R - 14) / d), (py *= (R - 14) / d);
       return [R + px, R + py, far];
     };
     const { c } = this;
@@ -60,22 +63,25 @@ export class Chart {
     disc(0, 0, world.radius, '#2b7f78');
     for (const i of world.islands) for (const l of i.lobes) disc(l.x, l.z, l.r + 2.5, CREAM);
     for (const i of world.islands) for (const l of i.lobes) disc(l.x, l.z, l.r, i.kind === 'land' ? '#737c12' : '#a49d9c');
-    for (const r of world.rocks) disc(r.x, r.z, r.r, '#d8cfc4');
+    for (const r of world.rocks) disc(r.x, r.z, r.r, '#a49d9c');
     for (const spot of view.spots) {
       if (!spot.up || spot.stock <= 0 || (!moon && Math.hypot(spot.x - boat.x, spot.z - boat.z) > SIGHT)) continue;
       const [x, y] = at(spot.x, spot.z);
-      c.lineWidth = 1.6;
+      c.lineWidth = 2;
       c.strokeStyle = spot.aberrant ? '#ffb0f0' : CREAM;
       c.beginPath();
-      c.arc(x, y, 2.6, 0, 7);
+      c.arc(x, y, 3, 0, 7);
       c.stroke();
     }
     c.restore();
-    c.lineWidth = 3;
-    c.strokeStyle = CREAM;
-    c.beginPath();
-    c.arc(R, R, R - 3, 0, 7);
-    c.stroke();
+    // A porthole: ink, brass, ink.
+    for (const [w, r, color] of [[2, 1, INK], [4, 4, '#d5aa73'], [2, 7, INK]] as const) {
+      c.lineWidth = w;
+      c.strokeStyle = color;
+      c.beginPath();
+      c.arc(R, R, R - r, 0, 7);
+      c.stroke();
+    }
     for (const p of view.pois) {
       if (p.used && p.kind !== 'dock' && p.kind !== 'ring') continue;
       if (!moon && !this.seen.has(p.id)) continue;
@@ -99,8 +105,9 @@ export class Chart {
     c.translate(bx, by);
     // On screen, a heading turns the other way round from an angle in the world.
     c.rotate(yaw - boat.heading);
-    this.shape([[0, -7], [5, 5], [0, 2.4], [-5, 5]], CREAM);
+    this.shape([[0, -9], [7, 7], [0, 3], [-7, 7]], CREAM);
     c.restore();
+    snap(c, PALETTE);
   }
 
   private mark(kind: PoiKind, x: number, y: number): void {

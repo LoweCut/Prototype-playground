@@ -6,9 +6,11 @@ import { Sound } from './audio';
 import panelsCss from './panels.css?inline';
 import { beats, load, store, type Best } from './save';
 import { createGame, type Game } from './sim/game';
+import skinCss from './skin.css?inline';
 import css from './style.css?inline';
 import type { CaptainId, GameCommands, GameView } from './types';
 import { Hud } from './ui/hud';
+import { furnish } from './ui/pixels';
 import { Controls } from './ui/input';
 import { Menus } from './ui/menus';
 import { Panels } from './ui/panels';
@@ -30,8 +32,10 @@ const LAST_LOOK = { sunk: 2.6, won: 1.6 };
 export function mount(stage: HTMLElement, { signal }: MountContext): () => void {
   useStyles(css, signal);
   useStyles(panelsCss, signal);
+  useStyles(skinCss, signal);
   const canvas = el('canvas', { className: 'deepfreight-canvas' });
   const root = el('div', { className: 'deepfreight' }, canvas);
+  furnish(root, signal);
   stage.append(root);
 
   const saved = load();

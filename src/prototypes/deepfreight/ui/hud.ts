@@ -9,7 +9,8 @@ import { BOSS_TITLE, CAPTAIN, ENEMY_NAME, STAGES, THREAT_NAMES } from '../data/w
 import type { AbilityId, DayPhase, GameEvent, GameView, ItemId, Mode } from '../types';
 import { itemSprite } from '../view/sprites';
 import { Chart } from './chart';
-import { button, keycap, lettering, price, setLabel, setPrice, setText, spriteImg, svg, Toasts } from './kit';
+import { button, keycap, lettering, price, setLabel, setPrice, setText, spriteImg, Toasts } from './kit';
+import { small, snap } from './pixels';
 
 export interface HudActions { interact(): void; ability(): void; openHold(): void; pause(): void }
 export interface HudOptions {
@@ -62,67 +63,81 @@ class Bar {
   }
 }
 
+const NAVY = '#101c31', CREAM = '#ffeed5';
+const IRIS = ['#2b8f87', '#c98a12', '#d9552b', '#ff617b'] as const;
+
 class Eye {
-  private lid = svg('path', { class: 'deepfreight-eye__lid' });
-  private clip = svg('path');
-  private iris = svg('circle', { r: 10, class: 'deepfreight-eye__iris' });
-  private pupil = svg('circle', { r: 7, class: 'deepfreight-eye__pupil' });
-  private lashes = svg('path', { class: 'deepfreight-eye__lash' });
+  readonly root = el('canvas', { className: 'deepfreight-eye', width: 40, height: 28 });
+  private c = small(this.root);
   private last = '';
-  readonly root = svg('svg', { viewBox: '-36 -26 72 52', class: 'deepfreight-eye', role: 'img' },
-    svg('clipPath', { id: 'deepfreight-eye-clip' }, this.clip),
-    svg('g', { class: 'deepfreight-eye__extra' }, svg('circle', { cx: -29, cy: -17, r: 4 }), svg('circle', { cx: 28, cy: -19, r: 5 }), svg('circle', { cx: 31, cy: 15, r: 3.4 }),
-      svg('circle', { cx: -29, cy: -17, r: 1.4, class: 'is-dot' }), svg('circle', { cx: 28, cy: -19, r: 1.6, class: 'is-dot' }), svg('circle', { cx: 31, cy: 15, r: 1.2, class: 'is-dot' })),
-    svg('path', { d: 'M-30 1Q0 -36 30 1Q0 34 -30 1Z', class: 'deepfreight-eye__skin' }), this.lid, this.lashes,
-    svg('g', { 'clip-path': 'url(#deepfreight-eye-clip)' }, this.iris, this.pupil, svg('circle', { cx: -4, cy: -5, r: 2.2, class: 'deepfreight-eye__glint' })));
+  constructor() {
+    this.root.setAttribute('role', 'img');
+  }
   /** `dread` 0-100; it looks along x, y (-1 to 1, down is positive). */
   set(dread: number, band: number, x: number, y: number): void {
     // Shut until something is wrong, then it opens in steps you can notice.
     const open = Math.round((band === 0 ? (dread / 25) * 0.22 : 0.3 + ((dread - 25) / 75) * 0.7) * 25) / 25;
-    const lookX = Math.round(x * 8), lookY = Math.round(y * 4);
+    const lookX = Math.round(x * 4) * 2, lookY = Math.round(y * 2) * 2;
     const key = `${open},${band},${lookX},${lookY}`;
     if (key === this.last) return;
     this.last = key;
-    const top = 10 - open * 41, low = 10 + open * 20;
-    const shape = `M-28 0Q0 ${top} 28 0Q0 ${low} -28 0Z`;
-    this.lid.setAttribute('d', shape);
-    this.clip.setAttribute('d', shape);
-    this.lashes.setAttribute('d', open < 0.25 ? 'M-15 6L-18 11M-5 8L-6 14M5 8L6 14M15 6L18 11' : 'M0 0');
-    for (const part of [this.iris, this.pupil]) {
-      part.setAttribute('cx', String(lookX));
-      part.setAttribute('cy', String(lookY));
-    }
-    this.pupil.setAttribute('r', String([7, 6.5, 5, 2.4][band]));
-    this.root.dataset.band = String(band);
     this.root.setAttribute('aria-label', `Dread: ${DREAD[band]}`);
+    const { c } = this, iris = IRIS[band]!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, 40, 28);
+    c.setTransform(0.5, 0, 0, 0.5, 20, 14);
+    c.lineJoin = 'round';
+    const dot = (cx: number, cy: number, r: number, color: string) => (c.fillStyle = color, c.beginPath(), c.arc(cx, cy, r, 0, 7), c.fill());
+    if (band === 3) for (const [ex, ey, r] of [[-31, -18, 6], [30, -19, 7], [32, 17, 5]] as const) (dot(ex, ey, r, NAVY), dot(ex, ey, r - 2, CREAM), dot(ex, ey, 1.6, NAVY));
+    const skin = new Path2D('M-30 1Q0 -36 30 1Q0 34 -30 1Z');
+    const lid = new Path2D(`M-28 0Q0 ${10 - open * 41} 28 0Q0 ${10 + open * 20} -28 0Z`);
+    c.strokeStyle = NAVY;
+    c.lineWidth = 8;
+    c.stroke(skin);
+    c.fillStyle = '#d5aa73';
+    c.fill(skin);
+    c.lineWidth = 4;
+    c.stroke(lid);
+    c.fillStyle = CREAM;
+    c.fill(lid);
+    if (open < 0.25) c.stroke(new Path2D('M-15 6L-18 11M-5 8L-6 14M5 8L6 14M15 6L18 11'));
+    c.save();
+    c.clip(lid);
+    dot(lookX, lookY, 10, iris);
+    dot(lookX, lookY, [7, 6.5, 5, 2.6][band]!, NAVY);
+    if (band < 3) (c.fillStyle = CREAM, c.fillRect(lookX - 6, lookY - 6, 4, 4));
+    c.restore();
+    snap(c, [NAVY, CREAM, '#d5aa73', iris]);
   }
 }
 
 class Dial {
-  private hand = svg('g');
-  private dot = svg('circle', { cx: 0, cy: -23, r: 6, class: 'deepfreight-dial__dot' });
-  readonly root = svg('svg', { viewBox: '-32 -32 64 64', class: 'deepfreight-dial', 'aria-hidden': 'true' });
-  private last = -1;
+  readonly root = el('canvas', { className: 'deepfreight-dial', width: 28, height: 28 });
+  private c = small(this.root);
+  private last = '';
   constructor() {
-    const at = (hour: number, r: number) => {
-      const a = ((hour - 12) / 24) * Math.PI * 2;
-      return `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
-    };
-    const arc = (from: number, to: number, name: string) => svg('path', { d: `M${at(from, 23)}A23 23 0 0 1 ${at(to, 23)}`, class: `deepfreight-dial__${name}` });
-    // A little sun over a little moon, and a notch where it all goes wrong.
-    this.root.append(arc(20, 29.99, 'night'), arc(6, 18, 'day'), arc(18, 20, 'dusk'),
-      svg('path', { d: `M${at(18, 15)}L${at(18, 31)}`, class: 'deepfreight-dial__mark' }),
-      svg('path', { d: 'M9 -1A9 9 0 0 0 -9 -1Z', class: 'deepfreight-dial__sun' }),
-      svg('path', { d: 'M-9 3A9 9 0 0 0 7 7A8 8 0 0 1 -1 3Z', class: 'deepfreight-dial__moon' }));
-    this.hand.append(this.dot);
-    this.root.append(this.hand);
+    this.root.setAttribute('aria-hidden', 'true');
   }
-  set(hour: number, phase: DayPhase): void {
-    const turn = Math.round(((hour - 12) / 24) * 720) / 2;
-    if (turn === this.last) return;
-    this.last = turn;
-    this.hand.setAttribute('transform', `rotate(${turn})`);
-    this.root.dataset.phase = phase;
+  /** `slow` while the clock waits for you. */
+  set(hour: number, phase: DayPhase, slow: boolean): void {
+    const turn = Math.round((hour - 12) * 4) / 4, night = phase === 'night';
+    const key = `${turn},${night},${slow}`;
+    if (key === this.last) return;
+    this.last = key;
+    const { c } = this, angle = (h: number) => ((h - 12) / 24) * Math.PI * 2 - Math.PI / 2;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, 28, 28);
+    c.translate(14, 14);
+    const dot = (x: number, y: number, r: number, color: string) => (c.fillStyle = color, c.beginPath(), c.arc(x, y, r, 0, 7), c.fill());
+    dot(0, 0, 14, NAVY);
+    c.lineWidth = 4;
+    for (const [from, to, color] of [[20, 30, '#5f6db5'], [6, 18, '#ffd98f'], [18, 20, '#ff8a4c']] as const) (c.strokeStyle = color, c.beginPath(), c.arc(0, 0, 10.5, angle(from), angle(to)), c.stroke());
+    if (night) (dot(0, 0, 5, '#a9b7ea'), dot(2.5, -1.5, 4, NAVY));
+    else dot(0, 0, 4.5, '#ffd98f');
+    const x = Math.cos(angle(turn)) * 10, y = Math.sin(angle(turn)) * 10;
+    dot(x, y, 4, NAVY);
+    dot(x, y, 2.6, slow ? '#9fc9c4' : CREAM);
+    snap(c, [NAVY, CREAM, '#5f6db5', '#ffd98f', '#ff8a4c', '#a9b7ea', '#9fc9c4']);
   }
 }
 
@@ -316,9 +331,8 @@ export class Hud {
 
   private status(view: GameView): void {
     const { boat, hour, phase } = view;
-    this.dial.set(hour, phase);
+    this.dial.set(hour, phase, !view.clockRunning);
     setText(this.dayText, view.clockRunning ? `Day ${view.day}` : 'Adrift');
-    this.dial.root.classList.toggle('is-slow', !view.clockRunning);
     const lit = hour >= DAWN && hour < NIGHT;
     const left = lit ? secondsBetween(hour, NIGHT) : secondsBetween(hour < DAWN ? hour + 24 : hour, 24 + DAWN);
     setText(this.darkText, `${lit ? 'dark' : 'dawn'} in ${mmss(left)}`);
