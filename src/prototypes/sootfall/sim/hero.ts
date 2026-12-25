@@ -1,7 +1,8 @@
 /** The sootling: movement, combo, dodge, darts and flask. */
 import type { Controls, Foe, MeleeDef, RangedDef, Swing, Vec } from '../types';
 import type { Game } from './game';
-import { ITEMS, powerScale } from './items';
+import { ITEMS } from './items';
+import { powerScale } from './progression';
 
 export const DODGE = { distance: 3.4, time: 0.26, iframes: 0.3, recharge: 1.6, charges: 2 };
 export const FLASK = { fraction: 0.65, time: 0.5, cooldown: 25 };

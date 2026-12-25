@@ -1,11 +1,13 @@
-import { ArrowDownToLine, Coins, Flame, Shirt, Sparkles, Sword, Target, X } from 'lucide';
+import { ArrowDownToLine, Check, ChevronsUp, Coins, Flame, Shirt, Sparkles, Sword, Target, TriangleAlert, X } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { forgePrice, meltValue, stallPrice, UPGRADES } from '../sim/economy';
 import { biomeAt } from '../sim/biomes';
 import { ITEMS } from '../sim/items';
+import { findPower } from '../sim/progression';
 import type { DefId, GameView, Item, ItemKind, Station, StationId, UpgradeId } from '../types';
 import { button, div, itemName, KIND, num, RARITY, span } from './dom';
+import { enchantedText, familyTags, glowing } from './enchant';
 
 export interface ShopActions {
   thumb(def: DefId): HTMLImageElement;
@@ -34,6 +36,15 @@ export function meltText(item: Item): string {
   const parts = [`${cinders} cinders`];
   if (refund + bonus) parts.push(points(refund + bonus));
   return parts.join(' and ');
+}
+
+/** Whether what you're wearing is up to a depth: behind what's found there, level with it, or past it. */
+function readiness(power: number, depth: number): HTMLElement {
+  const [state, mark, text] =
+    power < findPower(depth, 0, 0) - 1.2 ? ['low', TriangleAlert, 'Your gear is well below this. Expect a hard fight.'] as const
+    : power >= findPower(depth, 1, 0) ? ['over', ChevronsUp, 'Your gear outclasses this depth.'] as const
+    : ['ready', Check, 'Your gear is ready for this.'] as const;
+  return span(`ready sootfall__ready--${state}`, icon(mark, 16), text);
 }
 
 /** The panel for whichever hub station you're standing at. */
@@ -106,11 +117,12 @@ export class Shop {
   private row(item: Item, note: string, ...actions: HTMLElement[]): HTMLElement {
     return div(
       `ware sootfall__rarity--${item.rarity}`,
-      this.act.thumb(item.def),
+      glowing(item, this.act.thumb(item.def)),
       div(
         'ware-text',
         span('tag', `${RARITY[item.rarity]} ${KIND[item.kind].toLowerCase()} · Power ${num(item.power)}`),
         el('strong', {}, itemName(item)),
+        ...familyTags(item),
         span('note', note),
       ),
       div('ware-actions', ...actions),
@@ -183,7 +195,7 @@ export class Shop {
         this.say(this.act.salvage(item.uid) ? `Melted the ${itemName(item)} for ${paid}` : 'That wouldn’t melt.');
       });
       b.dataset.key = `melt-${item.uid}`;
-      b.setAttribute('aria-label', `${armed ? 'Press again to melt' : 'Melt'} ${itemName(item)}`);
+      b.setAttribute('aria-label', `${armed ? 'Press again to melt' : 'Melt'} ${itemName(item)}${enchantedText(item)}`);
       out.push(this.row(item, `Pays ${meltText(item)}`, b));
     }
     return out;
@@ -226,12 +238,21 @@ export class Shop {
       const b = button('Go down', ArrowDownToLine, depth === deepest ? 'btn--primary' : '');
       b.setAttribute('aria-label', `Go down to depth ${depth}, ${name}`);
       b.addEventListener('click', () => this.act.descend(depth, b));
-      return div('ware', div('ware-text', span('tag', depth === deepest ? `Depth ${depth} · Your deepest` : `Depth ${depth}`), el('strong', {}, name), span('note', mood)), div('ware-actions', b));
+      const text = div(
+        'ware-text',
+        span('tag', depth === deepest ? `Depth ${depth} · Your deepest` : `Depth ${depth}`),
+        el('strong', {}, name),
+        span('note', mood),
+        span('power', `Finds around power ${num(findPower(depth, 0, 0))} to ${num(findPower(depth, 1, 0))}`),
+        readiness(this.view.power, depth),
+      );
+      return div('ware', text, div('ware-actions', b));
     };
     // The last few are enough; nobody goes back further for loot.
     const depths = Array.from({ length: Math.min(6, deepest) }, (_, i) => deepest - i);
     return [
-      el('p', {}, 'Deeper places have tougher bugs and stronger finds. Beat your deepest to open the next.'),
+      el('p', {}, 'Each depth down has much tougher bugs and much stronger gear. Beat your deepest to open the next.'),
+      el('p', { className: 'sootfall__power' }, `Your gear power: ${num(this.view.power)}`),
       ...depths.map(go),
     ];
   }

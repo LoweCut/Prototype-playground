@@ -138,7 +138,7 @@
 .sootfall__ui :is(.btn, .sootfall__xp, .sootfall__purse, .sootfall__bar, .sootfall__slot, .sootfall__boss, .sootfall__wave, .sootfall__toast,
   .sootfall__room, .sootfall__card, .sootfall__label, .sootfall__detail, .sootfall__tile, .sootfall__ware, .sootfall__bag-panel,
   .sootfall__touch-button[data-act^='keepsake'], .sootfall__switch input),
-.sootfall__ui :is(.sootfall__card-body, .sootfall__detail-head) .sootfall__thumb {
+.sootfall__ui :is(.sootfall__card-body .sootfall__thumb, .sootfall__portrait) {
   border-image: var(--skin, var(--skin-cloth)) 8 fill / 16px / 0 repeat;
 }
 
@@ -223,7 +223,7 @@
 }
 
 .sootfall__card-body .sootfall__thumb,
-.sootfall__detail-head .sootfall__thumb {
+.sootfall__portrait {
   --skin: var(--frame, var(--skin-common));
 }
 
@@ -725,9 +725,37 @@
 
 .sootfall__compare {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   font-weight: 700;
+}
+
+.sootfall__compare-text {
+  display: grid;
+}
+
+.sootfall__compare-theirs {
+  font-weight: 400;
+}
+
+.sootfall__ready {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.sootfall__ready .icon {
+  flex: none;
+}
+
+.sootfall__ready--low {
+  color: #ff8f73;
+}
+
+.sootfall__ready--over {
+  color: #9fd89a;
 }
 
 .sootfall__compare--up {
@@ -1356,6 +1384,7 @@
 
 .sootfall__tile {
   position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   min-height: 96px;
@@ -1418,6 +1447,12 @@ button.sootfall__tile:active {
   height: 48px;
 }
 
+.sootfall__tile-label,
+.sootfall__tile-name {
+  position: relative;
+  z-index: 1;
+}
+
 .sootfall__tile-label {
   color: var(--text-muted);
   font-size: 0.75rem;
@@ -1430,7 +1465,9 @@ button.sootfall__tile:active {
 }
 
 .sootfall__tile-power {
+  white-space: nowrap;
   position: absolute;
+  z-index: 1;
   right: -10px;
   bottom: -2px;
   padding: 0 5px;
@@ -1486,12 +1523,19 @@ button.sootfall__tile:active {
   gap: 10px;
 }
 
-.sootfall__detail-head .sootfall__thumb {
+.sootfall__portrait {
+  display: grid;
   width: 64px;
   height: 64px;
   flex: none;
+  place-items: center;
   border: 2px solid transparent;
   padding: 6px;
+}
+
+.sootfall__portrait .sootfall__thumb {
+  width: 48px;
+  height: 48px;
 }
 
 .sootfall__detail-title {
@@ -1884,6 +1928,11 @@ button.sootfall__tile:active {
   }
 }
 
+/* Clear of a find's card, which can still be up when you reach the way out. */
+.sootfall__ui[data-kind='touch'] .sootfall__hud:has(.sootfall__card:not([hidden])) .sootfall__prompt {
+  top: 248px;
+}
+
 /* The next dart growing back. */
 .sootfall__refill {
   height: 6px;
@@ -1977,4 +2026,143 @@ button.sootfall__tile:active {
     order: 1;
     width: 100%;
   }
+}
+
+/* ---------- Enchantments ---------- */
+
+/*
+ * The picture gets a hard 2px edge in its strongest colour, over a halo of stepped rings.
+ * Only the halo's opacity and size ever move, so a full bag stays cheap.
+ */
+.sootfall__glowing {
+  position: relative;
+  display: grid;
+  flex: none;
+  isolation: isolate;
+  place-items: center;
+}
+
+.sootfall__glowing::before,
+.sootfall__glowing::after {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-4px - 6px * var(--power));
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--e1) 75%, transparent) 50%,
+    color-mix(in srgb, var(--e2) 50%, transparent) 0 75%,
+    color-mix(in srgb, var(--e3) 28%, transparent) 0 100%,
+    transparent 0
+  );
+  content: '';
+  opacity: calc(0.4 + 0.6 * var(--power));
+  pointer-events: none;
+  animation: sootfall-glow 1.8s var(--ease-in-out) infinite alternate;
+}
+
+/* Only there to burst. */
+.sootfall__glowing::after {
+  display: none;
+}
+
+/* A square ring thrown out over the picture, in place of the halo. */
+.sootfall__glowing.sootfall__glowing--flare::after {
+  z-index: 1;
+  inset: 0;
+  border: 3px solid var(--e1);
+  background: none;
+}
+
+.sootfall__glowing .sootfall__thumb {
+  filter: drop-shadow(2px 0 0 var(--e1)) drop-shadow(-2px 0 0 var(--e1)) drop-shadow(0 2px 0 var(--e1)) drop-shadow(0 -2px 0 var(--e1))
+    drop-shadow(0 0 calc(1px + 4px * var(--power)) var(--e1));
+}
+
+/* More than one family: a second edge, the next colour below right and the third above left. */
+.sootfall__glowing--mixed .sootfall__thumb {
+  filter: drop-shadow(1px 0 0 var(--e1)) drop-shadow(-1px 0 0 var(--e1)) drop-shadow(0 1px 0 var(--e1)) drop-shadow(0 -1px 0 var(--e1))
+    drop-shadow(2px 2px 0 var(--e2)) drop-shadow(-2px -2px 0 var(--e3));
+}
+
+.sootfall__glowing.sootfall__glowing--flare::after {
+  display: block;
+  opacity: 0;
+  animation: sootfall-flare var(--dur-4) var(--ease-out);
+}
+
+.sootfall__glowing--flare .sootfall__thumb {
+  animation: sootfall-pop var(--dur-4) var(--ease-out);
+}
+
+@keyframes sootfall-glow {
+  to {
+    opacity: calc(0.25 + 0.45 * var(--power));
+  }
+}
+
+@keyframes sootfall-flare {
+  from {
+    opacity: 1;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes sootfall-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sootfall__glowing::before,
+  .sootfall__glowing--flare .sootfall__thumb {
+    animation: none;
+  }
+  .sootfall__glowing.sootfall__glowing--flare::after {
+    display: none;
+  }
+}
+
+/* The family's name in its own colour on a dark chip, so it reads on paper, tin or brass. */
+.sootfall__families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sootfall__family {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  padding: 1px 6px;
+  border: 1px solid #140d17;
+  background: var(--night);
+  color: var(--e1);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.sootfall__family::before {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  content: '';
+}
+
+.sootfall__temper legend {
+  flex-wrap: wrap;
+}
+
+.sootfall__choice .sootfall__family {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  margin-top: 4px;
 }

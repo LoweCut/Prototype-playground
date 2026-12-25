@@ -1,18 +1,23 @@
-import { ArrowRight, ChevronDown, Flame, House, Lamp, LogOut, MessageCircle, Play, RotateCcw } from 'lucide';
+import { ArrowDownToLine, ArrowRight, ChevronDown, Flame, House, Lamp, LogOut, MessageCircle, Play, RotateCcw } from 'lucide';
 import { el } from '../../../lib/dom';
 import { setBusy } from '../../../lib/feedback';
-import { icon } from '../../../lib/icon';
+import { icon, setIcon } from '../../../lib/icon';
 import { libraryLink } from '../../../lib/library';
 import type { DefId, GameEvent, GameView, ItemKind, Station, UpgradeId } from '../types';
 import { Bag } from './bag';
-import { button, clock, div, makeThumbs } from './dom';
+import { button, clock, div, makeThumbs, num } from './dom';
 import { biomeAt } from '../sim/biomes';
 import { Hud } from './hud';
 import { Shop } from './shop';
 
 export interface Settings { sound: boolean; shake: boolean }
 
+/** The way out of a beaten level: talked to like a station. */
+export const WAY_OUT = { id: 'wayout', name: 'The drain', does: 'Go down' } as const;
+type Near = Station | typeof WAY_OUT;
+
 export interface UiHooks {
+  /** Through the way out, ending the run. */ leave(): void;
   start(fresh: boolean): void; resume(): void; restart(): void; next(): void; quit(): void;
   equip(uid: number, slot?: 0 | 1 | 2): boolean; temper(uid: number, slot: number, option: number): boolean;
   salvage(uid: number): boolean; forge(kind: ItemKind, fine: boolean): boolean;
@@ -48,7 +53,7 @@ export class Ui {
   private readonly bag: Bag;
   private readonly shop: Shop;
   private readonly prompt: HTMLButtonElement;
-  private near: Station | null = null;
+  private near: Near | null = null;
   private readonly title = div('screen sootfall__title');
   private readonly pauseScreen = div('screen sootfall__pause-screen');
   private readonly end = div('screen sootfall__end');
@@ -257,18 +262,23 @@ export class Ui {
     return true;
   }
 
-  /** Which hub station the hero is standing by. */
-  approach(station: Station | null): void {
+  /** Which hub station, or way out, the hero is standing by. */
+  approach(station: Near | null): void {
     if (station === this.near) return;
     this.near = station;
     this.prompt.hidden = !station;
     if (!station) return;
     this.prompt.querySelector('span')!.textContent = `${station.does}`;
+    setIcon(this.prompt, station.id === 'wayout' || station.id === 'plug' ? ArrowDownToLine : MessageCircle);
     this.prompt.setAttribute('aria-label', `${station.name}: ${station.does}`);
   }
 
   private talk(): boolean {
     if (this.state !== 'play' || !this.near || !this.view) return false;
+    if (this.near.id === 'wayout') {
+      this.hooks.leave();
+      return true;
+    }
     this.hud.hideCard();
     this.setMode('shop');
     this.hooks.menu(true);
@@ -300,7 +310,7 @@ export class Ui {
     const home = button('To the Pilot Light', House, 'btn--primary', () => this.run(home, () => this.hooks.home()));
     const rows: [string, string][] = [
       ['Time', clock(stats.time)], ['Bugs seen off', `${view.kills}`], ['Level', `${view.hero.level}`],
-      ['Gear power', `${Math.round(view.power)}`], ['Depth', `${view.threat}`], ['Cinders', `${view.hero.cinders}`],
+      ['Gear power', num(view.power)], ['Depth', `${view.threat}`], ['Cinders', `${view.hero.cinders}`],
     ];
     this.end.replaceChildren(
       div(

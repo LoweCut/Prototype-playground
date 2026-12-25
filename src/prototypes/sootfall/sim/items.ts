@@ -166,7 +166,7 @@ const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
   beetlejar: keepsake('beetlejar', 'Beetle Jar', 'Air holes, as promised.', 30, 0, 'A beetle fights beside you for 12 seconds.'),
   feather: keepsake('feather', 'Lost Feather', 'The pigeon wants it back.', 14, 0, 'Refills dodges and quickens you for 4 seconds.'),
   magnet: keepsake('magnet', 'Fridge Magnet', 'Wish you were here.', 16, 0, 'Drags nearby foes into one heap.'),
-  teabag: keepsake('teabag', 'Used Teabag', 'One more cup in it.', 4, 35, 'Steep a pool that heals you.'),
+  teabag: keepsake('teabag', 'Used Teabag', 'One more cup in it.', 12, 35, 'Steep a pool that heals you.'),
   mirror: keepsake('mirror', 'Hand Mirror', 'Seven years, payable later.', 6, 45, 'A reflection repeats your swings for 6 seconds.'),
 };
 
@@ -213,7 +213,7 @@ export const TEMPERS: Record<string, TemperDef> = Object.fromEntries([
   temper('dented', 'Dented In', A, 'guard', [0.07, 0.12, 0.18], 'Ignore {n} of incoming damage.', true),
   temper('brisk', 'Brisk', A, 'moveSpeed', [0.07, 0.12, 0.18], 'Walk {n} faster.'),
   temper('spiny', 'Spiny', A, 'thorns', [0.25, 0.45, 0.7], 'Return {n} of melee damage to attackers.'),
-  temper('moth', 'Moth-Friendly', A, 'glow', [0.2, 0.35, 0.55], 'Gain {n} more glow per kill.'),
+  temper('moth', 'Moth-Friendly', A, 'glow', [0.2, 0.35, 0.55], 'Gain {n} more glow from every hit.'),
   temper('wound', 'Overwound', A, 'haste', [0.12, 0.2, 0.3], 'Keepsakes recover {n} faster.'),
   temper('slippery', 'Buttered', A, 'dodge', [0.15, 0.25, 0.4], 'Dodge recovers {n} faster.'),
   temper('spare', 'Second Wind', A, 'dodgeCharges', [1, 1, 1], '{n} extra dodge; higher tiers recover it faster.', true,
@@ -229,8 +229,6 @@ export const TEMPERS: Record<string, TemperDef> = Object.fromEntries([
 
 const STARTERS: readonly DefId[] = ['soot', 'butterknife', 'catapult'];
 
-/** 1 at power 1, roughly 9% more per level, compounding. */
-export const powerScale = (power: number): number => Math.pow(1.09, Math.max(0, power - 1));
 
 const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length)]!;
 
@@ -301,7 +299,7 @@ export function itemMods(item: Item): Mods {
 const LINES: Record<keyof Mods, string> = {
   damage: 'damage', meleeDamage: 'melee damage', rangedDamage: 'ranged damage', attackSpeed: 'attack speed',
   moveSpeed: 'move speed', maxHp: 'health', guard: 'damage ignored', crit: 'critical chance',
-  leech: 'melee damage healed', glow: 'glow per kill', haste: 'keepsake recovery', dodge: 'dodge recovery',
+  leech: 'melee damage healed', glow: 'glow per hit', haste: 'keepsake recovery', dodge: 'dodge recovery',
   dodgeCharges: 'extra dodge', burn: 'chance to burn', chill: 'chance to chill', spark: 'chance to spark',
   thorns: 'damage returned to attackers', knock: 'knockback', dodgeBlast: 'damage when dodging through foes',
   darts: 'darts per bundle', flask: 'flask recovery', grit: 'damage below half health', burst: 'chance foes burst',

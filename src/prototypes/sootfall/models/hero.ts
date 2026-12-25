@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { ITEMS } from '../sim/items';
 import type { ArmourId, Hero, Loadout, MeleeDef, Swing } from '../types';
 import { BONES, EMBER_AT, RIG, mergeParts, sootMatte, sootling, wardrobe, type BoneName, type P3, type Wardrobe } from './armour';
-import { Spring, dispose, ease, easeAngle, glow, matte, type FlashMaterial } from './kit';
+import { Aura, Motes, WeaponGlow, glowingArmour, tempersOf } from './enchant';
+import { Spring, dispose, ease, easeAngle, glow, type FlashMaterial } from './kit';
 import { createMelee, createRanged } from './weapons';
 
 export { createArmour, createArmourPreview } from './armour';
@@ -49,6 +50,15 @@ function orient(h: HandPose, into: THREE.Quaternion): THREE.Quaternion {
   return into.setFromRotationMatrix(basis.makeBasis(bx, by, bz));
 }
 
+/** A random spot on one of these meshes, in the world. */
+function onMesh(meshes: THREE.Mesh[], into: THREE.Vector3): boolean {
+  const mesh = meshes[Math.floor(Math.random() * meshes.length)];
+  if (!mesh) return false;
+  const position = mesh.geometry.getAttribute('position');
+  into.fromBufferAttribute(position, Math.floor(Math.random() * position.count)).applyMatrix4(mesh.matrixWorld);
+  return true;
+}
+
 export class HeroModel {
   readonly root = new THREE.Group();
   private readonly bones = {} as Record<BoneName, THREE.Bone>;
@@ -56,7 +66,14 @@ export class HeroModel {
   private readonly skeleton: THREE.Skeleton;
   private readonly lit: FlashMaterial = sootMatte();
   private readonly unlit = glow();
-  private readonly steel: FlashMaterial = matte({ smooth: true });
+  // Tempered gear glows: one set of uniforms for the armour, one material each for blade and gun.
+  private readonly flash = { value: 0 };
+  private readonly meleeGlow = new WeaponGlow(this.flash);
+  private readonly gunGlow = new WeaponGlow(this.flash);
+  private readonly armourAura = new Aura();
+  private readonly motes = new Motes();
+  private tempers = [0, 0, 0];
+  private gearFrom = 0;
   private readonly body: THREE.SkinnedMesh;
   private readonly lights: THREE.SkinnedMesh;
   private emberFrom = 0;
@@ -111,7 +128,9 @@ export class HeroModel {
       this.root.add(m);
       return m;
     };
+    glowingArmour(this.lit, this.armourAura);
     this.body = skinned(this.lit);
+    this.root.add(this.motes.points);
     this.lights = skinned(this.unlit);
     this.wear('soot');
   }
@@ -121,22 +140,37 @@ export class HeroModel {
     const melee = loadout.melee.def;
     if (melee !== this.meleeId) {
       this.meleeId = melee;
+      this.meleeGlow.strip();
       this.drop(this.main);
       this.drop(this.off);
-      const made = createMelee(melee as MeleeDef['id'], this.steel);
+      const made = createMelee(melee as MeleeDef['id'], this.meleeGlow.body);
       this.main = made.getObjectByName('main') ?? made;
       this.off = made.getObjectByName('off') ?? null;
       this.bones.handR.add(this.main);
       if (this.off) this.bones.handL.add(this.off);
+      this.meleeGlow.dress(this.main, this.off);
     }
     const ranged = loadout.ranged.def;
     if (ranged !== this.rangedId) {
       this.rangedId = ranged;
+      this.gunGlow.strip();
       this.drop(this.gun);
-      this.gun = createRanged(ranged as Parameters<typeof createRanged>[0], this.steel);
+      this.gun = createRanged(ranged as Parameters<typeof createRanged>[0], this.gunGlow.body);
+      this.gunGlow.dress(this.gun);
       this.gun.visible = false;
       this.bones.handR.add(this.gun);
     }
+    this.enchant(loadout);
+  }
+
+  /** Tempering changes an item without changing what it is, so watch the tempers too. */
+  private enchant({ melee, ranged, armour }: Loadout): void {
+    const was = this.tempers;
+    const m = tempersOf(melee), r = tempersOf(ranged), a = tempersOf(armour);
+    if (m !== was[0]) this.meleeGlow.set(melee);
+    if (r !== was[1]) this.gunGlow.set(ranged);
+    if (a !== was[2]) this.armourAura.set(armour);
+    was[0] = m; was[1] = r; was[2] = a;
   }
 
   private drop(weapon: THREE.Object3D | null): void {
@@ -145,7 +179,7 @@ export class HeroModel {
     weapon.traverse((node) => {
       const m = node as THREE.Mesh;
       m.geometry?.dispose();
-      if (m.material && m.material !== this.steel) for (const each of [m.material].flat()) each.dispose();
+      if (m.material && m.material !== this.meleeGlow.body && m.material !== this.gunGlow.body) for (const each of [m.material].flat()) each.dispose();
     });
   }
 
@@ -153,11 +187,15 @@ export class HeroModel {
     if (id === this.armour) return;
     this.armour = id;
     this.worn = wardrobe(id);
-    const parts = [...sootling(), ...this.worn.parts];
+    const own = sootling();
+    const parts = [...own, ...this.worn.parts];
+    this.gearFrom = own.filter((p) => p.lit !== false).reduce((n, p) => n + (p.g.index ?? p.g.getAttribute('position')).count, 0);
     const lit = parts.filter((p) => p.lit !== false);
     const unlit = parts.filter((p) => p.lit === false);
     this.body.geometry.dispose();
     this.body.geometry = mergeParts(lit);
+    const gear = new Float32Array(this.body.geometry.getAttribute('position').count).fill(1, this.gearFrom);
+    this.body.geometry.setAttribute('gear', new THREE.BufferAttribute(gear, 1));
     this.lights.geometry.dispose();
     this.lights.geometry = mergeParts(unlit);
     // Remember where the ember's vertices are so their brightness can follow the glow meter.
@@ -175,6 +213,7 @@ export class HeroModel {
 
   update(hero: Hero, loadout: Loadout, dt: number, time: number, calm: boolean): void {
     if (loadout.armour.def !== this.armour || loadout.melee.def !== this.meleeId || loadout.ranged.def !== this.rangedId) this.equip(loadout);
+    else this.enchant(loadout);
     const def = ITEMS[loadout.melee.def] as MeleeDef;
     const step = Math.max(dt, 1e-4);
 
@@ -210,7 +249,8 @@ export class HeroModel {
 
     const flash = Math.min(0.85, hero.hurt * 5) ** 2; // a pop, then gone
     this.lit.userData.flash.value = flash;
-    this.steel.userData.flash.value = flash;
+    this.flash.value = flash;
+    this.glimmer(hero, dt, time, calm);
     this.fresh = false;
   }
 
@@ -219,10 +259,40 @@ export class HeroModel {
     this.drop(this.off);
     this.drop(this.gun);
     dispose(this.root);
-    this.steel.dispose();
+    this.meleeGlow.dispose();
+    this.gunGlow.dispose();
     this.skeleton.dispose();
     this.root.removeFromParent();
   }
+
+  // ---------- Enchantment ----------
+
+  private glimmer(hero: Hero, dt: number, time: number, calm: boolean): void {
+    this.meleeGlow.tick(time, calm);
+    this.gunGlow.tick(time, calm);
+    this.armourAura.tick(time, calm);
+    if (calm || hero.state === 'dead') {
+      this.motes.clear();
+      this.motes.points.visible = false;
+      return;
+    }
+    const held = this.gun?.visible ? this.gunGlow : this.meleeGlow;
+    const power = held.aura.strength;
+    if (power > 0) this.motes.shed(0, dt, 3 + power * 9, held.aura, this.gun?.visible ? this.onGun : this.onBlade);
+    if (this.armourAura.strength > 0) this.motes.shed(1, dt, 0.8 + this.armourAura.strength * 2, this.armourAura, this.onArmour);
+    this.motes.update(dt);
+  }
+
+  private readonly onBlade = (into: THREE.Vector3): boolean => onMesh(this.meleeGlow.meshes, into);
+  private readonly onGun = (into: THREE.Vector3): boolean => onMesh(this.gunGlow.meshes, into);
+  private readonly onArmour = (into: THREE.Vector3): boolean => {
+    const count = this.body.geometry.getAttribute('position').count;
+    if (count <= this.gearFrom) return false;
+    const i = this.gearFrom + Math.floor(Math.random() * (count - this.gearFrom));
+    this.body.applyBoneTransform(i, into.fromBufferAttribute(this.body.geometry.getAttribute('position'), i));
+    into.applyMatrix4(this.body.matrixWorld);
+    return true;
+  };
 
   // ---------- Poses ----------
 

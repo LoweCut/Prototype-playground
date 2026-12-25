@@ -42,7 +42,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'quiver', name: 'Deeper quiver', text: '+10 darts carried', costs: [90, 180, 320, 550, 900] },
   { id: 'fletching', name: 'Busy fletcher', text: 'Darts refill 30% faster', costs: [90, 180, 320, 550, 900] },
   { id: 'flask', name: 'Better flask', text: 'Flask is ready 10% sooner', costs: [120, 240, 420, 700, 1100], mods: { flask: 0.1 } },
-  { id: 'wick', name: 'Brighter wick', text: '+15% glow from every bug', costs: [90, 180, 320, 550, 900], mods: { glow: 0.15 } },
+  { id: 'wick', name: 'Brighter wick', text: '+15% glow from every hit', costs: [90, 180, 320, 550, 900], mods: { glow: 0.15 } },
   { id: 'spare', name: 'Spare wick', text: '+1 life in every dungeon', costs: [500] },
 ];
 

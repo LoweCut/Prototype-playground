@@ -148,6 +148,25 @@ export class Minimap {
     ctx.stroke();
     ctx.fill();
     ctx.drawImage(this.rim, 0, 0);
+    // The way out: a diamond, held at the rim while it's off the map.
+    const out = view.wayOut;
+    if (out) {
+      let x = ox + k * (out.x - out.z) - SIZE / 2;
+      let y = oy + k * (out.x + out.z) - SIZE / 2;
+      const far = Math.hypot(x, y) / (SIZE / 2 - 9);
+      if (far > 1) [x, y] = [x / far, y / far];
+      x = Math.round(x + SIZE / 2);
+      y = Math.round(y + SIZE / 2);
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 5);
+      ctx.lineTo(x + 5, y);
+      ctx.lineTo(x, y + 5);
+      ctx.lineTo(x - 5, y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+    }
     // Everything outside the watch case goes.
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(this.face, 0, 0);

@@ -11,6 +11,7 @@ import { HeroModel } from './models/hero';
 import { LOOKS } from './models/biomes';
 import { HubView } from './models/hub';
 import { ease } from './models/kit';
+import { WayOut } from './models/wayout';
 import { World } from './models/world';
 import { load, store } from './save';
 import { Game, newProgress, type Progress } from './sim/game';
@@ -21,7 +22,7 @@ import { Thumbs } from './thumbs';
 import type { Controls, GameEvent, Station, Vec } from './types';
 import { Input } from './ui/input';
 import { dress } from './ui/skin';
-import { Ui } from './ui/ui';
+import { Ui, WAY_OUT } from './ui/ui';
 import { View } from './view';
 
 const LEAN = Math.SQRT1_2; // the camera is turned 45°
@@ -65,6 +66,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
   let fx!: Fx;
   let hub: HubView | null = null; // only at the Pilot Light
   let near: Station | null = null;
+  let wayOut: WayOut | null = null; // only once a boss is down
+  let winTime = 0; // the clock when it fell
   const foes = new Map<number, FoeModel>();
   let clock = 0; // seconds of play this run
   let ambient = 0; // always runs, for idle motion
@@ -83,6 +86,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
         view.scene.remove(hub.group);
         hub.dispose();
         hub = null;
+      }
+      if (wayOut) {
+        view.scene.remove(wayOut.group);
+        wayOut.dispose();
+        wayOut = null;
       }
       for (const model of foes.values()) {
         view.scene.remove(model.root);
@@ -150,6 +158,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
         keep();
       },
       resume: () => sound.start(),
+      leave: () => game.leave(),
       restart: () => play(game.progress(), game.threat),
       next() {
         play(haul(), saved.threat);
@@ -265,7 +274,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
         case 'boss':
           view.impact(1);
           stop = Math.max(stop, event.what === 'dead' ? 0.3 : 0.12);
-          if (event.what === 'dead' && !calm) slow = 1.4;
+          if (event.what === 'dead') {
+            record();
+            if (!calm) slow = 1.4;
+          }
           break;
         case 'lamp':
           keep();
@@ -283,14 +295,20 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     }
   }
 
+  /** The win counts the moment the boss falls, however the player then leaves. */
+  function record(): void {
+    winTime = clock;
+    if (saved.best === null || clock < saved.best) saved.best = clock;
+    saved.threat = Math.max(saved.threat, game.threat + 1);
+    keep();
+  }
+
   function finish(won: boolean): void {
     if (ended) return;
     ended = true;
-    if (won && (saved.best === null || clock < saved.best)) saved.best = clock;
-    if (won) saved.threat = Math.max(saved.threat, game.threat + 1);
     keep();
     paused = true;
-    ui.showEnd(won, game, { time: clock });
+    ui.showEnd(won, game, { time: won ? winTime : clock });
   }
 
   const goal: Vec = { x: 0, z: 0 };
@@ -307,7 +325,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
       zoom = 0.62;
       return;
     }
-    zoom = hub ? 0.92 : game.boss ? 1.22 : game.encounter ? 1.1 : 1;
+    zoom = hub ? 0.92 : game.boss && game.boss.state !== 'dying' ? 1.22 : game.encounter ? 1.1 : 1;
     // Lean towards the fight so threats show before they arrive.
     let n = 0;
     let x = 0;
@@ -346,8 +364,19 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
   }
 
   function lookAround(dt: number, calm: boolean): void {
-    if (!hub) return;
     const { at } = game.hero;
+    if (!hub) {
+      const out = game.wayOut;
+      if (!out) return;
+      if (!wayOut) {
+        wayOut = new WayOut(out);
+        view.scene.add(wayOut.group);
+      }
+      const close = !game.over && Math.hypot(at.x - out.x, at.z - out.z) < 2.1;
+      if (ui.mode === 'play') ui.approach(close ? WAY_OUT : null);
+      wayOut.update(close, dt, ambient, calm);
+      return;
+    }
     let closest = 1.7; // from the edge of what you'd be talking to
     near = null;
     for (const s of game.level.stations ?? []) {
@@ -403,7 +432,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     world.update(game, at, moving, ambient, calm);
     lookAround(dt, calm);
     fx.update(game, view.camera, moving, ambient, calm);
-    view.light(game.hero, hub ? [...world.lampLights, ...hub.lights] : world.lampLights, dt, calm);
+    view.light(game.hero, hub ? [...world.lampLights, ...hub.lights] : wayOut ? [...world.lampLights, wayOut.at] : world.lampLights, dt, calm);
     ui.update(game, dt);
     sound.update(ui.mode === 'title' ? null : game, dt);
     const { hp, maxHp, hurt } = game.hero;
@@ -419,6 +448,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     'visibilitychange',
     () => {
       if (document.hidden) {
+        if (game.won) keep(); // the tab may not come back
         cancelAnimationFrame(frame);
         frame = 0;
         if (ui.mode === 'play') ui.pause();
@@ -445,6 +475,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     world.dispose();
     fx.dispose();
     hub?.dispose();
+    wayOut?.dispose();
     hero.dispose();
     for (const model of foes.values()) model.dispose();
     disposeFoes();

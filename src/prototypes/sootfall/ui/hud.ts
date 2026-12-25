@@ -6,7 +6,7 @@ import { icon } from '../../../lib/icon';
 import { FOES } from '../sim/foes';
 import { ITEMS } from '../sim/items';
 import type { DefId, GameEvent, GameView, Item } from '../types';
-import { button, div, gap, KIND, num, RARITY, span } from './dom';
+import { button, div, gap, KIND, num, RARITY, span, whole } from './dom';
 import { Minimap } from './minimap';
 
 const CARD_TIME = 5;
@@ -52,6 +52,7 @@ export class Hud {
   private readonly refusal = el('span', { className: 'visually-hidden' });
   private readonly streak = div('streak');
   private readonly arrow = div('arrow');
+  private readonly arrowLabel = span('arrow-label', 'Onward');
   private readonly flashLayer = div('flash');
   private readonly card = div('card');
   private readonly cardBody = div('card-body');
@@ -112,7 +113,7 @@ export class Hud {
     this.card.setAttribute('aria-label', 'New find');
 
     this.centre.append(this.boss, this.wave, this.room, this.toasts, this.card);
-    this.arrow.append(icon(Navigation2, 26), span('arrow-label', 'Onward'));
+    this.arrow.append(icon(Navigation2, 26), this.arrowLabel);
     this.streak.hidden = true;
     this.root.append(this.flashLayer, status, corner, this.centre, bar, this.streak, this.arrow, this.refusal);
   }
@@ -231,21 +232,25 @@ export class Hud {
   }
 
   private pointOnward(view: GameView, dt: number): void {
-    const { hero, level } = view;
+    const { hero, level, wayOut } = view;
     const fighting =
       !!view.encounter || view.foes.some((f) => f.state !== 'dying' && (f.at.x - hero.at.x) ** 2 + (f.at.z - hero.at.z) ** 2 < 144);
     // Nothing to be sent on to while you're shopping.
     this.quiet = fighting || level.stations || view.over ? 0 : this.quiet + dt;
     let angle: number | null = null;
-    if (this.quiet > QUIET_TIME && level.path.length) {
+    // Once there's a way out, point to it whenever it's off to one side; no waiting about.
+    const out = wayOut && !view.over ? Math.hypot(wayOut.x - hero.at.x, wayOut.z - hero.at.z) : null;
+    this.set('arrow-label', out === null, () => (this.arrowLabel.textContent = out === null ? 'Onward' : 'Way down'));
+    if ((out === null ? this.quiet > QUIET_TIME : out > 7) && level.path.length) {
       let near = 0;
       let best = Infinity;
       level.path.forEach((p, i) => {
         const d = (p.x - hero.at.x) ** 2 + (p.z - hero.at.z) ** 2;
         if (d < best) [best, near] = [d, i];
       });
-      let target = level.exit;
-      for (let i = near; i < level.path.length; i++) {
+      let target = wayOut ?? level.exit;
+      // Close by, head straight for it; from further off, follow the path back round.
+      for (let i = near; i < level.path.length && !(out !== null && out < 20); i++) {
         const p = level.path[i]!;
         if (Math.hypot(p.x - hero.at.x, p.z - hero.at.z) > 6) {
           target = p;
@@ -308,16 +313,16 @@ export class Hud {
     });
   }
 
-  toast(text: string): void {
+  toast(text: string, seconds = 2.4): void {
     // A repeated refusal (mashing a cooling button) refreshes instead of stacking.
     const same = this.live.find((t) => t.node.textContent === text);
     if (same) {
-      same.left = 2.4;
+      same.left = seconds;
       return;
     }
     const node = div('toast', text);
     this.toasts.append(node);
-    this.live.push({ node, left: 2.4 });
+    this.live.push({ node, left: seconds });
     while (this.live.length > 2) this.live.shift()!.node.remove();
   }
 
@@ -354,7 +359,7 @@ export class Hud {
           this.roomLeft = 2.6;
           break;
         case 'gates':
-          this.toast(e.shut ? 'Gate’s shut' : 'Gate’s open');
+          if (!view.won) this.toast(e.shut ? 'Gate’s shut' : 'Gate’s open');
           break;
         case 'clear':
           this.toast('Ambush seen off');
@@ -375,7 +380,8 @@ export class Hud {
           this.toast(e.lives > 0 ? `Snuffed out. ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left.` : 'Snuffed out');
           break;
         case 'boss':
-          if (e.what !== 'dead') this.toast(FOES[view.boss?.id ?? 'samovar'].boss![e.what === 'arrive' ? 'wakes' : 'turns']);
+          if (e.what === 'dead') this.toast('Gather what fell. The way down is open.', 4.5);
+          else this.toast(FOES[view.boss?.id ?? 'samovar'].boss![e.what === 'arrive' ? 'wakes' : 'turns']);
           break;
         case 'kill':
           if (e.streak >= 5) {
@@ -422,7 +428,7 @@ export class Hud {
       const diff = gap(item.power, worn.power);
       compare.append(
         icon(diff > 0 ? ArrowUp : diff < 0 ? ArrowDown : Minus, 16),
-        diff === 0 ? 'Same power' : `${diff > 0 ? '+' : ''}${num(diff)} power`,
+        diff === 0 ? 'Same power' : `${diff > 0 ? '+' : ''}${whole(diff)} power`,
       );
       compare.classList.add(`sootfall__compare--${diff > 0 ? 'up' : diff < 0 ? 'down' : 'same'}`);
     } else compare.append(`Goes in empty slot ${slot! + 1}`);

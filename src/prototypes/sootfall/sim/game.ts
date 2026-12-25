@@ -11,7 +11,8 @@ import { biomeAt } from './biomes';
 import { Grid, rng } from './flow';
 import { blocks, FOES, think } from './foes';
 import { angleDiff, angleTo, DODGE, FLASK, HeroMotor } from './hero';
-import { addMods, ITEMS, itemMods, makeItem, NO_MODS, powerScale, rollItem, TEMPERS } from './items';
+import { addMods, ITEMS, itemMods, makeItem, NO_MODS, rollItem, TEMPERS } from './items';
+import { BASE_HP, findPower, foeDamage, foeHealth, powerScale, shopPower } from './progression';
 import { useKeepsake } from './keepsakes';
 import { dartTime, forgePrice, meltValue, NO_UPGRADES, quiverSize, stallPrice, UPGRADES, type Upgrades } from './economy';
 
@@ -37,9 +38,12 @@ const BAG_CAP = 30;
 const LIVES = 3;
 const DART_REST = 0.7; // seconds after a shot before the quiver starts refilling
 const STALL_SIZE = 4;
-const BASE_HP = 100;
 const PITY = 60;
 const SPAWN_TIME = 0.7;
+// After the boss: how long the flourish runs, how soon input cuts it short, and when the way out opens.
+const FLOURISH = 1.2;
+const FLOURISH_HELD = 0.35;
+const WAY_OUT_AFTER = 0.7;
 const xpNext = (level: number) => Math.round(150 + (level - 1) * 32);
 // Run length: the level and bestiary give the shape, these stretch it to ten-odd minutes.
 const HORDE = 1.8;
@@ -49,6 +53,9 @@ const TOUGHNESS = 1.9;
 const BOSS_TOUGHNESS = 2.6;
 const FOE_BITE = 1.2;
 const DROP_RATE = 0.26;
+// Weapons are matched on damage over time, so paying by damage treats quick and slow ones alike.
+const GLOW_PER_DAMAGE = 0.16;
+const GLOW_MOST = 10; // from one foe in one blow
 const MELEE_TOKENS = 3;
 const RANGED_TOKENS = 2;
 const isRanged = (f: Foe): boolean => FOES[f.id].role === 'ranged';
@@ -62,6 +69,19 @@ const LANDING: Partial<Record<ShotKind, Extract<GameEvent, { type: 'blast' }>['t
 /** Share of its full health a spiny elite deals back per melee hit, so big bugs sting more. */
 const SPINES = 0.005;
 const ELITE_MODS = ['swift', 'thorned', 'ashen', 'bulky', 'sparking'] as const;
+
+/** Into the bag; past the cap, the weakest common is melted into the purse. Returns the cinders it made. */
+function stow(bag: Item[], purse: { cinders: number; points: number }, item: Item): number {
+  bag.push(item);
+  if (bag.length <= BAG_CAP) return 0;
+  const commons = bag.filter((i) => i.rarity === 'common' && i !== item);
+  const melt = commons.sort((a, b) => a.power - b.power)[0] ?? item;
+  bag.splice(bag.indexOf(melt), 1);
+  const { cinders, refund, bonus } = meltValue(melt);
+  purse.points += refund + bonus;
+  purse.cinders += cinders;
+  return cinders;
+}
 
 interface Running { enc: Encounter; waves: SpawnGroup[][]; wave: number; delay: number }
 interface Hit { dir: Vec; knock: number; by: 'melee' | 'ranged' | 'burn' | 'magic'; weight: number }
@@ -88,6 +108,8 @@ export class Game implements GameView, Arena {
   kills = 0;
   threat: number;
   over: GameView['over'] = null;
+  won = false;
+  wayOut: Vec | null = null;
   upgrades: Upgrades;
   stock: (Item | null)[];
   mods: Required<Mods> = { ...NO_MODS };
@@ -111,7 +133,7 @@ export class Game implements GameView, Arena {
   private sinceDrop = 0;
   private grace = 0;
   private deadFor = 0;
-  private winIn = 0;
+  private wayOutIn = 0;
   private leeched = 0;
   private dartRest = 0;
   private lastDarts = 0;
@@ -149,10 +171,18 @@ export class Game implements GameView, Arena {
 
   progress(): Progress {
     const h = this.hero;
-    return structuredClone({
+    const out = structuredClone({
       loadout: this.loadout, bag: this.bag, level: h.level, xp: h.xp, points: h.points, cinders: h.cinders, nextUid: this.nextUid,
       upgrades: this.upgrades, stock: this.stock,
     });
+    // Once the boss is down, what's still on the floor is as good as carried: no way of leaving loses it.
+    if (this.won) {
+      for (const p of this.pickups) {
+        if (p.item) stow(out.bag, out, structuredClone(p.item));
+        else if (p.kind === 'cinder') out.cinders += p.amount;
+      }
+    }
+    return out;
   }
 
   emit(event: GameEvent): void {
@@ -209,11 +239,6 @@ export class Game implements GameView, Arena {
 
   buff(id: KeepsakeDef['id']): boolean {
     return this.hero.buffs.some((b) => b.id === id);
-  }
-
-  /** Foe health and damage multiplier for this difficulty. */
-  private foeScale(): number {
-    return powerScale(1 + (this.threat - 1) * 2);
   }
 
   // ---------- Bag ----------
@@ -288,10 +313,8 @@ export class Game implements GameView, Arena {
   }
 
   private stash(item: Item): void {
-    this.bag.push(item);
-    if (this.bag.length <= BAG_CAP) return;
-    const commons = this.bag.filter((i) => i.rarity === 'common' && i !== item);
-    this.salvage((commons.sort((a, b) => a.power - b.power)[0] ?? item).uid);
+    const melted = stow(this.bag, this.hero, item);
+    if (melted) this.chink(melted);
   }
 
   // ---------- The hub ----------
@@ -343,9 +366,9 @@ export class Game implements GameView, Arena {
   // ---------- Loot ----------
 
   private itemPower(): number {
-    // The hub sells about what the middle of a dungeon drops.
-    const progress = this.level.stations ? 0.6 : this.cleared.size / Math.max(1, this.level.encounters.length);
-    return Math.max(1, Math.round((this.threat * 2 - 1 + progress * 4 + this.random() * 1.6 - 0.8) * 10) / 10);
+    const luck = this.random() * 2 - 1;
+    if (this.level.stations) return shopPower(this.threat, luck);
+    return findPower(this.threat, this.cleared.size / Math.max(1, this.level.encounters.length), luck);
   }
 
   private roll(opts: DropOpts): Item {
@@ -387,7 +410,7 @@ export class Game implements GameView, Arena {
       const dx = h.at.x - p.at.x, dz = h.at.z - p.at.z;
       const d = Math.hypot(dx, dz);
       const wanted = p.kind === 'darts' ? h.darts < h.maxDarts : p.kind === 'crumb' ? h.hp < h.maxHp : true;
-      if (p.age > 0.4 && d < 3 && wanted && h.state !== 'dead') {
+      if (p.age > (p.wait ?? 0.4) && d < 3 && wanted && h.state !== 'dead') {
         const v = Math.min(d, (6 + p.age * 8) * dt) / (d || 1);
         p.at.x += dx * v;
         p.at.z += dz * v;
@@ -445,8 +468,10 @@ export class Game implements GameView, Arena {
     if (crit) dmg *= 1.6;
     dmg = Math.max(1, Math.round(dmg));
     // A tallowgrub's wax takes the damage until it cracks.
-    const soaked = Math.min(f.shield, dmg);
-    f.shield -= soaked;
+    // A shield is written at depth 1 sizes, so it thickens with the bugs.
+    const toughness = foeHealth(this.threat);
+    const soaked = Math.min(Math.round(f.shield * toughness), dmg);
+    f.shield = Math.max(0, f.shield - soaked / toughness);
     f.hp -= dmg - soaked;
     if (hit.by !== 'burn') f.hurt = 0.15;
     this.emit({ type: 'hit', at, y: FOES[f.id].height * 0.6, dir: { ...hit.dir }, damage: dmg, crit, weight: hit.weight, target: f.id, by: hit.by });
@@ -461,6 +486,9 @@ export class Game implements GameView, Arena {
       if (f.elite === 'thorned') this.hurtHero(f.maxHp * SPINES, { x: -hit.dir.x, z: -hit.dir.z }, 0, true);
     }
     if (direct) {
+      // Glow comes from landing blows, not kills, so a long fight feeds itself. Measured at power 1: gear doesn't speed it up.
+      const plain = amount / powerScale(this.loadout[hit.by === 'melee' ? 'melee' : 'ranged'].power);
+      h.glow = Math.min(h.maxGlow, h.glow + Math.min(GLOW_MOST, plain * GLOW_PER_DAMAGE) * (1 + m.glow));
       if (m.burn > 0 && this.random() < m.burn) {
         f.burning = 3;
         f.mem.burnDps = Math.max(f.mem.burnDps ?? 0, dmg * 0.4);
@@ -505,7 +533,6 @@ export class Game implements GameView, Arena {
     this.streak++;
     this.streakLeft = 2.5;
     this.emit({ type: 'kill', at: { ...f.at }, dir: { ...dir }, foe: f.id, elite: !!f.elite, streak: this.streak });
-    h.glow = Math.min(h.maxGlow, h.glow + (6 + this.random() * 4) * (1 + this.mods.glow));
 
     h.xp += FOES[f.id].xp * (f.elite ? 3 : 1);
     while (h.xp >= h.xpNext) {
@@ -551,7 +578,7 @@ export class Game implements GameView, Arena {
   /** `soft` damage (zones, thorns) ignores and grants no invulnerability. */
   private hurtHero(damage: number, dir: Vec, knock: number, soft = false): boolean {
     const h = this.hero;
-    if (h.state === 'dead' || h.state === 'victory' || this.over) return false;
+    if (h.state === 'dead' || this.won || this.over) return false;
     if ((!soft && h.invulnerable > 0) || this.buff('bottlecap')) return false;
     const dmg = Math.max(1, Math.round(damage * (1 - Math.min(0.7, this.mods.guard))));
     h.hp -= dmg;
@@ -602,24 +629,123 @@ export class Game implements GameView, Arena {
   }
 
   private win(boss: Foe): void {
+    if (this.won) return;
+    this.won = true;
     const h = this.hero;
+    // Winning beats dying on the same blow.
+    if (h.state === 'dead') h.hp = h.maxHp * 0.25;
     h.state = 'victory';
     h.phase = null;
     h.time = 0;
     h.vel.x = h.vel.z = 0;
-    this.winIn = 4;
+    this.wayOutIn = WAY_OUT_AFTER;
     this.emit({ type: 'boss', what: 'dead', phase: boss.phase });
+    const before = this.pickups.length;
     this.dropItem(boss.at, { atLeastRare: true, luck: 0.6 });
     this.dropItem(boss.at, { luck: 0.3 });
     this.dropItem(boss.at, { luck: 0.3 });
     for (let i = 0; i < 8; i++) this.spill(boss.at, 'cinder', 10);
     this.shots.length = this.telegraphs.length = this.zones.length = 0;
-    for (const f of this.foes) {
-      if (f.state === 'dying') continue;
-      f.state = 'dying';
-      f.time = 0;
-      f.span = 0.6;
+    for (const f of this.foes) if (f.state !== 'dying') this.fell(f);
+    this.running.length = 0;
+    this.encounter = null;
+    this.snared = false;
+    this.setGates([], false);
+    this.scatter(this.pickups.slice(before), boss.at);
+  }
+
+  /** Down without a fight or a reward: what the boss leaves behind. */
+  private fell(f: Foe): void {
+    f.state = 'dying';
+    f.time = 0;
+    f.span = 0.6;
+  }
+
+  // ---------- After the boss ----------
+
+  /** Whether a circle is on floor the hero can walk to from where they stand. */
+  private reachable(): (p: Vec, r: number) => boolean {
+    const { cols } = this.level;
+    const cell = (p: Vec) => Math.floor(p.z / TILE) * cols + Math.floor(p.x / TILE);
+    const seen = new Set([cell(this.hero.at)]);
+    // A Set visits what's added while it's being walked, so this is the whole flood.
+    for (const i of seen) {
+      for (const n of [i - 1, i + 1, i - cols, i + cols]) if (this.grid.cell(n % cols, Math.floor(n / cols)) === 1) seen.add(n);
     }
+    return (p, r) => seen.has(cell(p)) && this.grid.free(p.x, p.z, r);
+  }
+
+  /** The first point passing `ok`, in rings out from `want`. */
+  private ringSearch(want: Vec, ok: (p: Vec) => boolean): Vec | null {
+    for (let ring = 0; ring <= 14; ring += 0.5) {
+      for (let k = 0; k < (ring ? 24 : 1); k++) {
+        const p = { x: want.x + Math.sin((k / 24) * Math.PI * 2) * ring, z: want.z + Math.cos((k / 24) * Math.PI * 2) * ring };
+        if (ok(p)) return p;
+      }
+    }
+    return null;
+  }
+
+  /** Throw the boss's loot out in a ring round it: gear furthest, so collecting it is a lap. */
+  private scatter(loot: Pickup[], at: Vec): void {
+    const on = this.reachable();
+    const from = this.ringSearch(at, (p) => on(p, 0.5)) ?? { ...this.hero.at };
+    const base = angleTo(from, this.hero.at);
+    const gear = loot.filter((p) => p.item);
+    const rest = loot.filter((p) => !p.item);
+    const throwTo = (p: Pickup, a: number, reach: number): void => {
+      let spot = from;
+      search: for (let d = reach; d >= 1; d -= 0.5) {
+        for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
+          const to = { x: from.x + Math.sin(a + turn) * d, z: from.z + Math.cos(a + turn) * d };
+          if (!on(to, 0.5) || !this.grid.clear(from, to, true, 0.2)) continue;
+          spot = to;
+          break search;
+        }
+      }
+      p.at = { ...from };
+      // Drag in stepPickups eats a quarter of the speed each second, so it comes to rest on the spot.
+      p.vel = { x: (spot.x - from.x) * 4, z: (spot.z - from.z) * 4 };
+      p.wait = p.item ? 1.2 : 0.7;
+    };
+    gear.forEach((p, i) => throwTo(p, base + ((i + 0.5) / gear.length) * Math.PI * 2, 4.8));
+    rest.forEach((p, i) => throwTo(p, base + (i / rest.length) * Math.PI * 2, i % 2 ? 3.8 : 2.8));
+  }
+
+  /** Near the level's exit, clear of the loot, the hero and the boss room's centrepiece. */
+  private openWayOut(): void {
+    const on = this.reachable();
+    const { exit, lamps, pots, rooms } = this.level;
+    const middle = rooms.find((r) => r.kind === 'boss')?.centre;
+    const apart = (p: Vec, q: Vec, d: number) => Math.hypot(p.x - q.x, p.z - q.z) >= d;
+    const clear = (p: Vec, room: number, loot: number, hero: number) =>
+      on(p, room) && apart(p, this.hero.at, hero) && (!middle || apart(p, middle, 2))
+      && this.pickups.every((q) => apart(p, q.at, loot))
+      && lamps.every((l) => apart(p, l.at, 2)) && pots.every((q) => this.brokenPots.has(q.id) || apart(p, q.at, 1.4));
+    this.wayOut = this.ringSearch(exit, (p) => clear(p, 1.1, 2, 3.2))
+      ?? this.ringSearch(exit, (p) => clear(p, 0.6, 1.2, 2.4))
+      ?? this.ringSearch(exit, (p) => on(p, 0.4))
+      ?? { ...this.hero.at };
+    this.emit({ type: 'way-out', at: { ...this.wayOut } });
+  }
+
+  /** Go down: everything lying about comes too, and the run is over. */
+  leave(): void {
+    if (!this.wayOut || this.over) return;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i]!;
+      if (p.item) this.stash(p.item);
+      else if (p.kind === 'cinder') this.hero.cinders += p.amount;
+      else continue;
+      this.pickups.splice(i, 1);
+    }
+    const h = this.hero;
+    h.state = 'victory';
+    h.phase = null;
+    h.time = 0;
+    h.vel.x = h.vel.z = 0;
+    this.over = 'won';
+    this.emit({ type: 'end', won: true });
   }
 
   // ---------- Shots ----------
@@ -713,7 +839,8 @@ export class Game implements GameView, Arena {
             s.vel.x *= -1;
             s.vel.z *= -1;
             s.left = 1;
-            s.damage *= 2 * powerScale(this.power);
+            // Their shot already carries the depth's bite: swap that for the gear's.
+            s.damage *= (2 * powerScale(this.power)) / foeDamage(this.threat);
             this.emit({ type: 'block', at: { ...s.at }, dir: { x: -dx / (d || 1), z: -dz / (d || 1) } });
           } else if (h.invulnerable <= 0) {
             const l = Math.hypot(s.vel.x, s.vel.z) || 1;
@@ -741,7 +868,7 @@ export class Game implements GameView, Arena {
   }
 
   private foeDamage(f: Foe, base: number): number {
-    return base * (isBossy(f.id) ? 1 : FOE_BITE) * this.foeScale() * (f.elite ? 1.4 : 1);
+    return base * (isBossy(f.id) ? 1 : FOE_BITE) * foeDamage(this.threat) * (f.elite ? 1.4 : 1);
   }
 
   strike(foe: Foe, s: { at: Vec; shape: Telegraph['shape']; facing: number; size: number; width: number }, damage: number, knock: number): boolean {
@@ -803,7 +930,7 @@ export class Game implements GameView, Arena {
   }
 
   summon(foe: Foe, id: FoeId, at: Vec): void {
-    if (this.foes.length >= 28) return;
+    if (this.won || this.foes.length >= 28) return;
     this.spawn(id, at, foe.encounter, false);
   }
 
@@ -831,7 +958,7 @@ export class Game implements GameView, Arena {
         }
       }
       const dps = ZONE_DPS[z.kind];
-      if (dps && inside && tick && h.state !== 'dodge') this.hurtHero((dps / 2) * this.foeScale(), { x: 0, z: 0 }, 0, true);
+      if (dps && inside && tick && h.state !== 'dodge') this.hurtHero((dps / 2) * foeDamage(this.threat), { x: 0, z: 0 }, 0, true);
     }
   }
 
@@ -840,7 +967,7 @@ export class Game implements GameView, Arena {
   private spawn(id: FoeId, at: Vec, encounter: number, elite: boolean): Foe {
     const def = FOES[id];
     const mod = elite ? ELITE_MODS[Math.floor(this.random() * ELITE_MODS.length)]! : null;
-    const hp = Math.round(def.hp * (isBossy(id) ? BOSS_TOUGHNESS : isChaff(id) ? CHAFF_TOUGHNESS : TOUGHNESS) * this.foeScale() * (elite ? (mod === 'bulky' ? 4 : 3) : 1));
+    const hp = Math.round(def.hp * (isBossy(id) ? BOSS_TOUGHNESS : isChaff(id) ? CHAFF_TOUGHNESS : TOUGHNESS) * foeHealth(this.threat) * (elite ? (mod === 'bulky' ? 4 : 3) : 1));
     const radius = def.radius * (elite ? 1.3 : 1);
     const p = { ...at };
     if (!this.grid.free(p.x, p.z, radius, def.flies)) this.settle(p, at, radius, def.flies);
@@ -901,6 +1028,11 @@ export class Game implements GameView, Arena {
       f.time += dt;
       f.hurt = Math.max(0, f.hurt - dt);
       if (f.state === 'dying') continue;
+      // A blow that was mid-swing when the boss fell can leave something standing.
+      if (this.won) {
+        this.fell(f);
+        continue;
+      }
       // Other foes' blasts take hp directly; finish them off here.
       if (f.hp <= 0) {
         this.kill(f, { x: 0, z: 0 });
@@ -955,7 +1087,10 @@ export class Game implements GameView, Arena {
     this.separate();
     for (let i = this.foes.length - 1; i >= 0; i--) {
       const f = this.foes[i]!;
-      if (f.state === 'dying' && f.time >= 0.6) this.foes.splice(i, 1);
+      if (f.state !== 'dying' || f.time < 0.6) continue;
+      this.foes.splice(i, 1);
+      // Held until now so the death can be drawn where it happened.
+      if (f === this.boss) this.boss = null;
     }
   }
 
@@ -1172,6 +1307,16 @@ export class Game implements GameView, Arena {
     h.invulnerable = Math.max(0, h.invulnerable - dt);
     if (this.over === 'lost') return;
 
+    // The victory flourish gives way to the player, and runs out by itself.
+    if (h.state === 'victory' && !this.over) {
+      const asked = Math.hypot(controls.move.x, controls.move.z) > 0.1 || controls.attack || controls.shoot || controls.dodge;
+      if (h.time >= FLOURISH || (asked && h.time >= FLOURISH_HELD)) {
+        h.state = 'idle';
+        h.time = 0;
+        this.motor.reset();
+      }
+    }
+
     if (h.state === 'dead') {
       h.time += dt;
       this.deadFor += dt;
@@ -1184,10 +1329,6 @@ export class Game implements GameView, Arena {
       }
     } else if (h.state === 'victory') {
       h.time += dt;
-      if (this.over === null && (this.winIn -= dt) <= 0) {
-        this.over = 'won';
-        this.emit({ type: 'end', won: true });
-      }
     } else {
       if (controls.keepsake >= 0) useKeepsake(this, controls.keepsake as 0 | 1 | 2, controls);
       this.motor.step(this, dt, controls);
@@ -1219,8 +1360,9 @@ export class Game implements GameView, Arena {
       if (t.t >= t.time) this.telegraphs.splice(i, 1);
     }
     this.stepPickups(dt);
+    if (this.won && !this.wayOut && (this.wayOutIn -= dt) <= 0) this.openWayOut();
     if (this.hero.state !== 'dead' && this.hero.state !== 'victory') {
-      this.stepEncounters(dt);
+      if (!this.won) this.stepEncounters(dt);
       this.stepPlaces();
     }
   }
