@@ -86,9 +86,9 @@ export class Creatures implements ViewPart {
       const size = e.r / s.r;
       this.sphere.center.set(e.x, e.boss ? 6 : 1.5, e.z);
       this.sphere.radius = (e.boss ? 15 : 5) * size;
-      rig.group.visible = far < FAR && (!!e.body || this.frustum.intersectsSphere(this.sphere));
+      rig.group.visible = far < FAR && (!!e.body || !!s.own || this.frustum.intersectsSphere(this.sphere));
       if (!rig.group.visible) continue;
-      this.pose(rig, e, s, size, view, slot, clamp((FAR - far) / 25));
+      this.pose(rig, e, s, size, view, slot, s.own ? 1 : clamp((FAR - far) / 25));
       if (e.state !== 'dying' && view.dark > 0.15) lamps += this.light(e, view, lamps);
     }
     for (const [id, rig] of this.live) if (!seen.has(id)) this.release(id, rig);
@@ -141,8 +141,8 @@ export class Creatures implements ViewPart {
     rig.express(state === 'stun' ? 'dizzy' : state === 'dying' ? 'cross' : state === 'windup' || state === 'attack' ? 'pin' : state === 'recover' ? 'shut' : 'idle');
 
     // Squash: along the ground when hurt, tall while leaping out of the water.
-    const hurt = e.sinceHurt < 0.2 ? Math.cos((e.sinceHurt / 0.2) * Math.PI * 0.5) * (e.boss ? 0.05 : 0.22) : 0;
-    const pop = state === 'arrive' ? Math.sin(k * Math.PI) * 0.18 : 0;
+    const hurt = !s.own && e.sinceHurt < 0.2 ? Math.cos((e.sinceHurt / 0.2) * Math.PI * 0.5) * (e.boss ? 0.05 : 0.22) : 0;
+    const pop = !s.own && state === 'arrive' ? Math.sin(k * Math.PI) * 0.18 : 0;
     g.scale.set(size * (1 + hurt - pop), size * (1 - hurt + pop * 1.4), size * (1 + hurt - pop));
     g.position.set(e.x, e.y * (e.boss && state === 'arrive' ? 1.8 : 1) + swell * s.ride, e.z);
     g.rotation.set(0, e.heading, 0);
@@ -157,7 +157,8 @@ export class Creatures implements ViewPart {
     s.pose(rig, e, p);
 
     let dark = 1, fade = near;
-    if (state === 'dying') {
+    if (state === 'dying' && s.own) fade *= clamp((1 - k) * 6);
+    else if (state === 'dying') {
       dark = 1 - easeOut(k) * 0.65;
       fade *= clamp((1 - k) * 4);
       if (e.kind === 'hush') dark = 1 + k * 1.5;

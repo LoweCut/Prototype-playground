@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { PALETTE } from '../data/world';
 import type { Circle, GameView, Poi, PoiKind, Spot, StageId, World } from '../types';
+import { Arena, CLOCK_AT, ride, stepRide, SUN_AT } from './env/arena';
+import { Copies } from './env/copies';
 import { BOIL, BUBBLE, Decals, EYE, FISH, RING as RIPPLE } from './env/decals';
 import { Geo } from './env/geo';
 import { buildLand } from './env/land';
@@ -11,48 +13,21 @@ import { Sea } from './env/sea';
 import { Sky } from './env/sky';
 import { glow, hash, lights } from './kit';
 import type { ViewPart } from './ports';
-import { waterHeight } from './waves';
+import { sea, waterHeight } from './waves';
 
 const TAU = Math.PI * 2, TILE = 75;
 const ease = (dt: number, seconds: number) => 1 - Math.exp(-dt / seconds);
 const lerp = THREE.MathUtils.lerp, smooth = THREE.MathUtils.smoothstep;
 /** Fog near and far by day and by night. A threat at 35 m stays readable in all of them. */
-const FOG: Record<StageId, readonly [number, number, number, number]> = { shallows: [46, 155, 30, 118], stacks: [32, 118, 27, 100], kiln: [36, 132, 28, 108], quiet: [40, 140, 30, 115] };
+const FOG: Record<StageId, readonly [number, number, number, number]> = { shallows: [46, 155, 30, 118], stacks: [32, 118, 27, 100], return: [60, 230, 52, 210], kiln: [36, 132, 28, 108], quiet: [40, 140, 30, 115] };
 const DRAWN = { pod, bigpod, wreck: sunk, shrine } as const;
+/** The last arena's water once the night is over. */
+const DAWN_WATER = ['#948aaa', '#cca088', '#ffe6ac', '#fff8e0'];
 type Floating = keyof typeof DRAWN;
 const isFloating = (k: PoiKind): k is Floating => k in DRAWN;
 
 interface Place { poi: Poi; mesh: THREE.Mesh; used: boolean; sinceUsed: number }
 interface Shoal { up: number; phase: number }
-
-/** A mesh drawn many times, with the land shader's per-copy solidity and glow. */
-class Copies {
-  readonly mesh: THREE.InstancedMesh;
-  private inst: THREE.InstancedBufferAttribute;
-  private m = new THREE.Matrix4();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler(0, 0, 0, 'YXZ');
-  private p = new THREE.Vector3();
-  private s = new THREE.Vector3();
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly max: number) {
-    this.inst = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);
-    geometry.setAttribute('aInst', this.inst);
-    this.mesh = new THREE.InstancedMesh(geometry, material, max);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-  }
-  begin(): void { this.mesh.count = 0; }
-  add(x: number, y: number, z: number, yaw: number, pitch: number, roll: number, sx: number, sy = sx, sz = sx, solid = 1, lit = 0): void {
-    if (this.mesh.count >= this.max || solid <= 0) return;
-    const i = this.mesh.count++;
-    this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(pitch, yaw, roll)), this.s.set(sx, sy, sz)));
-    this.inst.setXY(i, solid, lit);
-  }
-  end(): void {
-    this.mesh.visible = this.mesh.count > 0;
-    this.mesh.instanceMatrix.needsUpdate = this.inst.needsUpdate = true;
-  }
-}
 
 export class Environment implements ViewPart {
   readonly group = new THREE.Group();
@@ -72,6 +47,12 @@ export class Environment implements ViewPart {
   private ringParts: Copies;
   private beam: THREE.Mesh;
   private ringLit = 0;
+  private arena: Arena | null = null;
+  /** The last arena: the Lift's footings come up with it. */
+  private feet: THREE.Mesh | null = null;
+  /** Seconds since the sunk Lift started up, and 0-1 night turned to dawn. */
+  private risen = 0;
+  private dawn = 0;
   private open = 0;
   private dark = 0;
   private ink = { shadow: new THREE.Color(), foam: new THREE.Color(), odd: new THREE.Color(), heat: new THREE.Color('#ff9a4a') };
@@ -98,6 +79,10 @@ export class Environment implements ViewPart {
     for (const t of this.tiles) { t.removeFromParent(); t.geometry.dispose(); }
     for (const p of this.places) p.mesh.removeFromParent();
     for (const c of [this.falseRocks, this.puffs, this.birds]) if (c) { c.mesh.removeFromParent(); c.mesh.geometry.dispose(); c.mesh.dispose(); }
+    this.arena?.dispose();
+    this.feet?.removeFromParent();
+    this.arena = this.feet = null;
+    this.risen = this.dawn = 0;
     this.tiles = [];
     this.places = [];
     this.shoals.clear();
@@ -127,6 +112,12 @@ export class Environment implements ViewPart {
         for (const q of [-8, -11, -14]) keepOff.push(at(0, q, 4.5));
         for (const [x, z] of POSTS) foam.push(at(x, z, 0.24));
         tile(poi.x, poi.z).at(poi.x, 0, poi.z, poi.heading, () => dock(tile(poi.x, poi.z)));
+      } else if (poi.kind === 'ring' && world.stage === 'return') {
+        // Under the sea until the sender is dead, so no foam either.
+        this.feet = new THREE.Mesh(this.shape('feet', (g) => ringFeet(g)), this.solid);
+        this.feet.position.set(poi.x, -20, poi.z);
+        this.feet.rotation.y = poi.heading;
+        this.group.add(this.feet);
       } else if (poi.kind === 'ring') {
         tile(poi.x, poi.z).at(poi.x, 0, poi.z, poi.heading, () => ringFeet(tile(poi.x, poi.z)));
         foam.push(at(-7.9, 0, 1.7), at(7.9, 0, 1.7));
@@ -147,6 +138,7 @@ export class Environment implements ViewPart {
       this.group.add(mesh);
     }
     this.water.bake(foam, world.radius, p, world.stage === 'quiet');
+    if (world.stage === 'return') this.group.add((this.arena = new Arena(this.copied)).group);
 
     const one = (draw: (g: Geo) => void) => { const g = new Geo(); draw(g); return g.build(); };
     // Like the rocks here, but a shade off, too symmetrical, and with an eye it only opens when it means it.
@@ -156,7 +148,7 @@ export class Environment implements ViewPart {
     }), this.copied, 16);
     this.puffs = new Copies(one((g) => g.ink(world.stage === 'kiln' ? '#e8cdbd' : '#f4ece4').blob(1, 0.8, 1, 3, 0.25)), this.copied, 56);
     this.birds = new Copies(one((g) => {
-      const quiet = world.stage === 'quiet', body = { shallows: '#fff6e8', stacks: '#46525c', kiln: '#3a1c20', quiet: '#c9b8ff' }[world.stage];
+      const quiet = world.stage === 'quiet', body = { shallows: '#fff6e8', stacks: '#46525c', return: '#5a3a4a', kiln: '#3a1c20', quiet: '#c9b8ff' }[world.stage];
       // Wings are drawn raised, so squashing the height flaps them.
       g.ink(body).tri([0, 0, 0.3], [0, 0, -0.3], [1.3, 0.5, -0.2]).tri([0, 0, 0.3], [0, 0, -0.3], [-1.3, 0.5, -0.2]).tri([0, 0, 0.65], [0.14, 0.02, -0.5], [-0.14, 0.02, -0.5]);
       if (quiet) g.tri([0.06, 0, -0.4], [-0.06, 0, -0.4], [0, 0.1, -2.6]);
@@ -173,15 +165,23 @@ export class Environment implements ViewPart {
     landUniforms.uTime.value = time;
     this.group.updateMatrixWorld();
     camera.updateMatrixWorld();
-    const rain = this.sky.update(this.dark, dt, time, camera);
+    stepRide(view, dt);
+    // 0 all through the fight; 1 once the night has run out.
+    this.dawn = stage === 'return' ? THREE.MathUtils.clamp((0.8 - this.dark) / 0.8, 0, 1) : 0;
+    if (stage === 'return') {
+      this.water.arena(PALETTE.return.water, DAWN_WATER, this.dawn, SUN_AT, CLOCK_AT);
+      sea.rough = Math.min(sea.rough, lerp(1.1, 0.4, this.dawn));
+    }
+    const rain = this.sky.update(this.dark, dt, time, camera, this.dawn, view.hour);
 
     let root: THREE.Object3D = this.group;
     while (root.parent) root = root.parent;
     const fog = (root as THREE.Scene).fog;
     if (fog instanceof THREE.Fog) {
       const f = FOG[stage], k = fresh ? 1 : ease(dt, 1.5), close = 1 - view.dread * 0.0012;
-      fog.near = lerp(fog.near, lerp(f[0], f[2], this.dark) * close, k);
-      fog.far = lerp(fog.far, (lerp(f[1], f[3], this.dark) - rain * 14) * close, k);
+      // The morning after opens the view right up.
+      fog.near = lerp(fog.near, (lerp(f[0], f[2], this.dark) + this.dawn * 30) * close, k);
+      fog.far = lerp(fog.far, (lerp(f[1], f[3], this.dark) + this.dawn * 90 - rain * 14) * close, k);
       for (const t of this.tiles) {
         const s = t.geometry.boundingSphere!;
         t.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) - s.radius < fog.far + 25;
@@ -192,6 +192,7 @@ export class Environment implements ViewPart {
     this.puffs.begin();
     this.updatePlaces(view, dt, time);
     this.updateRing(view, dt, time);
+    this.arena?.update(view.world, view, dt, time, camera);
     this.updateVents(view, time);
     for (const s of view.spots) this.drawSpot(s, dt, time, camera);
     this.falseRocks.begin();
@@ -249,7 +250,12 @@ export class Environment implements ViewPart {
     this.ringParts.begin();
     this.beam.visible = false;
     this.water.ring.set(poi?.x ?? 0, poi?.z ?? 0, poi && ring.phase === 'charging' ? ring.radius : 0, ring.charge);
-    if (poi) {
+    if (poi && ring.phase !== 'sunk') {
+      const last = view.world.stage === 'return';
+      // In the last arena it comes up out of the middle, streaming, and later rises with the boat.
+      if (last) this.risen += dt;
+      const up4 = last ? smooth(this.risen, 0, 4.2) : 1, lift = last ? (up4 - 1) * (RING.height + RING.radius + 2) + ride.lift : 0;
+      if (this.feet) this.feet.position.y = lift - (1 - up4) * 2;
       const done = ring.phase === 'open' ? 1 : ring.phase === 'charging' ? ring.charge : 0;
       this.ringLit = lerp(this.ringLit, done, ease(dt, 0.35));
       this.open = lerp(this.open, ring.phase === 'open' ? 1 : 0, ease(dt, 0.5));
@@ -261,21 +267,36 @@ export class Environment implements ViewPart {
         const loose = up > 0.74 || hash(5, i) < 0.12, home = loose ? smooth(this.ringLit, up * 0.75, up * 0.75 + 0.2) : 1, off = 1 - home;
         const drift = Math.sin(time * 0.5 + i * 1.9), r = RING.radius * (1 + off * (0.18 + hash(7, i) * 0.5));
         const x = Math.sin(a) * r * -1 + off * (hash(8, i) - 0.5) * 5, y = Math.max(0.6, RING.height - Math.cos(a) * r - off * hash(9, i) * 5) + off * drift * 0.35, z = off * (hash(10, i) - 0.5) * 7;
+        const wx = poi.x + x * c + z * s, wz = poi.z - x * s + z * c, wy = y + lift;
+        if (last) this.drip(i, wx, wy, wz, time, Math.max(1 - smooth(this.risen, 3.6, 7), ride.pull * (1 - smooth(ride.t, 3, 6))));
         const spin = off * (hash(11, i) - 0.5) * 2.6, lit = ring.phase === 'open' || (ring.phase === 'charging' && up < this.ringLit * 1.05 + 0.04) ? 1 : 0;
-        this.ringParts.add(poi.x + x * c + z * s, y, poi.z - x * s + z * c, poi.heading, spin + off * drift * 0.15, Math.PI - a + spin + (off ? drift * 0.1 : 0), 1, 1, 1, 1, lit);
+        this.ringParts.add(wx, wy, wz, poi.heading, spin + off * drift * 0.15, Math.PI - a + spin + (off ? drift * 0.1 : 0), 1, 1, 1, 1, lit);
       }
       if (ring.phase !== 'cold') lights.add(poi.x, poi.z, lerp(9, 18, this.ringLit), 0.4 + 0.6 * this.ringLit);
       else if (this.dark > 0.05) lights.add(poi.x, poi.z, 9, this.dark * 0.5);
       if (this.open > 0.02) {
         this.beam.visible = true;
-        this.beam.position.set(poi.x, 0, poi.z);
+        this.beam.position.set(poi.x, last ? (up4 - 1) * 60 : 0, poi.z);
         this.beam.rotation.y = time * 0.3;
         const w = this.open * (1 + Math.sin(time * 5) * 0.04);
+        // Going home, the light thins to a veil so the boat shows going up inside it.
+        (this.beam.material as THREE.MeshBasicMaterial).opacity = 0.6 - ride.pull * 0.42;
         this.beam.scale.set(w, 1, w);
         for (let i = 0; i < 3; i++) { const k = (time * 0.4 + i / 3) % 1; this.decals.add(RIPPLE, poi.x, poi.z, 3 + k * 9, i, this.ink.foam, (1 - k) * this.open, i * 2, 1); }
       }
     }
     this.ringParts.end();
+  }
+
+  /** Water running off a piece of the Lift as it comes up, and the rings it makes where it lands. */
+  private drip(i: number, x: number, y: number, z: number, time: number, much: number): void {
+    if (much <= 0 || y < 0.3 || i % 2) return;
+    for (let k = 0; k < 3; k++) {
+      const f = (time * 1.1 + k / 3 + hash(i, 4)) % 1, fall = y * (1 - f * f);
+      this.puffs.add(x + (hash(i, k) - 0.5) * 1.6, fall, z + (hash(i, k + 3) - 0.5) * 0.8, 0, 0, 0, 0.09, 0.3 + f * 0.6, 0.09, much);
+    }
+    const f = (time * 0.7 + hash(i, 9)) % 1;
+    this.decals.add(RIPPLE, x, z, 0.8 + f * 3, i, this.ink.foam, (1 - f) * much, i, 1);
   }
 
   private updateVents(view: GameView, time: number): void {
@@ -323,7 +344,7 @@ export class Environment implements ViewPart {
   }
 
   private updateBirds(stage: StageId, time: number, camera: THREE.Camera): void {
-    const n = { shallows: 8, stacks: 14, kiln: 5, quiet: 4 }[stage], big = { shallows: 0.7, stacks: 1.2, kiln: 1, quiet: 3.4 }[stage], slow = stage === 'quiet' ? 0.25 : 1;
+    const n = { shallows: 8, stacks: 14, kiln: 5, quiet: 4, return: 0 }[stage], big = { shallows: 0.7, stacks: 1.2, kiln: 1, quiet: 3.4, return: 1 }[stage], slow = stage === 'quiet' ? 0.25 : 1;
     this.birds.begin();
     for (let i = 0; i < n; i++) {
       // Loose wheels over fixed points, wrapped so some are always near.

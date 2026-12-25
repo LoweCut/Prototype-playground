@@ -32,7 +32,7 @@ const KILLED: Record<NonNullable<GameView['killer']>, string> = {
   rock: 'You hit a rock. The rock is fine.', dread: 'You looked at it for too long.', fire: 'The boat was on fire. You were on the boat.',
   lampwisp: 'A lamp got you. A small one.', buoyling: 'That was not a buoy.', bellmaw: 'It tolled for you, specifically.', slatejaw: 'It had you in its sights. All one of them.',
   stitcher: 'You are now slightly sewn.', hullmite: 'It ate the boat, politely.', tarpot: 'Oiled. Then lit. Classic.', trawler: 'It caught you. It throws nothing back.', hush: 'It went quiet. Then it didn’t.',
-  bellmother: 'You went to the light. Everyone does.', breakwater: 'You sailed into a mountain’s bad mood.', kilnworm: 'Clocked out by the night shift.', consignee: 'Signed for. By you, for you, with you.',
+  bellmother: 'You went to the light. Everyone does.', breakwater: 'You sailed into a mountain’s bad mood.', kilnworm: 'Clocked out by the night shift.', sender: 'Returned to sender.', consignee: 'Signed for. By you, for you, with you.',
 };
 const HELP: readonly [string, string][] = [
   ['Fish', 'Stop by a ripple. Press when the needle meets a mark. You can’t lose the fish, only time.'],
@@ -40,7 +40,7 @@ const HELP: readonly [string, string][] = [
   ['Sell', 'The dock buys fish, mends holes, and is safe. It’s also closed-minded about ghosts.'],
   ['Spend', 'Pods hold lost freight. It bolts to the boat and stacks forever.'],
   ['Get home, or don’t', 'Night fish pay double. In the dark, dread climbs, and then things start looking back.'],
-  ['Leave', 'Feed fish to the Lift, stay in its circle, survive. Four places. It gets worse.'],
+  ['Leave', 'Feed fish to the Lift, stay in its circle, survive. Four places, each worse. The last Lift goes down.'],
 ];
 const KEYS: readonly [string, string][] = [['WASD', 'sail'], ['Shift', 'boost'], ['E', 'use, reel'], ['Q', 'ability'], ['Tab', 'hold'], ['Drag', 'look'], ['Esc', 'pause']];
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -56,6 +56,8 @@ export class Menus {
   constructor(private root: HTMLElement, private on: MenuHandlers, private state: MenuState) {
     root.append(this.layer);
     this.layer.addEventListener('keydown', (event) => {
+      // A key still held from the sea must not press whatever a new screen has focused.
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -116,7 +118,9 @@ export class Menus {
     const play = button('Play', { kind: 'primary', icon: Play, className: 'deepfreight-big', onClick: () => this.show('captains') });
     const { best } = this.state;
     const record = best && el('p', { className: 'deepfreight-chip deepfreight-best' }, el('strong', {}, 'Best run'),
-      ` ${best.outcome === 'won' ? `delivered in ${clock(best.time)}` : `reached ${STAGES[Math.min(best.stage, 3)]!.name}, ${clock(best.time)}`}`);
+      ` ${best.outcome === 'sunk' ? `reached ${STAGES[Math.min(best.stage, 4)]!.name}, ${clock(best.time)}`
+        // A win from when the fourth Lift went home: still a win, with somewhere left to go.
+        : best.stage < 4 ? `four places delivered, ${clock(best.time)}` : `home in ${clock(best.time)}`}`);
     const heading = el('h1', {}, lettering('Deep\nFreight', 'deepfreight-logo'));
     return {
       body: el('div', { className: 'deepfreight-start' },
@@ -210,10 +214,10 @@ export class Menus {
     const again = button('Sail again', { kind: 'primary', icon: Sailboat, onClick: () => this.on.restart() });
     const swap = button('Change captain', { icon: Users, onClick: () => this.show('captains') });
     if (!view) return { body: this.dialog('Over', '', again), focus: again };
-    const won = view.outcome === 'won';
+    if (view.outcome === 'won') return { body: this.delivered(view, !!newBest, again, swap), focus: again };
     const { stats } = view;
     const rows: [string, string | Node][] = [
-      ['Time', clock(stats.time)], ['Place', `${view.world.index + 1} of 4`], ['Fish', String(stats.fish)], ['Odd ones', String(stats.aberrant)],
+      ['Time', clock(stats.time)], ['Place', `${view.world.index + 1} of 5`], ['Fish', String(stats.fish)], ['Odd ones', String(stats.aberrant)],
       ['Sent under', String(stats.kills)], ['Earned', price(stats.scrip)],
     ];
     const table = el('dl', { className: 'deepfreight-stats' });
@@ -222,10 +226,37 @@ export class Menus {
     const best = top
       ? el('div', { className: 'deepfreight-well deepfreight-topfish' }, spriteImg(fishSprite(top.fish, top.aberrant), 72), el('div', {}, el('span', {}, 'Best catch'), el('strong', {}, fishName(top.fish, top.aberrant)), price(top.value)))
       : el('p', { className: 'deepfreight-well' }, 'No fish. On a fishing boat. Next time, try a ripple.');
-    const why = won ? 'Everything delivered. Mostly to you.' : view.killer ? KILLED[view.killer] : 'You sank. Nobody saw what did it.';
-    const body = this.dialog(won ? 'Delivered' : 'You sank', why, table, best, this.freight(view.items), el('div', { className: 'deepfreight-stack' }, again, swap, libraryLink()));
+    const why = view.killer ? KILLED[view.killer] : 'You sank. Nobody saw what did it.';
+    const body = this.dialog('You sank', why, table, best, this.freight(view.items), el('div', { className: 'deepfreight-stack' }, again, swap, libraryLink()));
     if (newBest) body.firstElementChild!.append(el('p', { className: 'deepfreight-newbest' }, icon(Check, 16), 'New best run'));
     return { body, focus: again };
+  }
+
+  /** A won run: Marge's letter, stamped, with the voyage declared to customs behind it. */
+  private delivered(view: GameView, newBest: boolean, again: HTMLElement, swap: HTMLElement): HTMLElement {
+    const { name } = CAPTAIN[view.captain], { stats, boat } = view, top = stats.topFish;
+    const stamp = el('h2', { className: 'deepfreight-stamp' }, 'Delivered');
+    const letter = el('article', { className: 'deepfreight-letter' }, stamp,
+      el('p', { className: 'deepfreight-letter__to' }, name === 'Admiral' ? 'Dear Admiral,' : `Dear Captain ${name},`),
+      el('p', {}, 'The big one was the Postmaster: he posted everything he couldn’t bear to lose, so it would always be on its way back to him.'),
+      el('p', {}, 'I’m taking it all round to the names on the labels, and most of them are glad.'),
+      el('p', {}, 'One has yours on it, in his handwriting; I’ve put it by the kettle, and I wouldn’t open it.'),
+      el('p', { className: 'deepfreight-letter__from' }, 'Yours, at every dock,', el('strong', {}, 'Marge'), 'acting postmistress'));
+    const form = el('dl');
+    const items = [...view.items.values()].reduce((a, b) => a + b, 0);
+    const rows: [string, string | Node][] = [
+      ['Time at sea', clock(stats.time)], ['Places', `${view.world.index + 1} of 5`], ['Fish', String(stats.fish)], ['Odd ones', String(stats.aberrant)],
+      ['Sent under', String(stats.kills)], ['Earned', price(stats.scrip)], ['Freight items', String(items)], ['Hull left', `${Math.max(0, Math.ceil(boat.hull))} of ${Math.round(boat.maxHull)}`],
+    ];
+    for (const [label, value] of rows) form.append(el('div', {}, el('dt', {}, label), el('dd', { className: 'deepfreight-number' }, value)));
+    if (top) form.append(el('div', { className: 'deepfreight-customs__wide' }, el('dt', {}, 'Item of note'), el('dd', {}, spriteImg(fishSprite(top.fish, top.aberrant), 40), el('strong', {}, fishName(top.fish, top.aberrant)), price(top.value))));
+    const box = panel('deepfreight-ending', letter,
+      el('section', { className: 'deepfreight-customs' }, el('h3', {}, 'Customs declaration'), form, this.freight(view.items)),
+      el('div', { className: 'deepfreight-ending__actions' }, newBest ? el('p', { className: 'deepfreight-newbest' }, icon(Check, 16), 'New best run') : '', again, swap, libraryLink()));
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Delivered');
+    return box;
   }
 
   // ---------- Bits ----------

@@ -58,7 +58,7 @@ export function stepBoat(sim: Sim, d: Derived, dt: number): void {
 
 /** Push the boat out of anything solid. `knock`: bounce, and hurt if it was hard. */
 export function collide(sim: Sim, knock: boolean): void {
-  const { boat } = sim, dock = sim.pois[0]!, sx = Math.sin(dock.heading), sz = Math.cos(dock.heading);
+  const { boat } = sim, dock = sim.pois.find((p) => p.kind === 'dock') ?? { x: 1e4, z: 1e4, heading: 0 }, sx = Math.sin(dock.heading), sz = Math.cos(dock.heading);
   const hit = (cx: number, cz: number, cr: number): boolean => {
     let nx = boat.x - cx, nz = boat.z - cz;
     const min = cr + BOAT_R, dist = Math.hypot(nx, nz);

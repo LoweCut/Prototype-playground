@@ -14,6 +14,8 @@ export function tintFor(view: GameView, out: THREE.Color): THREE.Color {
   }
   const h = view.hour;
   const span = (a: number, b: number) => THREE.MathUtils.smoothstep(h, a, b);
+  // The last arena's one dawn is taken slowly, and by way of rose.
+  if (view.stage.id === 'return' && h < 12) return out.copy(c.night).lerp(c.dusk, span(0, 3.5)).lerp(c.dawn, span(3, 6)).lerp(c.day, span(6.2, 8));
   if (h < 12) return out.copy(c.night).lerp(c.dawn, span(4.5, 6)).lerp(c.day, span(6.2, 8.5));
   return out.copy(c.day).lerp(c.dusk, span(16.5, 18.4)).lerp(c.night, span(18.8, 20.6));
 }

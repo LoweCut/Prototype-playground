@@ -5,7 +5,7 @@ import { INK } from '../kit';
 import { WAVE_GLSL, sea } from '../waves';
 import { Quads } from './batch';
 
-export const DECAL = { ring: 0, warn: 1, line: 2, laser: 3, oil: 4, fire: 5, implode: 6, vent: 7, bloom: 8, inhale: 9, shade: 10, disc: 11 } as const;
+export const DECAL = { ring: 0, warn: 1, line: 2, laser: 3, oil: 4, fire: 5, implode: 6, vent: 7, bloom: 8, inhale: 9, shade: 10, disc: 11, postmark: 12 } as const;
 export type Decal = keyof typeof DECAL;
 /** Room round the shape for its dark outline. */
 const PAD = 1.12;
@@ -145,7 +145,15 @@ void main() {
     float n = noise(vP * 0.7 + age * 0.3) * 0.25;
     vec2 e = vP / vHalf; float s = length(e) + n;
     a = (s < 0.65 ? 1.0 : s < 0.85 ? 0.6 : s < 1.05 ? 0.25 : 0.0) * vColor.a;
-  } else { // disc: a soft flash or a churned patch, thinning through a dither
+  } else if (kind > 11.5) { // postmark: the stamp's cancel, left in red ink on the water and breaking up as it fades
+    float R = r / 1.45, q = len / R, x = vP.x, y = vP.y;
+    float ring = step(abs(q - 0.95), 0.055) + step(abs(q - 0.63), 0.03);
+    float letters = step(abs(q - 0.79), 0.075) * step(0.32, rnd(vec2(floor(turn * 40.0), 2.0))) * step(fract(turn * 40.0), 0.72);
+    float date = step(q, 0.57) * (step(abs(abs(y) - R * 0.2), R * 0.028) + step(abs(y), R * 0.11) * step(0.45, rnd(floor(vec2(x, y) / (R * 0.075)))) * step(abs(x), R * 0.4));
+    float waves = step(R * 1.04, x) * step(x, R * 1.44) * step(abs(y), R * 0.46) * step(fract((y + sin(x * 9.0 / R) * R * 0.05) / (R * 0.2)), 0.36);
+    float worn = noise(vP * 1.1) * 0.65 + noise(vP * 4.0) * 0.35;
+    a = min(1.0, ring + letters + date + waves) * step(0.2 + max(0.0, k - 0.35) * 1.15, worn) * vColor.a;
+  } else if (kind > 10.5) { // disc: a soft flash or a churned patch, thinning through a dither
     float torn = noise(vP * 1.8 + 7.0);
     a = step(d, 1.0) * step(k * 1.1 - 0.05 + d * 0.25, torn + 0.25) * vColor.a;
   }
@@ -163,6 +171,7 @@ void main() {
     this.push(x, z, halfW * PAD, halfL * PAD, turn, DECAL[kind], k, age, color.r, color.g, color.b, alpha);
   }
   zone(z: Zone, white: THREE.Color, scratch: THREE.Color, shelter: readonly { x: number; z: number; r: number }[]): void {
+    if (z.kind === 'wave' || z.kind === 'edge') return; // tall things: see Rings
     const k = Math.min(1, z.t / Math.max(z.dur, 0.01));
     if (z.kind === 'line' || z.kind === 'laser') {
       const dx = z.x2 - z.x, dz = z.z2 - z.z, half = Math.hypot(dx, dz) / 2;
@@ -177,6 +186,117 @@ void main() {
     }
     const fading = z.kind === 'warn' || z.kind === 'implode' || z.kind === 'vent' ? 1 : Math.min(1, (z.dur - z.t) / 0.8);
     this.add(z.kind, z.x, z.z, z.r, z.r, 0, k, z.t, white, Math.max(0, fading));
+  }
+}
+
+const AROUND = 128;
+/** A ring of strips: `position` is (turn 0-1, across 0-1, 0 flat on the water or 1 standing up). */
+function ringGeometry(): THREE.BufferGeometry {
+  const at: number[] = [], index: number[] = [];
+  for (const [rows, wall] of [[20, 0], [3, 1]] as const) {
+    const base = at.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= AROUND; i++) at.push(i / AROUND, j / rows, wall);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < AROUND; i++) {
+      const a = base + j * (AROUND + 1) + i, b = a + AROUND + 1;
+      index.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+  return g;
+}
+/**
+ * The two zones that stand up off the water. A wave: a red wall with a cream crest, and open gaps marked in mint from the
+ * moment it starts, because the gaps are where you sail. The edge: a storm wall of foam at `r`, and hostile water outside.
+ */
+export class Rings extends Quads {
+  constructor() {
+    super(new THREE.ShaderMaterial({
+      uniforms: { ...waterUniforms },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: `
+attribute vec4 iPlace; attribute vec4 iGap; attribute vec2 iLife;
+varying vec4 vAt; varying vec4 vGap; varying vec2 vWorld; varying vec3 vShape; varying float vDepth;
+${SURFACE}
+void main() {
+  float turn = position.x * 6.283185, v = position.y, wall = position.z, r = iPlace.z, edge = iPlace.w, t = iLife.x;
+  float rad = edge > 0.5 ? (wall > 0.5 ? r + 0.3 + v * 1.8 : r - 1.8 + v * v * 64.0) : (wall > 0.5 ? r - v * 0.5 : max(0.0, r - 4.0) + v * (min(r, 4.0) + 12.0));
+  vec2 p = iPlace.xy + vec2(sin(turn), cos(turn)) * rad;
+  float up = wall * v * (edge > 0.5 ? 8.5 : 1.7) * min(1.0, t * 4.0 + 0.3);
+  gl_Position = onWater(p, 0.1 + up, wall > 0.5 ? 0.0 : 0.35);
+  vAt = vec4(turn, rad - r, v, wall); vGap = iGap; vWorld = p; vShape = vec3(r, edge, t); vDepth = gl_Position.w;
+}`,
+      fragmentShader: `
+varying vec4 vAt; varying vec4 vGap; varying vec2 vWorld; varying vec3 vShape; varying float vDepth;
+uniform float uTime;
+${NOISE}
+const vec3 INK = ${glsl(INK)}, CREAM = ${glsl('#ffeed5')}, RED = ${glsl('#ff2a50')}, PINK = ${glsl('#ff617b')}, MINT = ${glsl('#8ff0c8')}, STORM = ${glsl('#3a2a58')};
+void main() {
+  float turn = vAt.x, s = vAt.y, v = vAt.z, r = vShape.x, t = vShape.z, along = turn * r;
+  bool wall = vAt.w > 0.5;
+  vec3 c = INK; float a = 0.0;
+  float dither = rnd(floor(gl_FragCoord.xy));
+  if (vShape.y < 0.5) { // wave
+    float sector = 6.283185 / max(vGap.z, 1.0);
+    float off = mod(turn - vGap.x + sector * 0.5, sector) - sector * 0.5;
+    float side = abs(off) * r, half_ = vGap.y * r, gap = vGap.z > 0.5 ? side - half_ : 1.0; // metres into the solid part
+    if (wall) {
+      float top = 0.6 + 0.4 * noise(vec2(along * 1.1, t * 3.0));
+      if (gap < 0.0) a = 0.0;
+      else if (gap < 0.55) { c = v > 0.72 ? MINT : CREAM; a = 1.0; } // the gap's gatepost
+      else if (v < top) {
+        if (v > top - 0.3) { c = CREAM; a = 1.0; }
+        else { c = step(0.5, fract(along * 0.55 - v * 0.9 - t * 1.5)) > 0.5 ? PINK : RED; a = v > 0.25 ? 0.92 : 0.8; }
+      }
+    } else if (gap >= 0.0) {
+      if (s > 1.0) a = 0.0;
+      else if (s > 0.6) { c = INK; a = 0.85; }
+      else if (s > -0.6) { c = CREAM; a = 1.0; }
+      else if (s > -1.6) { c = step(0.5, fract((vWorld.x + vWorld.y) * 0.8)) > 0.5 ? PINK : RED; a = 1.0; }
+      else if (s > -1.95) { c = INK; a = 0.8; }
+      else { float foam = noise(vWorld * 1.3 + t); c = foam > 0.62 ? CREAM : PINK; a = foam + (s + 4.0) * 0.12 > 0.74 ? 0.75 : 0.0; }
+    } else { // the way through: a mint lane running out ahead of the gap
+      float reach = 1.0 - smoothstep(4.0, 12.0, s), mid = min(half_ * 0.7, 2.6);
+      float chevron = step(fract((s + side * 0.8 - t * 3.0) / 3.2), 0.3) * step(side, mid);
+      if (s > -0.8 && chevron > 0.5) { c = MINT; a = reach; }
+      else if (gap > -0.45 && s < 9.0) { c = MINT; a = 0.85 * reach; }
+      else { c = MINT; a = 0.13 * reach * step(-2.5, s); }
+    }
+  } else { // the edge
+    if (wall) {
+      float top = 0.45 + 0.55 * noise(vec2(along * 0.32 - t * 1.4, t * 0.7));
+      if (v < top) {
+        float streak = noise(vec2(along * 0.45 + v * 4.0 - t * 4.5, v * 6.0 - t * 0.8));
+        c = streak > 0.72 ? CREAM : streak > 0.6 ? PINK : streak > 0.4 ? STORM : INK;
+        a = v < 0.12 ? 1.0 : streak > 0.6 ? 0.9 : 0.72 - v * 0.3;
+        // Never in the way: it opens up between the lens and the boat.
+        if (dither < 1.0 - smoothstep(22.0, 38.0, vDepth)) a = 0.0;
+      }
+    } else if (s < -1.6) a = 0.0;
+    else if (s < -1.0) { c = INK; a = 0.85; }
+    else if (s < -0.2) { c = step(0.5, fract(along / 2.6 - t * 0.6)) > 0.5 ? CREAM : RED; a = 1.0; }
+    else if (s < 1.2 + 1.4 * noise(vec2(along * 0.8, t * 2.0))) { float foam = noise(vWorld * 1.6 - t * 2.0); c = foam > 0.66 ? CREAM : foam > 0.54 ? PINK : STORM; a = 0.96; }
+    else {
+      float chop = noise(vec2(vWorld.x * 0.45 + t * 1.6, vWorld.y * 0.45 - t)), rain = step(0.86, noise(vec2((vWorld.x - vWorld.y) * 1.7, (vWorld.x + vWorld.y) * 0.22 - t * 7.0)));
+      c = chop > 0.8 ? mix(STORM, PINK, 0.45) : rain > 0.5 ? STORM : INK;
+      a = (chop > 0.8 || rain > 0.5 ? 0.9 : 0.78) * (1.0 - smoothstep(40.0, 60.0, s) * 0.5);
+    }
+  }
+  a *= vGap.w;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(c, a);
+}`,
+    }), { iPlace: 4, iGap: 4, iLife: 2 }, 10, ringGeometry());
+    this.mesh.renderOrder = 6;
+  }
+  zone(z: Zone): void {
+    const edge = z.kind === 'edge';
+    const fade = edge ? Math.min(1, z.t / 1.2) : Math.max(0, Math.min(1, (z.dur - z.t) / 0.6));
+    this.push(z.x, z.z, z.r, edge ? 1 : 0, z.x2, z.z2, z.gaps ?? 0, fade, z.t, 0);
   }
 }
 

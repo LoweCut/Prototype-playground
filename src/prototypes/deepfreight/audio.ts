@@ -2,8 +2,10 @@
  * All sound is synthesised here. Effects keep their body at 150-400 Hz so phone speakers carry the weight.
  * The music is one eight-bar tune played live: a lazy out-of-tune bossa by day that loses its players at dusk
  * and comes back from under the water at night. Fights add a layer that thickens with the danger.
+ * The last arena has its own: a clock, then the sender's theme climbing with its phases, silence, and the first tune at dawn.
  */
 import type { EnemyKind, GameEvent, GameView, ItemId, ShotKind, StageId } from './types';
+import { stamped } from './view/feel';
 
 /** The band has its own allowance, so music never costs a hit its sound. */
 const MAX_VOICES = 28, MAX_BAND = 38, LEVEL = 0.8;
@@ -12,6 +14,7 @@ type Player = 'uke' | 'organ' | 'box' | 'reed' | 'glass';
 const PLACE: Record<StageId, { key: number; bpm: number; lead: Player; second: Player; minor: boolean; hiss: number; wind: number }> = {
   shallows: { key: 0, bpm: 104, lead: 'uke', second: 'organ', minor: false, hiss: 520, wind: 0.05 },
   stacks: { key: -3, bpm: 96, lead: 'box', second: 'reed', minor: false, hiss: 760, wind: 0.09 },
+  return: { key: -7, bpm: 126, lead: 'organ', second: 'reed', minor: true, hiss: 150, wind: 0.1 },
   kiln: { key: 2, bpm: 112, lead: 'reed', second: 'uke', minor: true, hiss: 260, wind: 0.07 },
   quiet: { key: -5, bpm: 84, lead: 'glass', second: 'box', minor: true, hiss: 190, wind: 0.05 },
 };
@@ -30,6 +33,10 @@ const TUNE: readonly (readonly [number, number, number, number])[] = [
 /** Where the strums fall, in eighths: a bossa that's in no hurry. */
 const STRUMS = [0, 3, 6], STRUMS_B = [2, 5];
 const SCALE = [0, 2, 4, 7, 9];
+/** The sender's theme, eight bars in the minor: where the bass sits each bar, and its figure in eighths. */
+const DOOM: readonly number[] = [0, 0, -4, -2, 0, 0, 1, -5], PACE: readonly number[] = [0, 0, 12, 0, 0, 8, 7, 3];
+/** The calling card again, turned minor. */
+const DEMAND: readonly number[] = [7, 8, 12, 0, 11, 8, 7, 0];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const vary = (f: number, by = 0.05) => f * rand(1 - by, 1 + by);
 const semis = (n: number) => 2 ** (n / 12);
@@ -72,6 +79,10 @@ export class Sound {
   private creak = 5;
   private wash = 1;
   private threat = 1;
+  /** The last arena: whether its sender is up, its phase, whether it's dead, and whether the boat has taken the Lift home. */
+  private sender = { up: false, phase: 0, dead: false, home: false };
+  /** Seconds of loose paper still in the air. */
+  private flutter = 0;
   private words: { osc: OscillatorNode; at: number }[] = [];
 
   /** The factory lets a test render through an OfflineAudioContext. */
@@ -160,6 +171,8 @@ export class Sound {
     this.ctx = null;
     this.voices = this.players = 0;
     this.last.clear();
+    this.sender = { up: false, phase: 0, dead: false, home: false };
+    this.flutter = 0;
   }
 
   // ---------- Voices ----------
@@ -286,6 +299,58 @@ export class Sound {
     this.eighth++;
   }
 
+  /** One eighth note in the last arena, instead of `step`. */
+  private arena(delay: number, beat: number): void {
+    const e = this.eighth % 8, bar = Math.floor(this.eighth / 8) % 8, at = delay;
+    const { up, dead, phase, home } = this.sender;
+    if (dead) this.morning(e, bar, at, beat, home);
+    else if (up) this.reckoning(e, bar, at, beat, phase);
+    // Before it comes up there is only a clock, somewhere.
+    else if (e % 2 === 0) this.tick(at, e % 4 ? 0.75 : 1, this.band);
+    this.eighth++;
+  }
+  private tick(at: number, pitch: number, bus: AudioNode, v = 1): void {
+    this.noise(at, 0.025, 0.2 * v, 3000 * pitch, { type: 'bandpass', q: 7, bus });
+    this.tone(1250 * pitch, at, 0.05, 0.07 * v, { type: 'triangle', bus });
+  }
+  /**
+   * The sender's theme. Phase 0: bass, kettle drum, organ and the demand. 1 adds a snare and a reed running above.
+   * 2 doubles the drum, puts glass an octave over the top, horns, and the clock back at double time. Each phase sits a tone higher.
+   */
+  private reckoning(e: number, bar: number, at: number, beat: number, phase: number): void {
+    const bus = this.fight, root = PLACE.return.key - 12 + phase * 2 + DOOM[bar]!;
+    const hz = (n: number) => C4 * semis(root + n);
+    this.tone(hz(PACE[e]!), at, beat * 0.9, 0.14, { type: 'sawtooth', to: hz(PACE[e]!) * 0.99, attack: 0.006, bus });
+    if (e % 2 === 0) this.tone(hz(0) / 2, at, beat * 1.7, 0.17, { type: 'triangle', bus });
+    if (e === 0 || e === 3 || e === 4 || (phase === 2 && e % 2 === 0)) { this.tone(170, at, 0.24, e ? 0.3 : 0.46, { to: 48, bus, must: true }); this.noise(at, 0.06, 0.18, 700, { bus }); }
+    if (e === 0 || e === 5) for (const n of phase < 2 ? [12, 15, 19] : [15, 19]) this.play('organ', hz(n), at, beat * (e ? 1.5 : 3.5), 0.062, bus);
+    if (bar % 4 >= 2 && DEMAND[e]) {
+      const f = C4 * semis(PLACE.return.key + phase * 2 + DEMAND[e]!);
+      this.play('organ', f, at, beat * 0.9, 0.13, bus);
+      if (phase === 2) this.play('glass', f * 2, at, beat * 0.1, 0.085, bus);
+    }
+    if (phase < 1) return;
+    if (e === 2 || e === 6) this.noise(at, 0.12, 0.22, 1700, { type: 'bandpass', q: 0.7, bus });
+    this.play('reed', hz([24, 27, 31, 27, 32, 31, 27, 26][e]!), at, beat * 0.4, 0.07, bus);
+    if (phase < 2) return;
+    this.tick(at + beat / 2, e % 2 ? 0.75 : 1.2, bus, 0.55);
+    if (e === 0) for (const n of [12, 19]) this.tone(hz(n), at, beat * 7, 0.07, { type: 'sawtooth', attack: beat * 3, bus });
+  }
+  /** Dawn: the first place's tune, major and unhurried. `home` once the Lift is taken: everyone joins in. */
+  private morning(e: number, bar: number, at: number, beat: number, home: boolean): void {
+    const bus = this.band, [root, shape] = CHORDS[bar]!, hz = (n: number) => C4 * semis(n), v = home ? 1 : 0.6;
+    for (const [b, s, n, len] of TUNE) if (b === bar && s === e) {
+      this.play(home ? 'organ' : 'box', hz(n), at, len * beat, 0.11 * v, bus);
+      if (home) this.play('box', hz(n + 12), at, len * beat, 0.08, bus);
+      else this.play('uke', hz(n), at, len * beat, 0.04, bus);
+    }
+    if (e === 0) {
+      this.tone(hz(root - (root > 5 ? 24 : 12)), at, beat * 7, 0.11 * v, { type: 'triangle', attack: beat, bus });
+      shape.slice(0, home ? 4 : 3).forEach((n, i) => this.play('glass', hz(root + n - (root > 5 ? 12 : 0)), at + i * (home ? 0.09 : 0.2), beat * 5, 0.042 * v, bus));
+    }
+    if (home && STRUMS.includes(e)) for (const n of shape) this.play('uke', hz(root + n - (root > 5 ? 12 : 0)), at + n * 0.002, beat * 0.8, 0.028, bus);
+  }
+
   /** The driving layer: a low pulse, a kettle drum, and then a stab at the top end as it gets worse. */
   private battle(e: number, bar: number, at: number, beat: number, hz: (n: number) => number, root: number, shape: readonly number[], boss: boolean): void {
     const bus = this.fight, push = Math.min(1, this.mood.fight), wild = Math.min(1, (this.threat - 1) / 5);
@@ -327,20 +392,29 @@ export class Sound {
     m.fight += (Math.min(1, danger) - m.fight) * (1 - Math.exp(-dt / (danger > m.fight ? 0.6 : 2.6)));
     m.dark = view.dark; m.dread = view.dread; m.boss = boss; m.dusk = view.phase === 'dusk';
     this.threat = view.threat;
+    const arena = view.stage.id === 'return', it = arena ? view.enemies.find((e) => e.kind === 'sender' && e.state !== 'dying') : undefined;
+    this.sender.up = !!it;
+    this.sender.phase = it?.phase ?? 0;
     const silent = now < this.hush;
     ease(this.fight.gain, silent ? 0 : m.fight * 1.25, 0.2);
     ease(this.band.gain, silent ? 0 : 1.1 * (1 - m.fight * 0.55), 0.25);
     ease(this.deep.gain, silent ? 0 : 0.95 * (1 - m.fight), 0.25);
 
     // Fewer than one bar ahead, so the mood is never late. Skip what was missed in a hidden tab.
-    const beat = 30 / (place.bpm * (1 + 0.12 * m.fight) * (1 - 0.2 * view.dark * (1 - m.fight)));
+    let beat = 30 / (place.bpm * (1 + 0.12 * m.fight) * (1 - 0.2 * view.dark * (1 - m.fight)));
+    // In the arena: a second a tick, the theme quicker each phase, and a slow morning.
+    if (arena) beat = this.sender.dead ? 30 / 80 : it ? 30 / (place.bpm + 14 * this.sender.phase) : 0.5;
     if (this.next < now - 0.25) this.next = now + 0.05;
     while (this.next < now + 0.14) {
-      if (this.next >= this.hush && view.mode !== 'over') this.step(Math.max(0, this.next - now), beat);
+      if (this.next >= this.hush && (view.mode !== 'over' || this.sender.home)) {
+        if (arena) this.arena(Math.max(0, this.next - now), beat);
+        else this.step(Math.max(0, this.next - now), beat);
+      }
       this.next += beat;
     }
 
-    const calm = silent ? 0.15 : 1, speed = still || boat.docked ? 0 : Math.min(1.6, Math.hypot(boat.vx, boat.vz) / 9.5);
+    // The arena holds its breath until something is in it.
+    const calm = silent ? 0.15 : arena && !it && !this.sender.dead ? 0.35 : 1, speed = still || boat.docked ? 0 : Math.min(1.6, Math.hypot(boat.vx, boat.vz) / 9.5);
     ease(this.windGain.gain, (place.wind + 0.05 * view.dark + 0.0006 * view.dread) * calm * (0.8 + 0.4 * Math.sin(now * 0.31)), 0.5);
     ease(this.windTone.frequency, place.hiss * (1 + 0.3 * Math.sin(now * 0.23)) * (1 - 0.3 * view.dark), 0.5);
     ease(this.seaGain.gain, (0.1 + 0.05 * Math.sin(now * 0.7)) * calm, 0.4);
@@ -354,6 +428,11 @@ export class Sound {
     ease(g.putt.frequency, (5 + 13 * speed) * boost * weak * (boat.overheated ? rand(0.6, 1.2) : 1), 0.1);
     ease(g.tone.frequency, 260 + 420 * speed * boost, 0.1);
     ease(g.rush.gain, still ? 0 : 0.05 * speed * speed * boost, 0.15);
+    // All that paper on the wind.
+    if (this.flutter > 0 && !this.paused) {
+      this.flutter -= dt;
+      if (this.flutter < 8.5 && Math.random() < dt * 11) this.noise(0, rand(0.03, 0.09), rand(0.03, 0.09) * Math.min(1, this.flutter / 3), rand(1800, 5200), { type: 'bandpass', q: 1.6, attack: 0.015, bus: this.bed });
+    }
     if (still) return;
 
     // Small things now and then.
@@ -365,7 +444,7 @@ export class Sound {
     if (this.bird < 0) {
       this.bird = rand(5, 13);
       // Gulls by day. By night, something that has heard gulls. Nothing at all once the dread sets in.
-      if (view.dread < 35 && view.stage.id !== 'quiet' && !silent) for (let i = 0, n = 1 + Math.floor(rand(1, 4)); i < n; i++) {
+      if (view.dread < 35 && view.stage.id !== 'quiet' && !arena && !silent) for (let i = 0, n = 1 + Math.floor(rand(1, 4)); i < n; i++) {
         const night = view.dark > 0.6, f = vary(night ? 330 : 980, 0.08);
         this.tone(f, i * 0.24, 0.2, night ? 0.025 : 0.035, { type: 'triangle', to: f * 0.68, attack: 0.05, wobble: 0.02, rate: 19, bus: night ? this.deep : this.bed });
       }
@@ -404,6 +483,10 @@ export class Sound {
     const { boat } = view;
     switch (e.type) {
       case 'stage': {
+        this.sender = { up: false, phase: 0, dead: false, home: false };
+        this.flutter = 0;
+        // The last place has no hello: just the clock.
+        if (e.stage === 'return') break;
         const k = PLACE[e.stage].key;
         [0, 7, 9, 12, 16].forEach((n, i) => this.play(PLACE[e.stage].lead, C4 * semis(k + n), i * 0.13, 0.5, 0.17, this.sfx));
         break;
@@ -411,7 +494,7 @@ export class Sound {
       case 'phase':
         if (e.phase === 'dusk') this.bell();
         else if (e.phase === 'night') { this.tone(98, 0, 3.4, 0.2, { type: 'triangle', to: 65, attack: 0.7, must: true }); this.noise(0, 2.6, 0.1, 700, { to: 160, attack: 0.9 }); }
-        else if (e.phase === 'dawn') [0, 4, 7, 12, 14].forEach((n, i) => this.play('box', C4 * semis(PLACE[this.stage].key + n), i * 0.17, 0.6, 0.13, this.sfx));
+        else if (e.phase === 'dawn' && view.stage.id !== 'return') [0, 4, 7, 12, 14].forEach((n, i) => this.play('box', C4 * semis(PLACE[this.stage].key + n), i * 0.17, 0.6, 0.13, this.sfx));
         break;
       case 'threat': [0, 1, 0].forEach((n, i) => this.tone(147 * semis(n), i * 0.22, 0.34, 0.2, { type: 'sawtooth', attack: 0.02, must: true })); this.tone(73, 0, 1, 0.28, { must: true }); break;
       case 'dread':
@@ -425,10 +508,21 @@ export class Sound {
         else if (this.gap('hurt', 0.045)) { this.tone(vary(300, 0.08), 0, 0.07, 0.22 * v, { type: 'triangle', to: 150 }); this.noise(0, 0.045, 0.2 * v, vary(1500), { type: 'bandpass' }); }
         break;
       }
-      case 'killed': this.die(e.kind, e.r, e.boss, this.far(view, e.x, e.z)); break;
+      case 'killed':
+        if (e.kind === 'sender') this.end();
+        else this.die(e.kind, e.r, e.boss, this.far(view, e.x, e.z)); break;
       case 'phantom': if (this.gap('phantom', 0.1)) { this.noise(0, 0.5, 0.13, 2600, { type: 'bandpass', to: 6000, attack: 0.02 }); [12, 11, 6].forEach((n, i) => this.tone(C4 * semis(n), i * 0.07, 0.35, 0.07, { to: C4 * semis(n + 2) })); } break;
-      case 'telegraph': if (this.gap('tell' + e.kind, 0.18)) this.tell(e.kind, e.dur, this.far(view, e.x, e.z)); break;
-      case 'strike': if (this.gap('strike', 0.05)) { const v = this.far(view, e.x, e.z); this.thump(e.big ? 1.1 : 0.7, v); this.water(e.big ? 1 : 0.6, v); } break;
+      case 'telegraph':
+        if (!this.gap('tell' + e.kind, 0.18)) break;
+        if (e.kind === 'sender') this.demand(e.move, e.dur);
+        else this.tell(e.kind, e.dur, this.far(view, e.x, e.z));
+        break;
+      case 'boss-phase': this.rip(); break;
+      case 'strike':
+        if (stamped(e, view)) { if (this.gap('stamp', 0.2)) this.stampDown(this.far(view, e.x, e.z)); }
+        // The gulp that ends a recall.
+        else if (e.kind === 'sender' && e.r > 20) { this.tone(320, 0, 0.5, 0.4, { to: 45, must: true }); this.noise(0, 0.45, 0.3, 2400, { to: 150, attack: 0.05, must: true }); }
+        else if (this.gap('strike', 0.05)) { const v = this.far(view, e.x, e.z); this.thump(e.big ? 1.1 : 0.7, v); this.water(e.big ? 1 : 0.6, v); } break;
       case 'boat-hit': {
         const p = Math.min(1, 0.45 + (e.amount / Math.max(1, boat.maxHull)) * 2.5);
         this.thump(p + 0.25, 1.1);
@@ -487,10 +581,19 @@ export class Sound {
       case 'boss': this.herald(e.kind); break;
       case 'ring':
         if (e.phase === 'charging') { this.metal(98, [1, 2.0, 2.76, 4.1], 3, 0.24, 0, { must: true }); [0, 5, 7].forEach((n, i) => this.tone(131 * semis(n), i * 0.35, 2.4, 0.11, { type: 'sawtooth', attack: 0.5, must: true })); }
+        else if (e.phase === 'open' && view.stage.id === 'return') { this.noise(0, 4.5, 0.2, 900, { to: 3200, type: 'bandpass', q: 0.5, attack: 0.8, must: true }); this.noise(0, 3.5, 0.2, 320, { to: 120, attack: 0.3, must: true }); [0, 7, 16].forEach((n, i) => this.play('glass', C4 * semis(n), 0.6 + i * 0.5, 2.5, 0.09, this.sfx)); }
         else if (e.phase === 'open') { [0, 4, 7, 11, 14, 19].forEach((n, i) => this.play('organ', C4 * semis(PLACE[this.stage].key + n), i * 0.11, 1.8, 0.16, this.sfx)); this.noise(0, 1.8, 0.14, 500, { type: 'bandpass', to: 5000, attack: 0.9 }); this.thump(1.1, 1); }
         break;
       case 'revive': this.duck(0.05, 1.3); [0, 7, 12, 16, 24].forEach((n, i) => this.play('glass', C4 * semis(n), 0.15 + i * 0.16, 1.4, 0.17, this.sfx)); this.thump(1.2, 1); break;
       case 'over':
+        if (e.outcome === 'won' && view.stage.id === 'return') {
+          // No fanfare over the tune: it opens out under a rising chord.
+          this.sender.home = true;
+          this.eighth = 0;
+          [-12, 0, 7, 12, 16, 19].forEach((n, i) => this.play('organ', C4 * semis(n), i * 0.22, 4, 0.11, this.sfx));
+          [24, 28, 31, 36].forEach((n, i) => this.play('glass', C4 * semis(n), 1.4 + i * 0.17, 2, 0.08, this.sfx));
+          break;
+        }
         this.hush = this.ctx!.currentTime + 3.5;
         if (e.outcome === 'won') { this.horn(262, 1.1, 0.16); [0, 4, 7, 12, 11, 7, 12, 16].forEach((n, i) => this.play(i % 2 ? 'uke' : 'organ', C4 * semis(n), 0.5 + i * 0.18, 0.6, 0.19, this.sfx)); }
         else { this.water(1.4, 1); this.crack(1); this.noise(0.2, 2.8, 0.24, 900, { to: 120, attack: 0.2, must: true }); [12, 9, 7, 0].forEach((n, i) => this.play('box', C4 * semis(n - 12), 0.9 + i * 0.42, 0.9, 0.17, this.sfx, -20 - i * 14)); }
@@ -547,6 +650,8 @@ export class Sound {
     else if (kind === 'spark' || kind === 'beam') this.zap(v);
     else if (kind === 'bolt') { this.tone(vary(620), 0, 0.17, 0.13 * v, { type: 'square', to: 190 }); this.tone(vary(310), 0, 0.14, 0.15 * v, { type: 'triangle', to: 150 }); }
     else if (kind === 'orb') { this.tone(vary(210), 0, 0.3, 0.17 * v, { to: 340, wobble: 0.04, rate: 14 }); this.tone(vary(520), 0, 0.16, 0.07 * v, { to: 700 }); }
+    // A curtain of post: one dry flick.
+    else if (kind === 'letter') { this.noise(0, 0.16, 0.2 * v, vary(3400), { type: 'bandpass', q: 1.2, to: 900, attack: 0.02 }); this.tone(vary(360), 0, 0.08, 0.09 * v, { type: 'triangle', to: 200 }); }
     else if (kind === 'tar') { this.tone(vary(130), 0, 0.2, 0.24 * v, { to: 310 }); this.noise(0, 0.16, 0.18 * v, 600, { to: 200 }); }
     else if (kind === 'note') { this.metal(vary(740), [1, 1.06, 2.4], 0.3, 0.1 * v); this.noise(0, 0.12, 0.08 * v, 3400, { type: 'bandpass' }); }
     else { this.thump(0.8, v); this.noise(0, 0.3, 0.15 * v, 420, { type: 'bandpass', to: 900, attack: 0.05 }); }
@@ -567,6 +672,55 @@ export class Sound {
     else if (kind === 'hush') this.noise(0, d, 0.19 * v, 260, { type: 'bandpass', to: 2400, q: 2, attack: d * 0.85 });
     else if (kind === 'stitcher' || kind === 'hullmite') this.tone(vary(240), 0, d, 0.13 * v, { type: 'sawtooth', to: 720, attack: d * 0.8 });
     else { this.tone(vary(110), 0, d, 0.2 * v, { type: 'sawtooth', to: 220, attack: d * 0.8, must: true }); this.noise(0, d, 0.15 * v, 300, { type: 'bandpass', to: 1100, attack: d * 0.8 }); }
+  }
+  /** The sender's wind-ups, one sound a move, so they can be told apart with your eyes on the water. */
+  private demand(move: number, dur: number): void {
+    const d = Math.min(1.6, Math.max(0.5, dur)), must = true;
+    if (move === 0) { // stamp: a ratchet winding up, quicker and higher
+      for (let i = 0; i < 6; i++) this.noise(d * (1 - (1 - i / 6) ** 1.7), 0.04, 0.3, 700 + i * 170, { type: 'bandpass', q: 6, must });
+      this.tone(92, 0, d, 0.17, { type: 'square', to: 185, attack: d * 0.7, must });
+    } else if (move === 1) { // post: a thumb riffling a stack
+      for (let i = 0; i < 16; i++) this.noise(i * d * 0.05, 0.028, 0.14 + i * 0.012, 3200 + i * 180, { type: 'bandpass', q: 2, must });
+    } else if (move === 2) { // postmark: two drums, one for each hand, and two horns
+      for (let i = 0; i < 8; i++) this.tone(i % 2 ? 150 : 112, d * (1 - (1 - i / 8) ** 1.6), 0.16, 0.18 + i * 0.035, { type: 'triangle', to: i % 2 ? 85 : 62, must });
+      this.horn(98, d, 0.13);
+      this.horn(139, d, 0.09);
+    } else if (move === 3) { // inspection: a thin whine climbing
+      this.tone(620, 0, d, 0.12, { to: 2300, attack: d * 0.6, wobble: 0.015, rate: 17, must });
+      this.tone(930, 0, d, 0.06, { type: 'triangle', to: 3450, attack: d * 0.7, must });
+    } else if (move === 4) { // recall: a long breath in
+      this.noise(0, d + 0.3, 0.34, 220, { type: 'bandpass', to: 2600, q: 2.5, attack: d * 0.9, must });
+      this.tone(520, 0, d, 0.13, { type: 'sawtooth', to: 130, attack: d * 0.5, wobble: 0.05, rate: 6, must });
+    } else { // final notice: the office bell, ringing and ringing
+      for (let i = 0; i < 11; i++) this.metal(i % 2 ? 1180 : 1320, [1, 2.76], 0.14, 0.11, (i * d) / 11, { must });
+    }
+  }
+  private stampDown(v: number): void {
+    const w = 0.6 + 0.4 * v;
+    this.tone(130, 0, 0.55, 0.65 * w, { to: 34, must: true });
+    this.tone(260, 0, 0.24, 0.4 * w, { type: 'triangle', to: 70, must: true });
+    this.noise(0, 0.32, 0.42 * w, 640, { must: true });
+    this.noise(0, 0.05, 0.3 * w, 2600, { type: 'bandpass', must: true });
+    this.water(1, w, 0.08);
+    this.duck(0.5, 0.15);
+  }
+  /** Paper tearing, strings snapping, and something very big shifting. */
+  private rip(): void {
+    this.duck(0.2, 1.4);
+    for (let i = 0; i < 14; i++) this.noise(i * 0.045 + rand(0, 0.02), 0.07, 0.2 + i * 0.015, vary(900 + i * 230, 0.2), { type: 'bandpass', q: 1.4, must: true });
+    [0.5, 0.74, 0.86].forEach((at, i) => this.tone(520 - i * 70, at, 0.22, 0.22, { type: 'sawtooth', to: 90, wobble: 0.06, rate: 31, must: true }));
+    this.tone(62, 0.1, 2.2, 0.45, { to: 38, attack: 0.15, wobble: 0.05, rate: 9, must: true });
+    this.tone(186, 0.1, 1.8, 0.2, { type: 'triangle', to: 108, attack: 0.15, wobble: 0.05, rate: 9, must: true });
+  }
+  /** The sender dies: one long voice going down, then nothing but paper, until morning. */
+  private end(): void {
+    this.sender.dead = true;
+    this.eighth = 0;
+    this.hush = this.ctx!.currentTime + 8;
+    this.flutter = 10;
+    this.duck(0.25, 3.5);
+    for (const [f, type, v] of [[233, 'sawtooth', 0.2], [350, 'triangle', 0.16], [117, 'triangle', 0.3]] as const) this.tone(f, 0.1, 4.2, v, { type, to: f * 0.2, attack: 0.25, wobble: 0.025, rate: 4.5, must: true });
+    this.noise(0.1, 3.8, 0.13, 900, { type: 'bandpass', q: 3, to: 140, attack: 0.5, must: true });
   }
   private die(kind: EnemyKind, r: number, boss: boolean, v: number): void {
     if (boss) {

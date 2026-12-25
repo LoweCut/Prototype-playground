@@ -9,7 +9,7 @@
 
 // ---------- Names ----------
 
-export type StageId = 'shallows' | 'stacks' | 'kiln' | 'quiet';
+export type StageId = 'shallows' | 'stacks' | 'kiln' | 'quiet' | 'return';
 export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
 export type CaptainId = 'cat' | 'dog' | 'frog';
 export type AbilityId = 'flare' | 'ram' | 'buoys';
@@ -42,7 +42,8 @@ export type EnemyKind =
   | 'bellmother' // shallows: colossal candle-crowned jelly. Orbs, bell swarm, inhale you must hide from.
   | 'breakwater' // stacks: a reef giant that stands up. Sweeping laser, thrown rocks.
   | 'kilnworm' // kiln: serpent breaching through vents.
-  | 'consignee'; // quiet: serpent of linked freight containers, addressed on every box. Uses your items.
+  | 'consignee' // quiet: serpent of linked freight containers, addressed on every box. Uses your items.
+  | 'sender'; // return: who posted it all. Rises from the middle of the last arena and stays there. Three phases.
 export type EliteId = 'kindled' | 'rimed' | 'charged';
 export type MinigameKind = 'ring' | 'pendulum' | 'catcher' | 'dredge';
 export type GearKind = 'engine' | 'rod' | 'lamp' | 'gun';
@@ -110,7 +111,7 @@ export interface Circle { x: number; z: number; r: number }
 export interface Island { id: number; kind: 'land' | 'spire' | 'reef' | 'wreck'; lobes: Circle[]; seed: number; height: number }
 export interface World {
   stage: StageId;
-  index: number; // 0-3
+  index: number; // 0-4; 4 is the last arena ('return'): no dock, no land, no fish, just pillars, the sender and the Lift
   seed: number;
   /** Sailable radius. Beyond it, dread climbs fast and the sea pushes back. */
   radius: number;
@@ -140,7 +141,8 @@ export interface Poi {
   used: boolean;
 }
 export interface RingState {
-  phase: 'cold' | 'charging' | 'open';
+  /** 'sunk' only in the last arena: under water in the middle until the sender is dead, then it comes up 'open'. */
+  phase: 'cold' | 'charging' | 'open' | 'sunk';
   /** Fish cells fed and needed. */
   fed: number; need: number;
   /** 0-1, rises only while the boat is inside `radius`. */
@@ -192,12 +194,14 @@ export interface Enemy {
   sinceHurt: number; burn: number; slow: number;
   /** A hallucination: looks real, does nothing, dissolves when lit or touched. */
   phantom: boolean;
+  /** The sender only: 0, 1, 2. Changes with a 'boss-phase' event. */
+  phase?: number;
   /** Serpents only: joints from head to tail. */
   body?: { x: number; y: number; z: number; r: number }[];
 }
 export type ShotKind =
   | 'harpoon' | 'crit' | 'flare' | 'spark' | 'beam' | 'buoyshot' // ours
-  | 'bolt' | 'slab' | 'tar' | 'orb' | 'rock' | 'crate' | 'note'; // theirs
+  | 'bolt' | 'slab' | 'tar' | 'orb' | 'rock' | 'crate' | 'note' | 'letter'; // theirs; 'letter' is the sender's envelope, flying flat and edge-on
 export interface Shot { id: number; kind: ShotKind; friendly: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; age: number }
 /** Anything drawn flat on the water that matters. Warnings run `t` to `dur`, then strike. */
 export interface Zone {
@@ -207,8 +211,11 @@ export interface Zone {
     | 'line' // enemy lane or laser sight, from x,z to x2,z2, half-width r
     | 'laser' // live beam, same shape
     | 'oil' | 'fire' | 'implode' | 'vent' | 'bloom' // bloom heals you
-    | 'inhale'; // bellmother: break line of sight with rock or island
+    | 'inhale' // break line of sight with rock or island
+    | 'wave' // a ring of water running outward from x, z. `r` is its radius NOW, `x2` the heading of the middle of its first gap, `z2` half a gap's width in radians, `gaps` how many, evenly spaced. Sail through a gap
+    | 'edge'; // the arena closing: outside `r` (its radius NOW) the storm hurts
   x: number; z: number; r: number; x2: number; z2: number; t: number; dur: number;
+  gaps?: number;
 }
 export interface Pickup { id: number; kind: 'scrip' | 'cargo' | 'item'; x: number; z: number; value: number; left: number; fish?: FishId; item?: ItemId }
 export interface Buoy { id: number; x: number; z: number; left: number; aim: number; sinceShot: number }
@@ -388,6 +395,7 @@ export type GameEvent =
   | { type: 'denied'; reason: string }
   | { type: 'dock' } | { type: 'undock' } | { type: 'sold'; total: number; count: number } | { type: 'repaired' } | { type: 'bought'; gear: GearKind; tier: number }
   | { type: 'boss'; kind: EnemyKind; name: string }
+  | { type: 'boss-phase'; kind: EnemyKind; phase: number; x: number; z: number } // the sender breaks into its next phase (1, 2)
   | { type: 'ring'; phase: RingState['phase'] }
   | { type: 'revive' }
   | { type: 'over'; outcome: 'won' | 'sunk' };

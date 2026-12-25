@@ -1,11 +1,14 @@
 /** What hangs far off: a colossal shape in the fog per place, moons, stars, birds, and whatever is in the air. */
 import * as THREE from 'three';
 import type { StageId } from '../../types';
-import { hash } from '../kit';
+import { glow, hash, NAVY } from '../kit';
+import { CLOCK_AT, SUN_AT } from './arena';
 import { Geo } from './geo';
 import { BAYER } from './material';
 
 const FAR = 330, TAU = Math.PI * 2;
+/** The clock-moon: height of its middle and radius, at FAR. */
+const CLOCK_Y = 36, CLOCK_R = 21;
 type Paint = (g: Geo) => void;
 /** Put a shape on the horizon at a bearing in degrees. */
 const far = (g: Geo, bearing: number, y: number, draw: () => void, size = 1, roll = 0): void => {
@@ -47,6 +50,39 @@ const PAINT: Record<StageId, Paint> = {
     far(g, -22, 50, () => { g.ink('#e3e4da'); disc(g, 9); }); far(g, -9, 60, () => { g.ink('#d6dad4'); disc(g, 3.4, 12); });
     far(g, 175, 46, () => { g.ink('#e3e4da'); disc(g, 6); });
   },
+  return: (g) => {
+    // The moon here is a clock, very low and very big, with the franking still across it. Its hands are separate.
+    far(g, (CLOCK_AT * 180) / Math.PI, CLOCK_Y, () => {
+      g.ink('#c2687a', 0, 0.45); disc(g, CLOCK_R * 1.22, 36);
+      g.ink('#3a1c3c', 0, 0.3).at(0, 0, 0.4, 0, () => disc(g, CLOCK_R * 1.1, 36));
+      g.ink('#ffe4c0', 0, 0.8).at(0, 0, 0.8, 0, () => disc(g, CLOCK_R, 36));
+      g.ink('#7a3450', 0, 0.6).at(0, 0, 1.2, 0, () => {
+        for (let i = 0; i < 12; i++) g.at(0, 0, 0, 0, () => g.at(0, CLOCK_R * (i % 3 ? 0.84 : 0.78), 0, 0, () => g.box(i % 3 ? 0.9 : 1.8, CLOCK_R * (i % 3 ? 0.09 : 0.15), 0.2)), 1, 0, (-i / 12) * TAU);
+      });
+      // Cancelled: a postmark's ring and its wavy bars.
+      g.ink('#a8405c', 0, 0.7).at(17, -8, 1.6, 0, () => {
+        arc(g, 12, 1.1, 0, TAU, 1, 30); arc(g, 8.5, 0.6, 0, TAU, 1, 24); g.text('14', 4);
+        for (let j = -2; j <= 2; j++) for (let k = 0; k < 14; k++) {
+          const x = 13 + k * 2.6, y = j * 3.4 + Math.sin(k * 0.9) * 1.3, to = j * 3.4 + Math.sin((k + 1) * 0.9) * 1.3;
+          g.quad([x, y, 0], [x + 2.6, to, 0], [x + 2.6, to + 1.1, 0], [x, y + 1.1, 0]);
+        }
+      }, 1, 0, 0.14);
+    });
+    // A wall of mailbags as far round as you can see, broken where the sun will come up.
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 46; i++) {
+      const bearing = i * (360 / 46) + row * 3.6 + hash(row, i) * 4, off = Math.abs((((bearing - (SUN_AT * 180) / Math.PI) % 360) + 540) % 360 - 180);
+      if (off < 13 + row * 4 || hash(row + 7, i) < 0.12) continue;
+      const clock = Math.abs((((bearing - (CLOCK_AT * 180) / Math.PI) % 360) + 540) % 360 - 180);
+      const size = (7 + hash(row + 1, i) * 7) * (1 - row * 0.14) * (off < 34 ? 0.55 : 1) * (clock < 16 ? 0.5 : 1), y = -5 + row * size * 1.25;
+      far(g, bearing, y, () => {
+        const paint = ['#8a5a80', '#a46a78', '#6e4a78', '#b88470'][Math.floor(hash(row + 3, i) * 4)]!;
+        g.ink(paint).lathe([[size * 0.75, -2], [size, size * 0.45], [size * 0.8, size], [size * 0.3, size * 1.4], [size * 0.18, size * 1.55], [size * 0.42, size * 1.85]], 8, 0.22, row * 50 + i);
+        g.ink('#d98a7a').lathe([[size * 0.27, size * 1.4], [size * 0.24, size * 1.55]], 8, 0, 1, false);
+        // Someone is still sorting in there.
+        if (hash(row + 5, i) < 0.28) g.ink('#ffc46a', 0, 0.85).at(hash(row + 6, i) * size - size / 2, size * 0.55, size * 1.02, 0, () => g.quad([-1.2, 0, 0], [1.2, 0, 0], [1.2, 1.6, 0], [-1.2, 1.6, 0]));
+      }, 1, (hash(row + 9, i) - 0.5) * 0.35);
+    }
+  },
   kiln: (g) => {
     // An engine bell the size of a town, still lit, under its own smoke. A low sun behind.
     far(g, 22, -8, () => {
@@ -74,7 +110,43 @@ const PAINT: Record<StageId, Paint> = {
 };
 
 /** Air: motes that wrap round the camera in a box, so there is always the same small number of them. */
-const AIR = { none: 0, ash: 1, motes: 2, rain: 3 } as const;
+const AIR = { none: 0, ash: 1, motes: 2, rain: 3, letters: 4 } as const;
+
+/**
+ * The last arena's sky. It starts as the fog's own colour at the horizon (white, for the hour to tint) and
+ * deepens upward in dithered steps; at dawn a sun comes up through the gap in the mailbags.
+ */
+const domeMaterial = () => new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { uDawn: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector2(Math.sin(SUN_AT), Math.cos(SUN_AT)) } },
+  vertexShader: 'varying vec3 vRay; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vRay = p.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: `uniform float uDawn, uTime; uniform vec2 uSun; varying vec3 vRay; ${BAYER}
+void main() {
+  vec3 ray = normalize(vRay);
+  float grain = bayer4(gl_FragCoord.xy) - 0.5, up = max(ray.y, 0.0);
+  float h = floor(clamp(up / 0.3, 0.0, 1.0) * 14.0 + grain + 0.5) / 14.0;
+  // Factors on the horizon's colour: rose over it, then the deep above.
+  vec3 rose = mix(vec3(0.72, 0.6, 0.95), vec3(0.93, 0.55, 0.62), uDawn), top = mix(vec3(0.14, 0.14, 0.38), vec3(0.2, 0.3, 0.9), uDawn);
+  vec3 c = mix(mix(vec3(1.0), rose, smoothstep(0.02, 0.3, h)), top, smoothstep(0.25, 1.0, h));
+  float alpha = 1.0;
+  vec2 flat_ = ray.xz / max(length(ray.xz), 0.001);
+  float side = acos(clamp(dot(flat_, uSun), -1.0, 1.0));
+  if (uDawn > 0.01) {
+    float rise = smoothstep(0.0, 1.0, uDawn), sunUp = -0.055 + rise * 0.082;
+    float d = length(vec2(side, up - sunUp));
+    // Glow, then slow rays, then the disc; painted over the tint so it stays gold.
+    float halo = smoothstep(0.5, 0.03, length(vec2(side * 0.5, (up - sunUp) * 1.7))) * rise;
+    float ang = atan(up - sunUp, ray.x * uSun.y - ray.z * uSun.x);
+    float beam = step(0.35, sin(ang * 17.0 + uTime * 0.12) * sin(ang * 7.0 - uTime * 0.08)) * smoothstep(0.55, 0.06, d) * 0.3 * rise;
+    float lit = clamp(floor((halo * 0.8 + beam) * 9.0 + grain + 0.5) / 9.0, 0.0, 1.0);
+    vec3 gold = mix(vec3(1.0, 0.3, 0.08), vec3(1.0, 0.66, 0.16), smoothstep(0.0, 0.7, halo));
+    if (lit > 0.0) { c = mix(c * vec3(1.0, 0.7, 0.36), gold, lit); alpha = 1.0 - lit; }
+    if (d < 0.05) { c = vec3(1.0, 0.86, 0.45); alpha = 0.0; }
+  }
+  gl_FragColor = vec4(c, alpha);
+}`,
+});
+
 
 export class Sky {
   readonly group = new THREE.Group();
@@ -92,10 +164,29 @@ void main() {
   private stars: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private air: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private stage: StageId = 'shallows';
+  private dome = new THREE.Mesh(new THREE.SphereGeometry(FAR * 1.15, 24, 12), domeMaterial());
+  /** The clock's hands, which run the night out when the sender dies. */
+  private hands = new THREE.Group();
+  private hourHand: THREE.Mesh;
+  private minuteHand: THREE.Mesh;
   private rain = 0;
 
   constructor() {
     this.far.renderOrder = -10;
+    this.dome.renderOrder = -12;
+    const ink = glow(NAVY), hand = (long: number, wide: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(wide, long).translate(0, long * 0.38, z), ink);
+      m.renderOrder = -9;
+      this.hands.add(m);
+      return m;
+    };
+    ink.depthWrite = false;
+    this.hourHand = hand(CLOCK_R * 0.62, 2.6, 2);
+    this.minuteHand = hand(CLOCK_R * 0.95, 1.6, 2.4);
+    const pin = new THREE.Mesh(new THREE.CircleGeometry(2.2, 10), glow('#ac0029'));
+    pin.position.z = 3;
+    pin.renderOrder = -8;
+    this.hands.add(pin);
     const star: number[] = [], seed: number[] = [];
     for (let i = 0; i < 260; i++) {
       const a = hash(1, i) * TAU, e = Math.asin(hash(2, i) ** 1.4 * 0.95 + 0.03);
@@ -116,28 +207,38 @@ void main() {
     ag.setAttribute('position', new THREE.Float32BufferAttribute(spot, 3));
     this.air = new THREE.Points(ag, new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uKind: { value: 0 }, uMuch: { value: 1 }, uEye: { value: new THREE.Vector3() }, uHigh: { value: 300 } },
-      vertexShader: `uniform float uTime, uKind, uMuch, uHigh; uniform vec3 uEye; varying float vHot, vSize;
+      vertexShader: `uniform float uTime, uKind, uMuch, uHigh; uniform vec3 uEye; varying float vHot, vSize, vTurn;
 void main() {
-  vec3 box = vec3(46.0, 20.0, 46.0), v = uKind > 2.5 ? vec3(-3.0, -26.0, 1.0) : uKind > 1.5 ? vec3(0.25, 0.7, 0.1) : vec3(1.6, -1.5, 0.8);
-  vec3 p = position * box + v * uTime; p.xz += (uKind > 2.5 ? 0.0 : 0.8) * vec2(sin(uTime * 0.7 + position.y * 40.0), cos(uTime * 0.6 + position.x * 40.0));
+  vec3 box = vec3(46.0, 20.0, 46.0), v = uKind > 3.5 ? vec3(0.7, 0.12, 0.35) : uKind > 2.5 ? vec3(-3.0, -26.0, 1.0) : uKind > 1.5 ? vec3(0.25, 0.7, 0.1) : vec3(1.6, -1.5, 0.8);
+  vec3 p = position * box + v * uTime; p.xz += (uKind > 3.5 ? 1.6 : uKind > 2.5 ? 0.0 : 0.8) * vec2(sin(uTime * 0.7 + position.y * 40.0), cos(uTime * 0.6 + position.x * 40.0));
   vec3 mid = vec3(uEye.x, 10.0, uEye.z);
   p = mod(p - mid + box * 0.5, box) + mid - box * 0.5;
   vHot = fract(position.x * 91.0);
   vec4 q = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * q;
-  float size = uKind > 2.5 ? 0.9 : uKind > 1.5 ? 0.1 : 0.16;
-  gl_PointSize = clamp(size * uHigh / max(-q.z, 1.0), 1.0, uKind > 2.5 ? 22.0 : 3.0);
+  float size = uKind > 3.5 ? 0.55 : uKind > 2.5 ? 0.9 : uKind > 1.5 ? 0.1 : 0.16;
+  gl_PointSize = clamp(size * uHigh / max(-q.z, 1.0), 1.0, uKind > 3.5 ? 13.0 : uKind > 2.5 ? 22.0 : 3.0);
+  vTurn = uTime * (0.3 + vHot * 0.5) + position.x * 40.0;
   vSize = gl_PointSize;
-  if (fract(position.z * 57.0) > uMuch || (uKind > 2.5 && q.z > -9.0)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (fract(position.z * 57.0) > uMuch || (uKind > 2.5 && q.z > -9.0) || (uKind > 3.5 && q.z > -14.0)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`,
-      fragmentShader: `uniform float uKind; varying float vHot, vSize;
+      fragmentShader: `uniform float uKind; varying float vHot, vSize, vTurn;
 void main() {
-  if (uKind > 2.5) { if (abs(gl_PointCoord.x - 0.5) * vSize > 0.6) discard; gl_FragColor = vec4(1.0, 0.98, 0.94, 0.75); }
+  if (uKind > 3.5) {
+    // An envelope, turning over as it goes: a flap, a seal.
+    vec2 q = gl_PointCoord - 0.5; float a = vTurn, s = sin(a), c = cos(a);
+    q = mat2(c, -s, s, c) * q; q.y /= 0.35 + 0.65 * abs(cos(a * 1.7));
+    if (abs(q.x) > 0.42 || abs(q.y) > 0.27) discard;
+    float flap = step(abs(q.y + 0.27 - (0.42 - abs(q.x)) * 0.75), 0.55 / vSize), seal = step(length(q - vec2(0.0, 0.05)), 0.09);
+    gl_FragColor = vec4(seal > 0.5 ? vec3(0.4, 0.01, 0.03) : mix(vec3(1.0, 0.82, 0.6), vec3(0.3, 0.12, 0.14), flap), 0.45);
+  }
+  else if (uKind > 2.5) { if (abs(gl_PointCoord.x - 0.5) * vSize > 0.6) discard; gl_FragColor = vec4(1.0, 0.98, 0.94, 0.75); }
   else if (uKind > 1.5) gl_FragColor = vec4(vHot > 0.7 ? vec3(1.0, 0.45, 0.75) : vec3(0.72, 0.62, 1.0), 0.0);
   else gl_FragColor = vHot > 0.75 ? vec4(1.0, 0.42, 0.09, 0.0) : vec4(vec3(0.1, 0.05, 0.05), 1.0);
 }`,
     }));
-    this.air.frustumCulled = this.stars.frustumCulled = this.far.frustumCulled = false;
-    this.group.add(this.stars, this.far, this.air);
+    this.air.frustumCulled = this.stars.frustumCulled = this.far.frustumCulled = this.dome.frustumCulled = false;
+    this.dome.visible = this.hands.visible = false;
+    this.group.add(this.dome, this.stars, this.far, this.hands, this.air);
   }
 
   build(stage: StageId): void {
@@ -146,24 +247,33 @@ void main() {
     PAINT[stage](g);
     this.far.geometry.dispose();
     this.far.geometry = g.build();
+    this.dome.visible = this.hands.visible = stage === 'return';
   }
 
   /** Returns how hard it's raining, 0-1. */
-  update(dark: number, dt: number, time: number, camera: THREE.Camera): number {
+  update(dark: number, dt: number, time: number, camera: THREE.Camera, dawn = 0, hour = 0): number {
     // Follow the camera, so nothing out there ever gets nearer.
     this.far.position.set(camera.position.x, 0, camera.position.z);
     this.stars.position.copy(this.far.position);
+    this.dome.position.copy(this.far.position);
+    if (this.stage === 'return') {
+      this.dome.material.uniforms.uDawn!.value = dawn; this.dome.material.uniforms.uTime!.value = time;
+      this.hands.position.set(camera.position.x + Math.sin(CLOCK_AT) * FAR, CLOCK_Y, camera.position.z + Math.cos(CLOCK_AT) * FAR);
+      this.hands.rotation.y = CLOCK_AT + Math.PI;
+      this.hourHand.rotation.z = -((hour % 12) / 12) * TAU;
+      this.minuteHand.rotation.z = -(hour % 1) * TAU;
+    }
     this.stars.material.uniforms.uDark!.value = this.stage === 'quiet' ? 0.75 + dark * 0.25 : this.stage === 'stacks' ? dark * 0.4 : dark;
     this.stars.material.uniforms.uTime!.value = time;
     const showers = this.stage === 'stacks' && Math.sin(time * 0.045) > 0.35 ? 1 : 0;
     this.rain += (showers - this.rain) * Math.min(1, dt * 0.5);
-    const kind = this.stage === 'kiln' ? AIR.ash : this.stage === 'quiet' ? AIR.motes : this.rain > 0.03 ? AIR.rain : AIR.none, u = this.air.material.uniforms;
+    const kind = this.stage === 'return' ? AIR.letters : this.stage === 'kiln' ? AIR.ash : this.stage === 'quiet' ? AIR.motes : this.rain > 0.03 ? AIR.rain : AIR.none, u = this.air.material.uniforms;
     this.air.visible = kind !== AIR.none;
-    u.uKind!.value = kind; u.uTime!.value = time; u.uMuch!.value = kind === AIR.rain ? this.rain : 0.6;
+    u.uKind!.value = kind; u.uTime!.value = time; u.uMuch!.value = kind === AIR.rain ? this.rain : kind === AIR.letters ? 0.3 : 0.6;
     (u.uEye!.value as THREE.Vector3).copy(camera.position);
     return this.rain;
   }
   dispose(): void {
-    for (const o of [this.far, this.stars, this.air]) { o.geometry.dispose(); o.material.dispose(); }
+    for (const o of [this.far, this.stars, this.air, this.dome, ...(this.hands.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[])]) { o.geometry.dispose(); o.material.dispose(); }
   }
 }

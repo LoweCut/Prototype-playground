@@ -1,4 +1,5 @@
 /** The four that wait at the Lift. Moves are listed at the top of sim/bosses.ts. */
+import { sender } from './sender';
 import * as THREE from 'three';
 import type { Enemy } from '../../types';
 import { CREAM, INK, NAVY, hash } from '../kit';
@@ -124,7 +125,7 @@ const breakwater: Species = {
     }
   },
   pose(rig, e, p) {
-    const laser = shaking(e, 0), rocks = shaking(e, 1), slam = shaking(e, 2);
+    const laser = shaking(e, 0), rocks = shaking(e, 1), slam = shaking(e, 2), wade = shaking(e, 3);
     const rec = e.state === 'recover' ? e.move : -1;
     rig.turn('torso', p.droop * 0.16, 0, p.twitch(1) * 0.03);
     rig.turn('neck', 0, clamp(p.look, -0.9, 0.9));
@@ -137,11 +138,15 @@ const breakwater: Species = {
       else if (rocks && s > 0) { swing = p.wind ? 1.1 * p.wind : -1.9 * p.hit; fold = p.wind ? -1.5 * p.wind : -0.1; }
       else if (rec === 2) swing = -0.75 * p.hit;
       else if (rec === 1 && s > 0) swing = -1.9 * p.hit;
+      // Wade: arms flung wide, level with the shoulders, then brought down on the water.
+      else if (wade) { swing = p.wind ? -0.35 * p.wind : 0; out = s * (p.wind ? 1.35 * p.wind : 0.25 * p.hit); fold = p.wind ? -1.3 * p.wind : -0.1; }
       rig.turn(`arm${s}`, swing, 0, out);
       rig.turn(`fore${s}`, fold);
     }
     if (slam) rig.turn('torso', p.wind * -0.16 + p.hit * 0.3);
     if (rocks) rig.turn('torso', p.wind * -0.06 + p.hit * 0.14, p.wind * -0.45 + p.hit * 0.35);
+    // Rocking from foot to foot.
+    if (wade) rig.turn('torso', p.hit * 0.22, 0, Math.sin(p.s * 7) * 0.24 * (p.wind || p.hit * 0.3));
   },
 };
 
@@ -162,6 +167,14 @@ function layBody(rig: Rig, e: Enemy, p: { t: number; k: number }, base: number, 
     bone.rotation.set(-Math.atan2(d.y, flat), Math.atan2(d.x, d.z), dying * (hash(e.id, i) - 0.5) * 4 + Math.sin(p.t * 1.3 - i * 0.7) * 0.08);
     bone.scale.setScalar((j.r / base) * (i ? 1 : head));
   });
+}
+
+/** Pitch the head joint up (+) or down, lift it, and swing it. After `layBody`. */
+function rearUp(rig: Rig, pitch: number, lift: number, yaw: number): void {
+  const head = rig.bone('s0');
+  head.rotation.x -= pitch;
+  head.rotation.y += yaw;
+  head.position.y += lift;
 }
 
 const kilnworm: Species = {
@@ -203,8 +216,11 @@ const kilnworm: Species = {
   pose(rig, e, p) {
     layBody(rig, e, p, 1.5, 1.25);
     const open = p.wind * (e.move === 1 ? 0.75 : 0.3) + p.hit * (e.move === 1 ? 0.25 : 0.5) + 0.06 + p.droop * 0.2;
-    rig.turn('jaw', open);
-    rig.turn('skull', -open * 0.55, p.look * 0.25);
+    // Ring of fire: the head rears out of the water and sways, roaring.
+    const ring = shaking(e, 3), rear = ring ? p.wind : 0, sway = Math.sin(p.s * 7);
+    if (rear) rearUp(rig, rear * 0.95, rear * 2.6, sway * rear * 0.55);
+    rig.turn('jaw', open + (ring ? 0.55 * (p.wind || p.hit) : 0));
+    rig.turn('skull', -open * 0.55 - rear * 0.2, p.look * 0.25, sway * rear * 0.3);
   },
 };
 
@@ -264,12 +280,20 @@ const consignee: Species = {
   },
   pose(rig, e, p) {
     layBody(rig, e, p, 1.85, 1.3);
-    const lift = p.wind * 1.9 + p.hit * 1.6 + Math.max(0, p.twitch(2) - 0.6) * 0.5;
-    rig.turn('label', -lift, 0, Math.sin(p.s * 6) * 0.04);
-    rig.turn('head', -p.wind * 0.25 + p.hit * 0.15 + p.droop * 0.4, p.look * 0.45, p.twitch(1) * 0.16);
-    rig.turn('skull', -p.wind * 0.12);
-    for (const x of [-1, 1]) rig.turn(`arm${x}`, -p.wind * 1.7 + p.hit * 0.3, x * p.wind * 0.5);
+    // Wall: rears up, arms spread as wide as they go. Chain: head down like a bull, shaking.
+    const wall = shaking(e, 4), chain = shaking(e, 5), w = p.wind || p.hit;
+    const lift = chain ? 0.1 : p.wind * 1.9 + p.hit * 1.6 + Math.max(0, p.twitch(2) - 0.6) * 0.5;
+    rig.turn('label', -lift, 0, Math.sin(p.s * (chain ? 22 : 6)) * (chain ? 0.25 : 0.04));
+    if (wall) rearUp(rig, w * 0.5, w * 2.4, 0);
+    else if (chain) rearUp(rig, -w * 0.45, -w * 0.5, Math.sin(p.s * 15) * w * 0.28);
+    rig.turn('head', wall ? -w * 0.45 : chain ? w * 0.6 : -p.wind * 0.25 + p.hit * 0.15 + p.droop * 0.4, p.look * 0.45, p.twitch(1) * 0.16);
+    rig.turn('skull', chain ? w * 0.2 : -p.wind * 0.12);
+    for (const x of [-1, 1]) {
+      if (wall) rig.turn(`arm${x}`, -w * 0.5, 0, x * w * 1.9);
+      else if (chain) rig.turn(`arm${x}`, w * 1.2, -x * w * 0.4);
+      else rig.turn(`arm${x}`, -p.wind * 1.7 + p.hit * 0.3, x * p.wind * 0.5);
+    }
   },
 };
 
-export const BOSSES = { bellmother, breakwater, kilnworm, consignee };
+export const BOSSES = { sender, bellmother, breakwater, kilnworm, consignee };

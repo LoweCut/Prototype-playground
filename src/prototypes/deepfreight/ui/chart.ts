@@ -1,4 +1,7 @@
-/** A round chart centred on the boat, turned so that up on it is up on screen. The dock and the Lift cling to the rim when far off. */
+/**
+ * A round chart centred on the boat, turned so that up on it is up on screen. The dock and the Lift cling to the rim
+ * when far off. The last arena is small enough to show whole, with its rim, pillars and the storm closing in.
+ */
 import * as THREE from 'three';
 import { el } from '../../../lib/dom';
 import type { GameView, PoiKind } from '../types';
@@ -7,7 +10,7 @@ import { small, snap } from './pixels';
 /** Two units to each real pixel. SIZE is the small chart; shown past BIG CSS pixels it gets more pixels, each FAT wide. */
 const SIZE = 104, DPR = 0.5, RANGE = 80, SIGHT = 48, BIG = 160, FAT = 2.5;
 const INK = '#101c31', CREAM = '#ffeed5';
-const PALETTE = [INK, CREAM, '#2b7f78', '#737c12', '#a49d9c', '#ffb0f0', '#f2b63c', '#d5aa73', '#b9c6ff', '#ff617b', '#75492a'];
+const PALETTE = [INK, CREAM, '#2b7f78', '#737c12', '#a49d9c', '#ffb0f0', '#f2b63c', '#d5aa73', '#b9c6ff', '#ff617b', '#75492a', '#4a2c4a', '#5b1819'];
 
 export class Chart {
   readonly root = el('canvas', { className: 'deepfreight-chart', width: SIZE * DPR, height: SIZE * DPR });
@@ -40,14 +43,14 @@ export class Chart {
     const { boat, world } = view;
     const place = `${world.seed}/${world.index}`;
     if (place !== this.seed) (this.seed = place), this.seen.clear();
-    const moon = view.items.has('moon');
+    const moon = view.items.has('moon'), arena = world.stage === 'return', whole = moon || arena;
     for (const p of view.pois) if (p.kind === 'dock' || Math.hypot(p.x - boat.x, p.z - boat.z) < SIGHT) this.seen.add(p.id);
 
     camera.getWorldDirection(this.ahead);
     const yaw = Math.atan2(this.ahead.x, this.ahead.z), s = Math.sin(yaw), cos = Math.cos(yaw);
     // The big chart reaches a little further.
-    const range = moon ? world.radius * 1.1 : big ? RANGE * 1.2 : RANGE;
-    const cx = moon ? 0 : boat.x, cz = moon ? 0 : boat.z;
+    const range = whole ? world.radius * 1.1 : big ? RANGE * 1.2 : RANGE;
+    const cx = whole ? 0 : boat.x, cz = whole ? 0 : boat.z;
     const R = size / 2, k = (R - 8) / range;
     const at = (x: number, z: number, rim = false): [number, number, boolean] => {
       const dx = x - cx, dz = z - cz;
@@ -73,10 +76,33 @@ export class Chart {
       c.arc(px, py, Math.max(1.2, r * k), 0, 7);
       c.fill();
     };
-    disc(0, 0, world.radius, '#2b7f78');
+    disc(0, 0, world.radius, arena ? '#4a2c4a' : '#2b7f78');
     for (const i of world.islands) for (const l of i.lobes) disc(l.x, l.z, l.r + 2.5, CREAM);
     for (const i of world.islands) for (const l of i.lobes) disc(l.x, l.z, l.r, i.kind === 'land' ? '#737c12' : '#a49d9c');
-    for (const r of world.rocks) disc(r.x, r.z, r.r, '#a49d9c');
+    if (!arena) for (const r of world.rocks) disc(r.x, r.z, r.r, '#a49d9c');
+    else {
+      const [mx, my] = at(0, 0);
+      const circle = (r: number) => (c.moveTo(mx + r * k, my), c.arc(mx, my, r * k, 0, 7));
+      const stroke = (r: number, color: string) => {
+        c.beginPath();
+        circle(r);
+        c.lineWidth = 2;
+        c.strokeStyle = color;
+        c.stroke();
+      };
+      // Outside the closing edge is storm.
+      for (const z of view.zones) {
+        if (z.kind !== 'edge') continue;
+        c.beginPath();
+        circle(world.radius);
+        circle(z.r);
+        c.fillStyle = '#5b1819';
+        c.fill('evenodd');
+        stroke(z.r, '#ff617b');
+      }
+      stroke(world.radius, '#d5aa73');
+      for (const r of world.rocks) (disc(r.x, r.z, r.r * 1.9, INK), disc(r.x, r.z, r.r * 1.4, CREAM));
+    }
     for (const spot of view.spots) {
       if (!spot.up || spot.stock <= 0 || (!moon && Math.hypot(spot.x - boat.x, spot.z - boat.z) > SIGHT)) continue;
       const [x, y] = at(spot.x, spot.z);
@@ -97,7 +123,9 @@ export class Chart {
     }
     for (const p of view.pois) {
       if (p.used && p.kind !== 'dock' && p.kind !== 'ring') continue;
-      if (!moon && !this.seen.has(p.id)) continue;
+      // The arena's Lift is under water until it's wanted, and then it's no secret.
+      if (p.kind === 'ring' && view.ring.phase === 'sunk') continue;
+      if (!whole && !this.seen.has(p.id)) continue;
       const rim = p.kind === 'dock' || p.kind === 'ring';
       const [x, y, far] = at(p.x, p.z, rim);
       if (!rim && far) continue;
@@ -110,6 +138,13 @@ export class Chart {
     for (const e of view.enemies) {
       if (!e.boss) continue;
       const [x, y] = at(e.x, e.z, true);
+      // The sender is a sealed envelope, bigger than anything else on the sea.
+      if (e.kind === 'sender') {
+        const move = (points: [number, number][]) => points.map(([a, b]) => [x + a * m, y + b * m] as [number, number]);
+        this.shape(move([[-8, -6], [8, -6], [8, 6], [-8, 6]]), '#ff617b');
+        this.shape(move([[-6, -4], [0, 1], [6, -4]]), CREAM);
+        continue;
+      }
       c.fillStyle = '#ff617b';
       c.strokeStyle = INK;
       c.lineWidth = 2;

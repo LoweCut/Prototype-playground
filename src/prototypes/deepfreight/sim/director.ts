@@ -25,6 +25,7 @@ const ROSTER: Record<StageId, readonly EnemyKind[]> = {
   shallows: ['lampwisp', 'lampwisp', 'buoyling', 'bellmaw'],
   stacks: ['lampwisp', 'buoyling', 'bellmaw', 'stitcher', 'stitcher', 'slatejaw', 'hullmite'],
   kiln: ['lampwisp', 'bellmaw', 'stitcher', 'hullmite', 'tarpot', 'tarpot', 'slatejaw'],
+  return: ['hush'],
   quiet: ['hush', 'hush', 'lampwisp', 'stitcher', 'hullmite', 'tarpot', 'slatejaw', 'bellmaw'],
 };
 const ELITES: readonly EliteId[] = ['kindled', 'rimed', 'charged'];
@@ -33,6 +34,7 @@ const GENTLE_AT = [18, 40];
 
 export function stepDirector(sim: Sim, dt: number): void {
   const st = combat(sim), q = st.director;
+  if (sim.stage.id === 'return') return;
   if (sim.ring.phase === 'open') {
     if (!st.ringOpen) for (const m of [...sim.enemies] as Mob[]) if (!m.boss && m.state !== 'dying') dissolve(sim, m);
     st.ringOpen = true;

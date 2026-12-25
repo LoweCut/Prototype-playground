@@ -20,9 +20,10 @@ export const KIND: Record<EnemyKind, Kind> = {
   trawler: { hull: 190, damage: 24, speed: 8.6, r: 2.4, float: 0, cost: 45, scrip: 14 },
   hush: { hull: 46, damage: 20, speed: 6.5, r: 2, float: 0.6, cost: 22, scrip: 5 },
   bellmother: { hull: 520, damage: 18, speed: 2.4, r: 6.5, float: 0, cost: 0, scrip: 8 },
-  breakwater: { hull: 700, damage: 15, speed: 1.8, r: 5, float: 0, cost: 0, scrip: 10 },
-  kilnworm: { hull: 950, damage: 17, speed: 8, r: 1.8, float: 0, cost: 0, scrip: 12 },
-  consignee: { hull: 1600, damage: 20, speed: 9, r: 2, float: 0, cost: 0, scrip: 16 },
+  breakwater: { hull: 800, damage: 15, speed: 1.8, r: 5, float: 0, cost: 0, scrip: 10 },
+  kilnworm: { hull: 1300, damage: 18, speed: 8, r: 1.8, float: 0, cost: 0, scrip: 12 },
+  consignee: { hull: 1700, damage: 17, speed: 9, r: 2, float: 0, cost: 0, scrip: 16 },
+  sender: { hull: 3500, damage: 20, speed: 0, r: 7, float: 0, cost: 0, scrip: 0 },
 };
 
 export function spawn(sim: Sim, kind: EnemyKind, x: number, z: number, opts: { elite?: EliteId | null; phantom?: boolean; boss?: boolean } = {}): Mob {
@@ -246,8 +247,10 @@ function rest(m: Mob, recover: number, cool: number): void {
 /** Called once as it dies. */
 export function killedEnemy(sim: Sim, m: Mob): void {
   dropZone(m);
-  enter(m, 'dying', m.boss ? 2.5 : 0.8);
+  enter(m, 'dying', m.kind === 'sender' ? 5 : m.boss ? 2.5 : 0.8);
   m.vx = m.vz = 0;
+  // It stops, and looks at you.
+  if (m.kind === 'sender') m.heading = Math.atan2(sim.boat.x - m.x, sim.boat.z - m.z);
   if (m.kind === 'hush') {
     m.dur = 1.5;
     addZone(sim, 'implode', m.x, m.z, 7.5, 1.5, { damage: m.damage, source: 'hush', owner: m.id, big: true });

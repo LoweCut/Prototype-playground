@@ -1,5 +1,5 @@
 /** Everything on screen while you sail. Reads `GameView` each frame and touches the page only where something changed. */
-import { Anchor, Boxes, ChevronDown, ChevronsUp, Heart, LifeBuoy, MapPin, Navigation, Package, Pause, Sparkles, Waves, Zap } from 'lucide';
+import { Anchor, Boxes, ChevronDown, ChevronsUp, Heart, LifeBuoy, MapPin, Navigation, Package, Pause, Shield, Sparkles, Waves, Zap } from 'lucide';
 import * as THREE from 'three';
 import { el } from '../../../lib/dom';
 import { icon, setIcon } from '../../../lib/icon';
@@ -44,6 +44,17 @@ const HINTS: { id: string; key: string; touch: string }[] = [
   { id: 'pod', key: 'Spend scrip on a pod. Finders keepers.', touch: 'Spend scrip on a pod. Finders keepers.' },
   { id: 'lift', key: 'Find the Lift and feed it fish to leave.', touch: 'Find the Lift and feed it fish to leave.' },
 ];
+
+/** The last arena has no dock and nothing to buy: only what's needed when it happens. */
+const SITUATIONS = [
+  { id: 'gap', zone: 'wave', icon: Waves, text: () => 'Sail through a gap in the wave.' },
+  { id: 'pillar', zone: 'inhale', icon: Shield, text: (home: boolean) => `Get a ${home ? 'pillar' : 'rock'} between you and it.` },
+] as const;
+/** What the sender writes as it breaks into phase 1 and 2. */
+const MISSIVES = [
+  ['We regret to inform you', 'that your resistance has been noted.'],
+  ['Final notice', 'kindly hold still. we should hate to damage the contents.'],
+] as const;
 
 /** A bar that shrinks at once and leaves a pale ghost that catches up. */
 class Bar {
@@ -156,7 +167,11 @@ export class Hud {
   private bossName = el('strong');
   private bossTitle = el('span');
   private bossBar = new Bar('deepfreight-bar--boss');
-  private boss = el('div', { className: 'deepfreight-boss', hidden: true }, el('div', {}, this.bossName, this.bossTitle), this.bossBar.root);
+  /** The sender's three phases, as wax seals under the bar: one over each third, cracked as it's spent. */
+  private seals = el('div', { className: 'deepfreight-seals', hidden: true }, el('i'), el('i'), el('i'));
+  private boss = el('div', { className: 'deepfreight-boss', hidden: true }, el('div', {}, this.bossName, this.bossTitle), this.bossBar.root, this.seals);
+  private cracked = 0;
+  private situation = '';
   private ringText = el('strong');
   private ringCount = el('span', { className: 'deepfreight-number' });
   private ringBar = new Bar('deepfreight-bar--ring');
@@ -252,12 +267,14 @@ export class Hud {
         el('div', { className: 'deepfreight-hud__left' }, clock, this.threat),
         el('div', { className: 'deepfreight-dread' }, this.eye.root, this.dreadText),
         el('div', { className: 'deepfreight-hud__right' }, pause, this.chart.root),
-        el('div', { className: 'deepfreight-hud__news' }, this.boss, this.ring, this.banner, this.hint),
+        // What's said has its own box: no box at all, except in the last arena, where it moves off the sender's face.
+        el('div', { className: 'deepfreight-hud__news' }, this.boss, this.ring, el('div', { className: 'deepfreight-hud__said' }, this.banner, this.hint)),
         this.toasts.root),
       el('div', { className: 'deepfreight-hud__status' }, this.card, this.trayWrap, pocket, this.heat, this.hull),
       el('div', { className: 'deepfreight-hud__actions' }, this.prompt, el('div', { className: 'deepfreight-hud__buttons' }, this.hold, this.ability)),
     );
     for (const node of [this.banner, this.hint, this.ring]) node.setAttribute('role', 'status');
+    this.seals.setAttribute('role', 'img');
     for (const node of [this.marker, this.arrow]) node.setAttribute('aria-hidden', 'true');
     root.append(this.marker, this.arrow, this.hud);
     this.setTray(false);
@@ -281,6 +298,7 @@ export class Hud {
       this.marker.hidden = this.arrow.hidden = true;
       return;
     }
+    this.hud.dataset.place = view.world.stage;
     this.tick(dt);
     this.status(view);
     this.goals(view, camera);
@@ -296,8 +314,14 @@ export class Hud {
         this.clearNews();
         this.say(el('div', { className: 'deepfreight-title' }, lettering(s.name), el('p', {}, s.subtitle)), 3.6);
         this.sailed = 0;
+        this.situation = '';
         this.lastBoat = { x: view.boat.x, z: view.boat.z };
-      } else if (e.type === 'phase' && e.phase !== 'day') this.sayText(...PHASE_SAYS[e.phase], `is-${e.phase}`);
+      } else if (e.type === 'boss' && e.kind === 'sender') {
+        this.clearNews();
+        this.say(el('div', { className: 'deepfreight-arrival' }, lettering(e.name), el('p', {}, BOSS_TITLE.sender!.toLowerCase())), 4.2);
+      } else if (e.type === 'boss-phase') this.missive(MISSIVES[e.phase > 1 ? 1 : 0][0], MISSIVES[e.phase > 1 ? 1 : 0][1]);
+      else if (e.type === 'killed' && e.kind === 'sender') this.missive('Delivery complete', 'no further action is required.');
+      else if (e.type === 'phase' && e.phase !== 'day') this.sayText(...PHASE_SAYS[e.phase], `is-${e.phase}`);
       else if (e.type === 'dread' && e.up && e.band > 0) this.toast('Dread', DREAD_SAYS[e.band], 'is-danger');
       else if (e.type === 'threat') {
         this.pop(this.threat);
@@ -305,14 +329,17 @@ export class Hud {
       } else if (e.type === 'item') this.gained(e.item, e.count);
       else if (e.type === 'breach') {
         this.pop(this.hold);
-        this.toast('Hold breached!', e.lost ? `Lost: ${e.lost}. It’s floating, go go` : 'Mend it at the dock.', 'is-danger');
+        this.toast('Hold breached!', e.lost ? `Lost: ${e.lost}. It’s floating, go go` : view.world.stage === 'return' ? 'Nowhere to mend it down here.' : 'Mend it at the dock.', 'is-danger');
       } else if (e.type === 'boat-hit' || e.type === 'blocked') this.pop(this.hull);
       else if (e.type === 'board') this.toast('Something climbed on', 'boost to shake it off', 'is-danger');
       else if (e.type === 'overheat') this.toast('Engine too hot', 'it needs a minute. so do you');
       else if (e.type === 'denied') this.toast(e.reason, '', '', 2);
       else if (e.type === 'boss') this.sayText(e.name, BOSS_TITLE[e.kind]?.toLowerCase() ?? '', 'is-danger');
       else if (e.type === 'ring' && e.phase === 'charging') (this.sayText('Stay in the circle', 'the Lift is thinking about it'), this.learn('lift'));
-      else if (e.type === 'ring' && e.phase === 'open') this.sayText('The Lift is open', 'get in. don’t look down');
+      else if (e.type === 'ring' && e.phase === 'open') {
+        if (view.world.stage === 'return') this.sayText('The Lift is up', 'it only goes home');
+        else this.sayText('The Lift is open', 'get in. don’t look down');
+      }
       else if (e.type === 'revive') this.sayText('You sank', 'then you didn’t. letter’s gone though');
       else if (e.type === 'caught') this.learn('fish');
       else if (e.type === 'sold') this.learn('sell');
@@ -332,10 +359,17 @@ export class Hud {
   private status(view: GameView): void {
     const { boat, hour, phase } = view;
     this.dial.set(hour, phase, !view.clockRunning);
-    setText(this.dayText, view.clockRunning ? `Day ${view.day}` : 'Adrift');
-    const lit = hour >= DAWN && hour < NIGHT;
-    const left = lit ? secondsBetween(hour, NIGHT) : secondsBetween(hour < DAWN ? hour + 24 : hour, 24 + DAWN);
-    setText(this.darkText, `${lit ? 'dark' : 'dawn'} in ${mmss(left)}`);
+    // Nothing to count down to in the last arena: it stays late until the sender is dead.
+    if (view.world.stage === 'return') {
+      const morning = phase !== 'night';
+      setText(this.dayText, morning ? 'Morning' : 'Late');
+      setText(this.darkText, morning ? 'at last' : 'no dawn yet');
+    } else {
+      setText(this.dayText, view.clockRunning ? `Day ${view.day}` : 'Adrift');
+      const lit = hour >= DAWN && hour < NIGHT;
+      const left = lit ? secondsBetween(hour, NIGHT) : secondsBetween(hour < DAWN ? hour + 24 : hour, 24 + DAWN);
+      setText(this.darkText, `${lit ? 'dark' : 'dawn'} in ${mmss(left)}`);
+    }
     this.darkText.classList.toggle('is-late', phase === 'dusk');
 
     setText(this.threatText, threatName(view.threat));
@@ -366,17 +400,23 @@ export class Hud {
 
   private goals(view: GameView, camera: THREE.Camera): void {
     const { boat, ring } = view;
-    const boss = view.enemies.find((e) => e.boss && e.state !== 'dying');
+    // The sender's bar stays while it comes apart, every seal broken.
+    const boss = view.enemies.find((e) => e.boss && (e.state !== 'dying' || e.kind === 'sender'));
+    const home = view.world.stage === 'return';
     this.boss.hidden = !boss;
+    // While there's a face in the middle of the last arena, the HUD gets out of its way.
+    this.hud.classList.toggle('is-facing', home && !!boss);
     if (boss) {
       setText(this.bossName, ENEMY_NAME[boss.kind]);
       setText(this.bossTitle, BOSS_TITLE[boss.kind]?.toLowerCase() ?? '');
       this.bossBar.set(boss.hp / boss.maxHp);
+      this.sealed(boss);
     }
     const lift = view.pois.find((p) => p.kind === 'ring');
     const away = lift ? Math.hypot(lift.x - boat.x, lift.z - boat.z) : 0;
     const out = ring.phase === 'charging' && away > ring.radius;
-    this.ring.hidden = !(ring.phase !== 'cold' || (ring.fed > 0 && away < 40));
+    // The last arena's Lift takes no feeding: the banner says it's up and the arrow says where.
+    this.ring.hidden = home || !(ring.phase !== 'cold' || (ring.fed > 0 && away < 40));
     this.ring.classList.toggle('is-out', out);
     if (ring.phase === 'cold') {
       setText(this.ringText, 'The Lift is hungry');
@@ -389,9 +429,26 @@ export class Hud {
       this.ringBar.set(ring.phase === 'open' ? 1 : ring.charge);
     }
     // Point at the circle first, then the boss.
-    const wantRing = lift && (out || (ring.phase === 'open' && away > ring.radius));
+    const wantRing = lift && (out || (ring.phase === 'open' && away > (home ? 8 : ring.radius)));
     const goal = wantRing ? lift : ring.phase === 'charging' ? boss : undefined;
     this.pointAt(goal, wantRing ? 'Lift' : 'Boss', camera);
+  }
+
+  private sealed(boss: GameView['enemies'][number]): void {
+    const sender = boss.kind === 'sender';
+    this.boss.classList.toggle('is-sender', sender);
+    this.seals.hidden = !sender;
+    if (!sender) return;
+    const cracked = boss.state === 'dying' ? 3 : (boss.phase ?? 0);
+    if (cracked === this.cracked && this.seals.hasAttribute('aria-label')) return;
+    // The bar empties from the right, so the seals break from the right.
+    [...this.seals.children].forEach((seal, i) => {
+      const broken = 2 - i < cracked;
+      if (broken && !seal.classList.contains('is-cracked')) this.pop(seal as HTMLElement);
+      seal.classList.toggle('is-cracked', broken);
+    });
+    this.cracked = cracked;
+    this.seals.setAttribute('aria-label', `${3 - cracked} of 3 seals unbroken`);
   }
 
   private pointAt(goal: { x: number; z: number } | undefined, label: string, camera: THREE.Camera): void {
@@ -516,6 +573,12 @@ export class Hud {
   private sayText(title: string, sub: string, className = ''): void {
     this.say(el('div', { className: `deepfreight-say ${className}`.trim() }, el('strong', {}, title), sub ? el('span', {}, sub) : ''), 3);
   }
+  /** A line from the sender itself, on its own paper. It doesn't wait its turn. */
+  private missive(title: string, text: string): void {
+    this.banners = [];
+    this.banner.replaceChildren();
+    this.say(el('div', { className: 'deepfreight-missive' }, el('strong', {}, title), el('span', {}, text)), 4);
+  }
   private toast(title: string, text = '', className = '', seconds = 3.5): void {
     this.toasts.add(el('div', { className }, el('div', {}, el('strong', {}, title), text ? el('p', {}, text) : '')), seconds);
   }
@@ -538,12 +601,19 @@ export class Hud {
       this.lastBoat = { x: view.boat.x, z: view.boat.z };
       if (this.sailed > 14) this.learn('sail');
     }
-    const next = view.mode === 'sail' && !this.banners.length && this.boss.hidden ? HINTS.find((h) => !this.learned.has(h.id)) : undefined;
-    const text = next ? (this.root.classList.contains('is-touch') ? next.touch : next.key) : '';
+    // Something to dodge comes first, over a boss bar or a banner. Seeing it through once is learning it.
+    const home = view.world.stage === 'return', sailing = view.mode === 'sail';
+    const now = sailing ? SITUATIONS.find((s) => !this.learned.has(s.id) && view.zones.some((z) => z.kind === s.zone)) : undefined;
+    if (this.situation && this.situation !== now?.id && sailing) this.learn(this.situation);
+    this.situation = now?.id ?? '';
+    const next = !now && !home && sailing && !this.banners.length && this.boss.hidden ? HINTS.find((h) => !this.learned.has(h.id)) : undefined;
+    const text = now ? now.text(home) : next ? (this.root.classList.contains('is-touch') ? next.touch : next.key) : '';
     if (text === this.hintShown) return;
     this.hintShown = text;
     this.hint.hidden = !text;
-    if (text) this.hint.replaceChildren(icon(next!.id === 'lift' || next!.id === 'sell' ? MapPin : Anchor, 16), el('span', { className: 'enter' }, text));
+    if (!text) return;
+    const mark = now?.icon ?? (next!.id === 'lift' || next!.id === 'sell' ? MapPin : Anchor);
+    this.hint.replaceChildren(icon(mark, 16), el('span', { className: 'enter' }, text));
   }
   private learn(id: string): void {
     if (this.learned.has(id)) return;

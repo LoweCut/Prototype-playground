@@ -220,5 +220,6 @@ export function buildLand(tile: (x: number, z: number) => Geo, p: StagePalette, 
     else if (island.kind === 'reef') reef(g, p, island);
     else wreck(g, p, island);
   }
-  world.rocks.forEach((c, i) => rock(tile(c.x, c.z), p, c, world.seed * 0.011 + i));
+  // In the last arena the rocks are towers of post, drawn by env/arena.ts.
+  if (world.stage !== 'return') world.rocks.forEach((c, i) => rock(tile(c.x, c.z), p, c, world.seed * 0.011 + i));
 }

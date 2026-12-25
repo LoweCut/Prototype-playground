@@ -1,27 +1,39 @@
 /**
- * The four bosses. `move` while in 'windup', 'attack' and 'recover':
+ * The four bosses, harder place by place. `move` while in 'windup', 'attack' and 'recover':
  *
- * | Boss       | 0                                    | 1                                 | 2                                   |
- * | ---------- | ------------------------------------ | --------------------------------- | ----------------------------------- |
- * | bellmother | Orbs: crown flares (1.2 s), then     | Call: tolls (1.5 s), two or three | Inhale: bell swells and pulls for   |
- * |            | three rings of slow orbs with gaps   | bellmaws surface beside her       | 3.5 s ('inhale' zone), then gulps   |
- * | breakwater | Laser: eye glows down a 'line'       | Rocks: arm back (1 s), then 4-6   | Slam: both arms up (1.4 s) over a   |
- * |            | (1.4 s), then a 'laser' sweeps 2.8 s | land on 'warn' zones              | wide 'warn' round itself            |
- * | kilnworm   | Breach: under, water boils on a      | Spit: head reared (1 s), then     | Run: head low along a 'line'        |
- * |            | 'warn' (1.5 s), arcs out and back in | fire lobbed onto 'warn' zones     | (1.3 s), then charges down it       |
- * | consignee  | Coil: circles the arena on the       | Barrage: head up (1 s), crates    | Run: like the worm's, longer        |
- * |            | surface (1.2 s, then 6 s), tightening| land in a row across your course  |                                     |
+ * | Boss       | move | windup, then attack                                             | below half hull           |
+ * | ---------- | ---- | --------------------------------------------------------------- | ------------------------- |
+ * | bellmother | 0    | Orbs: crown flares (1.2 s), three rings of slow orbs with gaps  |                           |
+ * |            | 1    | Call: tolls (1.5 s), bellmaws surface beside her                | three, not two            |
+ * |            | 2    | Inhale: bell swells and pulls for 3.5 s ('inhale'), then gulps  |                           |
+ * | breakwater | 0    | Laser: eye glows down a 'line' (1.3 s), a 'laser' sweeps 2.8 s  | a short 'line', then back |
+ * |            | 1    | Rocks: arm back (0.95 s), 4 land on 'warn' zones                | six                       |
+ * |            | 2    | Slam: both arms up (1.3 s) over a wide 'warn' round itself      | and a 'wave' rolls out    |
+ * |            | 3    | Wade: fists up by turns (1.3 s), a 'wave' with three gaps       | two, the gaps shifted     |
+ * | kilnworm   | 0    | Breach: water boils on a 'warn' (1.35 s), arcs out and back in  | three leaps, new angles   |
+ * |            | 1    | Spit: head reared (0.9 s), fire lobbed onto 'warn' zones        | five, then a 'wave'       |
+ * |            | 2    | Run: head low along a 'line' (1.15 s), charges down it          | twice                     |
+ * |            | 3    | Ring: rears and sways (1.1 s), then circles you trailing 'fire', | then breaches inside it  |
+ * |            |      | three quarters round: leave by the open quarter                 |                           |
+ * | consignee  | 0    | Coil: circles the arena (1.1 s, then 6 s), tightening           | and crates land meanwhile |
+ * |            | 1    | Barrage: head up (0.9 s), crates in a row across your course    | seven, not five           |
+ * |            | 2    | Run: like the worm's                                            |                           |
+ * |            | 3    | Borrowed (below half only): your best item used against you     |                           |
+ * |            |      | (1.2 s, with a 'proc' event naming the item at its head)        |                           |
+ * |            | 4    | Wall: arms spread (1.2 s), two rows of crates closing in from   |                           |
+ * |            |      | the ends on the one gap                                         |                           |
+ * |            | 5    | Chain: head down, shaking (1.2 s), three runs back to back      |                           |
  *
- * The consignee has a move 3 below half hull: it uses your best item against you (1.2 s windup, with a
- * 'proc' event naming the item at its head). aimX, aimZ is where a move goes. Between moves a boss is in
- * 'chase'. Serpents carry `body` joints, head first: 12 at 3 m (kilnworm), 10 at 5 m (consignee); body[0]
- * is x, y, z. y is the waterline of the model above the sea, 0 at rest and negative when sunk.
+ * aimX, aimZ is where a move goes. Between moves a boss is in 'chase'. Serpents carry `body` joints, head
+ * first: 12 at 3 m (kilnworm), 10 at 5 m (consignee); body[0] is x, y, z. y is the waterline of the model
+ * above the sea, 0 at rest and negative when sunk.
  */
 import type { ItemId } from '../types';
 import { ENEMY_NAME } from '../data/world';
 import { ITEM_LIST } from '../data/items';
 import { blocked, count, emit, range, type Sim } from './state';
 import { addZone, BOAT_R, combat, distTo, dropZone, isOpen, lob, offLine, reach, spit, strikeBoat, turnTo, warn, type Area, type Mob } from './combat';
+import { stepSender } from './sender';
 import { aim, aimHeading, enter, lane, spawn, swim, windup } from './enemies';
 
 /** Call as the Lift starts charging. */
@@ -30,7 +42,8 @@ export function startBoss(sim: Sim): void {
   st.arena = { x: ring.x, z: ring.z };
   sim.bossDead = false;
   let x = ring.x, z = ring.z;
-  for (let i = 0; i < 40; i++) {
+  // The sender comes up where the Lift will, in the middle.
+  for (let i = 0; kind !== 'sender' && i < 40; i++) {
     const a = sim.rng() * 6.283, far = 18 + i * 0.3;
     x = ring.x + Math.sin(a) * far; z = ring.z + Math.cos(a) * far;
     if (isOpen(sim.world, x, z, i < 25 ? 6 : 3)) break;
@@ -46,8 +59,26 @@ export function startBoss(sim: Sim): void {
 }
 const GAP: Partial<Record<Mob['kind'], number>> = { kilnworm: 3, consignee: 5 };
 
+// ---------- Waves ----------
+
+/** A ring of water that stands at its first radius for `hold` seconds, gaps showing, then runs out. */
+export type Wave = Area & { hold: number; speed: number };
+/** `gap`: heading of the middle of the first of three gaps. */
+export function rollWave(sim: Sim, m: Mob, gap: number, o: { r: number; far: number; speed: number; hold: number; half: number }): void {
+  const z = addZone(sim, 'wave', m.x, m.z, o.r, o.hold + (o.far - o.r) / o.speed, {
+    x2: gap, z2: o.half, gaps: 3, damage: m.phantom ? 0 : m.damage, source: m.kind, owner: m.id,
+  }) as Wave;
+  z.hold = o.hold; z.speed = o.speed;
+}
+/** Every step: run out the waves made by `rollWave`. */
+export function growWaves(sim: Sim, dt: number): void {
+  for (const z of sim.zones as Wave[]) if (z.kind === 'wave' && z.speed && z.t >= z.hold) z.r += z.speed * dt;
+}
+
 export function stepBoss(sim: Sim, m: Mob, dt: number): void {
-  if (m.kind === 'bellmother') bellmother(sim, m, dt);
+  growWaves(sim, dt);
+  if (m.kind === 'sender') stepSender(sim, m, dt);
+  else if (m.kind === 'bellmother') bellmother(sim, m, dt);
   else if (m.kind === 'breakwater') breakwater(sim, m, dt);
   else serpent(sim, m, dt);
   m.x += m.vx * dt * (m.slow > 0 ? 0.8 : 1); m.z += m.vz * dt * (m.slow > 0 ? 0.8 : 1);
@@ -62,11 +93,13 @@ export function stepBoss(sim: Sim, m: Mob, dt: number): void {
 
 const angry = (m: Mob): boolean => m.hp < m.maxHp / 2;
 const still = (m: Mob, dt: number) => { const k = Math.exp(-4 * dt); m.vx *= k; m.vz *= k; };
+/** Later places rest less. */
+const PACE: Partial<Record<Mob['kind'], number>> = { breakwater: 0.85, kilnworm: 0.75, consignee: 0.65 };
 /** Finish a move and wait. Quicker below half hull. */
 function done(sim: Sim, m: Mob, cool: number): void {
   dropZone(m);
   enter(m, 'chase');
-  m.cool = cool * (angry(m) ? 0.7 : 1) * range(sim, 0.85, 1.15);
+  m.cool = cool * (PACE[m.kind] ?? 1) * (angry(m) ? 0.7 : 1) * range(sim, 0.85, 1.15);
 }
 /** Any of `moves` but the last one used. */
 function next(sim: Sim, m: Mob, moves: number[]): number {
@@ -127,6 +160,10 @@ function bellmother(sim: Sim, m: Mob, dt: number): void {
 // ---------- The Breakwater ----------
 
 const SWEEP = 1.75, SWEEP_TIME = 2.8, BEAM = 30;
+/** Below half: a pause, then the beam comes back, shorter: get further off than it reaches. */
+const BACK_WAIT = 1, BACK_TIME = 2.2, BACK_BEAM = 16;
+/** Its waves start inside its own footprint, so standing by it is never a hit until they move. */
+const REEF_WAVE = { r: 3.6, far: 36, speed: 11, half: 0.4 };
 function breakwater(sim: Sim, m: Mob, dt: number): void {
   const { boat, world } = sim, st = combat(sim), dist = distTo(m, boat.x, boat.z), toBoat = Math.atan2(boat.x - m.x, boat.z - m.z);
   if (m.state === 'chase') {
@@ -135,17 +172,27 @@ function breakwater(sim: Sim, m: Mob, dt: number): void {
     if (distTo(boat, st.arena.x, st.arena.z) < 30 && dist > 12) swim(sim, m, boat.x, boat.z, m.speed, dt, 1.5);
     else swim(sim, m, st.arena.x, st.arena.z, dist > 12 ? m.speed : 0, dt, 1.5);
     if (m.cool > 0) return;
-    const move = dist < 13 && m.move !== 2 ? 2 : next(sim, m, [0, 1]);
-    windup(sim, m, [1.4, 1, 1.4][move]!, move);
+    const move = dist < 13 && m.move !== 2 ? 2 : next(sim, m, [0, 1, 3]);
+    windup(sim, m, [1.3, 0.95, 1.3, 1.3][move]!, move);
     m.n = 0;
-    if (move === 0) { m.side = sim.rng() < 0.5 ? -1 : 1; m.a = toBoat - m.side * 0.7; }
-    if (move === 2) m.zone = warn(sim, m, m.x, m.z, 12.5, 1.4, 1.3);
+    m.side = sim.rng() < 0.5 ? -1 : 1;
+    if (move === 0) m.a = toBoat - m.side * 0.7;
+    if (move === 2) {
+      m.zone = warn(sim, m, m.x, m.z, 12.5, m.dur, 1.3);
+      // A gap nearly where you are: straight out stays in it.
+      if (angry(m)) rollWave(sim, m, toBoat + m.side * 0.25, { ...REEF_WAVE, hold: m.dur });
+    }
+    if (move === 3) {
+      m.a = toBoat + m.side * range(sim, 0.6, 0.9);
+      rollWave(sim, m, m.a, { ...REEF_WAVE, hold: m.dur });
+    }
     return;
   }
   still(m, dt);
-  const beam = (h: number, kind: 'line' | 'laser'): Area => {
-    const ux = Math.sin(h), uz = Math.cos(h), len = reach(world, m.x, m.z, ux, uz, BEAM);
-    const z = (m.zone ??= addZone(sim, kind, m.x, m.z, 1.2, kind === 'line' ? 1.4 : SWEEP_TIME, { owner: m.id }));
+  const beam = (h: number, kind: 'line' | 'laser', far = BEAM, dur = kind === 'line' ? 1.4 : SWEEP_TIME): Area => {
+    const ux = Math.sin(h), uz = Math.cos(h), len = reach(world, m.x, m.z, ux, uz, far);
+    if (m.zone && m.zone.kind !== kind) dropZone(m);
+    const z = (m.zone ??= addZone(sim, kind, m.x, m.z, 1.2, dur, { owner: m.id }));
     z.x = m.x; z.z = m.z;
     m.aimX = z.x2 = m.x + ux * len; m.aimZ = z.z2 = m.z + uz * len;
     m.heading = h;
@@ -153,15 +200,24 @@ function breakwater(sim: Sim, m: Mob, dt: number): void {
   };
   if (m.state === 'windup') {
     if (m.move === 0) beam(m.a, 'line');
-    else m.heading = turnTo(m.heading, toBoat, dt);
+    else if (m.move !== 3) m.heading = turnTo(m.heading, toBoat, dt);
     if (m.t < m.dur) return;
     if (m.move === 2) { m.zone = null; done(sim, m, 2.4); return; }
     dropZone(m);
-    enter(m, 'attack', m.move === 0 ? SWEEP_TIME : 1.4);
+    const twice = angry(m);
+    enter(m, 'attack', [twice ? SWEEP_TIME + BACK_WAIT + BACK_TIME : SWEEP_TIME, 1.4, 0, twice ? 2.4 : 1.2][m.move]!);
   } else if (m.state === 'attack') {
     if (m.move === 0) {
-      const z = beam(m.a + m.side * SWEEP * (m.t / SWEEP_TIME), 'laser');
-      if (!m.n && offLine(z, boat.x, boat.z) < z.r) { m.n = 1; strikeBoat(sim, m, 1.2, Math.cos(m.heading) * m.side, -Math.sin(m.heading) * m.side); }
+      const back = m.t - SWEEP_TIME - BACK_WAIT, end = m.a + m.side * SWEEP;
+      if (m.t > SWEEP_TIME && back < 0) beam(end, 'line', BACK_BEAM, BACK_WAIT);
+      else {
+        const way = back < 0 ? 1 : -1;
+        const z = back < 0 ? beam(m.a + m.side * SWEEP * (m.t / SWEEP_TIME), 'laser') : beam(end - m.side * SWEEP * (back / BACK_TIME), 'laser', BACK_BEAM, BACK_TIME);
+        // Once each way.
+        if (m.n < (back < 0 ? 1 : 2) && offLine(z, boat.x, boat.z) < z.r) { m.n = back < 0 ? 1 : 2; strikeBoat(sim, m, 1.2, Math.cos(m.heading) * m.side * way, -Math.sin(m.heading) * m.side * way); }
+      }
+    } else if (m.move === 3) {
+      if (angry(m) && !m.n && m.t >= 1) { m.n = 1; rollWave(sim, m, m.a - m.side * 0.55, { ...REEF_WAVE, hold: 0.4 }); }
     } else if (m.n < (angry(m) ? 6 : 4) && m.t >= m.n * 0.28) {
       // First where you're going, the rest near by.
       aim(sim, m, m.n ? range(sim, 0, 1.4) : 1);
@@ -193,30 +249,41 @@ function serpent(sim: Sim, m: Mob, dt: number): void {
     if (distTo(boat, st.arena.x, st.arena.z) > 45) swimTo(m, st.arena.x, st.arena.z, m.speed, 1.2, dt);
     else swimTo(m, boat.x + Math.sin(a) * 15, boat.z + Math.cos(a) * 15, m.speed, 1.5, dt);
     if (m.cool > 0) return;
-    const move = !worm && angry(m) && m.move !== 3 ? 3 : next(sim, m, [0, 1, 2]);
-    windup(sim, m, worm ? [1.5, 1, 1.3][move]! : [1.2, 1, 1.3, 1.2][move]!, move);
-    m.n = 0;
-    if (move === 3) m.b = borrowed(sim, m);
+    // Below half the consignee borrows every third move or so.
+    const move = !worm && angry(m) && m.trick <= 0 ? 3 : next(sim, m, worm ? [0, 1, 2, 3] : [0, 1, 2, 4, 5]);
+    if (!worm) m.trick = move === 3 ? 2 : m.trick - 1;
+    windup(sim, m, worm ? [1.35, 0.9, 1.15, 1.1][move]! : [1.1, 0.9, 1.1, 1.2, 1.2, 1.2][move]!, move);
+    m.n = 0; m.b = 0;
+    if (move === 3 && !worm) m.b = borrowed(sim, m);
+    if (move === 3 && worm) { m.aimX = boat.x; m.aimZ = boat.z; m.a = Math.atan2(m.x - boat.x, m.z - boat.z); }
     return;
   }
   const over = m.t >= m.dur;
-  if (m.move === 2) run(sim, m, over, bite, dt);
+  if (m.move === 2 || m.move === 5) run(sim, m, over, bite, dt);
   else if (m.move === 0 && worm) breachMove(sim, m, over, dt);
   else if (m.move === 0) coil(sim, m, over, dt);
+  else if (m.move === 3 && worm) ringOfFire(sim, m, over, dt);
   else {
-    // Spit, barrage, borrowed: head up and holding still-ish.
+    // Spit, barrage, borrowed, wall: head up and holding still-ish.
     // Never right on top of you.
     swimTo(m, boat.x, boat.z, distTo(m, boat.x, boat.z) < 14 ? -4 : 2, 2, dt);
     dive(m, 1.2, dt);
-    // Barrages and arcs hold the mark they began with.
+    // Barrages, walls and arcs hold the mark they began with.
     if (m.state === 'windup' || worm || (m.move === 3 && m.b === 0)) aim(sim, m, 0.9);
-    if (m.state === 'windup') { if (over) enter(m, 'attack', 1.6); return; }
+    const waves = worm && angry(m);
+    if (m.state === 'windup') { if (over) enter(m, 'attack', waves ? 2.6 : 1.6); return; }
     if (m.move === 3) borrow(sim, m);
+    else if (m.move === 4) { if (!m.n) { m.n = 1; wall(sim, m); } }
     else if (worm) {
       if (m.n < (angry(m) ? 5 : 3) && m.t >= m.n * 0.3) {
         const off = m.n ? 5 : 0;
         lob(sim, m, 'tar', m.aimX + range(sim, -off, off), m.aimZ + range(sim, -off, off), 1.4, 3.2, 0.9, 'fire');
         m.n++;
+      }
+      // Once the tar is down, the slop from it.
+      if (waves && m.n === 5 && m.t >= 1.8) {
+        m.n++;
+        rollWave(sim, m, Math.atan2(boat.x - m.x, boat.z - m.z) + m.side * 0.6, { r: 1, far: 32, speed: 11, hold: 0.8, half: 0.42 });
       }
     } else if (m.n < (angry(m) ? 7 : 5) && m.t >= m.n * 0.2) {
       // A row across the course you were on when it began: turn, or stop short.
@@ -229,24 +296,59 @@ function serpent(sim: Sim, m: Mob, dt: number): void {
   }
 }
 
-const RUN_LEN = 38;
+/** Two rows of crates across the line from it to you, landing ends first, closing on the one gap. */
+function wall(sim: Sim, m: Mob): void {
+  const h = Math.atan2(m.aimX - m.x, m.aimZ - m.z), ux = Math.sin(h), uz = Math.cos(h), gap = (sim.rng() < 0.5 ? -1 : 1) * 7.5;
+  for (let at = -20; at <= 20; at += 5) {
+    const off = Math.abs(at - gap);
+    if (off < 5) continue;
+    for (const row of [-3.2, 3.2]) lob(sim, m, 'crate', m.aimX + uz * at + ux * row, m.aimZ - ux * at + uz * row, 1.15 + (27.5 - off) * 0.025, 3.4, 1);
+  }
+}
+
+const RING_R = 13, RING_ARC = Math.PI * 1.5, RING_TIME = 3.2, RING_STEP = 0.26;
+/** Round the spot you were on, three quarters of the way, burning behind it. */
+function ringOfFire(sim: Sim, m: Mob, over: boolean, dt: number): void {
+  const winding = m.state === 'windup', turned = winding ? 0 : RING_ARC * Math.min(1, m.t / RING_TIME), a = m.a + m.side * turned;
+  const x = m.aimX + Math.sin(a) * RING_R, z = m.aimZ + Math.cos(a) * RING_R;
+  let vx = (x - m.x) * 5, vz = (z - m.z) * 5;
+  const k = Math.min(1, 26 / (Math.hypot(vx, vz) || 1));
+  m.vx = vx *= k; m.vz = vz *= k;
+  m.heading = turnTo(m.heading, Math.atan2(vx, vz), 10 * dt);
+  dive(m, 0, dt);
+  if (winding) { if (over) enter(m, 'attack', RING_TIME); return; }
+  for (; m.n * RING_STEP <= turned; m.n++) {
+    const b = m.a + m.side * m.n * RING_STEP;
+    addZone(sim, 'fire', m.aimX + Math.sin(b) * RING_R, m.aimZ + Math.cos(b) * RING_R, 2.4, 4.5, { owner: m.id });
+  }
+  if (!over) return;
+  if (angry(m)) { m.n = 1; windup(sim, m, 1.35, 0); } else done(sim, m, 2.8);
+}
+
+const RUN_LEN = 38, RUN_SPEED = 22;
 function run(sim: Sim, m: Mob, over: boolean, bite: (scale: number, pad: number) => void, dt: number): void {
   if (m.state === 'windup') {
-    if (m.t < 0.6) aim(sim, m, 0.6);
+    const lock = Math.min(0.6, m.dur * 0.5);
+    if (m.t < lock) aim(sim, m, lock);
     m.heading = turnTo(m.heading, aimHeading(m), 6 * dt);
     still(m, dt);
     dive(m, -0.4, dt);
-    lane(sim, m, RUN_LEN, 2.6, false);
+    // Long enough to reach you, wherever the last one left it.
+    const z = lane(sim, m, Math.max(RUN_LEN, distTo(m, sim.boat.x, sim.boat.z) + 10), 2.6, false);
     if (!over) return;
+    const len = Math.hypot(z.x2 - z.x, z.z2 - z.z);
     dropZone(m);
     m.heading = aimHeading(m);
-    enter(m, 'attack', RUN_LEN / 22);
+    enter(m, 'attack', len / RUN_SPEED);
     return;
   }
-  m.vx = Math.sin(m.heading) * 22; m.vz = Math.cos(m.heading) * 22;
+  m.vx = Math.sin(m.heading) * RUN_SPEED; m.vz = Math.cos(m.heading) * RUN_SPEED;
   dive(m, 0, dt, 6);
-  bite(1.2, 2.6);
-  if (over) done(sim, m, 2.8);
+  // Three in a row each hit softer than one.
+  bite(m.move === 5 ? 0.85 : 1.2, 2.6);
+  if (!over) return;
+  // Chain: three. Below half the worm doubles its single run.
+  if (m.b < (m.move === 5 ? 2 : m.kind === 'kilnworm' && angry(m) ? 1 : 0)) { m.b++; windup(sim, m, 1.1, m.move); } else done(sim, m, 2.8);
 }
 
 const HOP = 1.5, HOP_LEN = 17;
@@ -262,7 +364,8 @@ function breachMove(sim: Sim, m: Mob, over: boolean, dt: number): void {
     if (!over) return;
     m.zone = null;
     m.x = m.aimX; m.z = m.aimZ;
-    m.heading = Math.atan2(boat.x + boat.vx - m.x, boat.z + boat.vz - m.z);
+    // Follow-up leaps come out sideways of you, one way then the other.
+    m.heading = Math.atan2(boat.x + boat.vx - m.x, boat.z + boat.vz - m.z) + (m.n ? m.side * (m.n % 2 ? 0.6 : -0.6) : 0);
     enter(m, 'attack', HOP);
     warn(sim, m, m.x + Math.sin(m.heading) * HOP_LEN, m.z + Math.cos(m.heading) * HOP_LEN, 4.2, HOP, 1.2);
     return;
@@ -271,8 +374,8 @@ function breachMove(sim: Sim, m: Mob, over: boolean, dt: number): void {
   m.vx = (Math.sin(m.heading) * HOP_LEN) / HOP; m.vz = (Math.cos(m.heading) * HOP_LEN) / HOP;
   m.y = -2 + Math.sin(t * Math.PI) * 9;
   if (!over) return;
-  // Below half hull it comes straight round for another.
-  if (angry(m) && m.n < 1) { m.n = 1; windup(sim, m, 1.5, 0); } else done(sim, m, 3);
+  // Below half hull it comes straight round for more.
+  if (angry(m) && m.n < 2) { m.n++; windup(sim, m, 1.45, 0); } else done(sim, m, 3);
 }
 
 /** Circles the Lift, closing in. There's always a way out between its nose and its tail. */
@@ -285,6 +388,11 @@ function coil(sim: Sim, m: Mob, over: boolean, dt: number): void {
   swimTo(m, arena.x + Math.sin(a) * r, arena.z + Math.cos(a) * r, winding ? 9 : 14, 3, dt);
   if (over && winding) { enter(m, 'attack', 6); return; }
   if (!winding && m.body!.some((j) => j.y > -1 && distTo(j, boat.x, boat.z) < m.r + 0.7)) strikeBoat(sim, m, 0.7, arena.x - boat.x, arena.z - boat.z);
+  // Below half it throws crates into the ring while it closes.
+  if (!winding && angry(m) && m.n < 3 && m.t >= 1 + m.n * 1.7) {
+    m.n++;
+    lob(sim, m, 'crate', boat.x + boat.vx * 0.8, boat.z + boat.vz * 0.8, 1.3, 2.9, 1);
+  }
   if (over) done(sim, m, 2.4);
 }
 

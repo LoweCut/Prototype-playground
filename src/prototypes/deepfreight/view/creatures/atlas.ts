@@ -10,7 +10,7 @@ const SIGNS = {
   home: ['14 KELP LANE', 'NOBODY HOME'], late: ['URGENT', '9 YEARS LATE'],
 } as const;
 export type Sign = keyof typeof SIGNS;
-export type Cell = (typeof EYES)[number] | `m-${(typeof MOUTHS)[number]}` | Sign | 'label' | 'white';
+export type Cell = (typeof EYES)[number] | `m-${(typeof MOUTHS)[number]}` | Sign | 'label' | 'postmark' | 'white';
 
 const SIZE = 512;
 const cells = new Map<Cell, [number, number, number, number]>();
@@ -46,6 +46,12 @@ function draw(): THREE.CanvasTexture {
   for (let i = 0; i < 15; i++) c.fillRect(266 + i * 4, 492, 1 + ((i * 7) % 3), 14);
   c.lineWidth = 3; c.strokeStyle = '#ac0029';
   c.beginPath(); c.arc(312, 474, 12, 0.2, Math.PI - 0.2); c.stroke();
+  // The Sender's postmark, in white so a decal can ink it.
+  c.strokeStyle = c.fillStyle = '#ffffff';
+  put('postmark', 128, 276, 74, 74);
+  c.lineWidth = 4;
+  for (const r of [33, 23]) { c.beginPath(); c.arc(165, 313, r, 0, Math.PI * 2); c.stroke(); }
+  c.fillRect(146, 307, 38, 4); c.fillRect(146, 316, 38, 4); c.fillRect(154, 298, 22, 4); c.fillRect(154, 325, 22, 4);
   put('white', 480, 480, 32, 32);
   c.fillStyle = '#ffffff'; c.fillRect(480, 480, 32, 32);
   const t = pixelTexture(canvas);
