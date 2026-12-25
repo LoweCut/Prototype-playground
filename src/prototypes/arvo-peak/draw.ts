@@ -1,5 +1,5 @@
 import { COLS, ROWS, type City, type Glyph, type Kind, type Weather } from './cities';
-import { CYCLONE_REACH, NEIGHBOURS, cellAt, type Bounds, type Building, type Car, type Game } from './sim';
+import { CYCLONE_REACH, STRIKE_TIME, NEIGHBOURS, cellAt, type Bounds, type Building, type Car, type Game } from './sim';
 
 /** Map units per cell. The camera turns units into pixels. */
 export const W = 1.7;
@@ -356,7 +356,7 @@ function drawZones(ctx: Ctx, game: Game): void {
 }
 
 /** Tint on roads the weather is slowing. Floodwater blue if not listed. */
-const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf', blizzard: '#dfeaf2' };
+const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf', blizzard: '#dfeaf2', lightning: '#f0c93a' };
 
 const between = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
@@ -775,6 +775,30 @@ function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alp
     ctx.lineTo(x - 4, y + 13);
   }
   ctx.stroke();
+  if (game.city.weather === 'lightning') drawBolts(ctx, game, view);
+}
+
+/** A bolt onto each road just struck. It fades once and never flashes. */
+function drawBolts(ctx: Ctx, game: Game, view: View): void {
+  const { camera, ratio } = view;
+  ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
+  ctx.lineJoin = 'round';
+  for (const [cell, left] of game.struck) {
+    const alpha = 1 - (STRIKE_TIME - left) / 0.9;
+    if (alpha <= 0) continue;
+    const { x, y } = cellCentre(cell);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let i = 1; i <= 6; i++) ctx.lineTo(x + (noise(cell * 7 + i) - 0.4) * 1.5, y - i * 1.1);
+    ctx.strokeStyle = 'rgb(240 201 58 / 55%)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#fffbe6';
+    ctx.lineWidth = 0.18;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawSnow(ctx: Ctx, view: View, wash: (color: string, alpha: number) => void): void {

@@ -30,6 +30,7 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
 const WEATHER_TEXT = {
   doctor: ['A sea breeze is building off Freo.', 'The Fremantle Doctor’s in! Everyone’s patience recovers.', 'The Doctor has gone home.'],
   sitting: ['The pollies are flying in. Work traffic soon.', 'Parliament’s sitting! Everyone’s off to work.', 'Parliament has risen for the day.'],
+  lightning: ['The Build-Up’s about to break.', 'Lightning! Roads it hits are slower for a few seconds.', 'The storm has moved offshore.'],
   cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Roads underneath it are much slower.', 'The cyclone has blown out.'],
   blizzard: ['Cloud’s rolling in. Snow soon.', 'Blizzard! Only freeways are ploughed.', 'The blizzard has cleared.'],
   fog: ['Fog’s forming upriver.', 'The Bridgewater Jerry’s in! Bridges and riverside roads are slower.', 'The fog has lifted.'],
@@ -497,7 +498,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
         el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. The more orders come in, the further the city spreads. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
         legend(),
         cards,
-        el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`),
+        ...(PLANNED.length > 0 ? [el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`)] : []),
       ),
     );
   }

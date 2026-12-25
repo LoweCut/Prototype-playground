@@ -16,6 +16,9 @@ const CARS = 2; // at each home
 const CYCLONE_TIME = 34; // seconds to cross the map
 /** Cells from a cyclone's eye where roads are slowed. */
 export const CYCLONE_REACH = 3;
+const STRIKE_EVERY = 2.2; // seconds between lightning strikes
+/** Seconds a struck bit of road stays slow. */
+export const STRIKE_TIME = 7;
 const BAYS = 5; // cars a place can hold
 
 // Each order makes the city this much bigger, so it spreads exponentially.
@@ -96,6 +99,7 @@ export type GameEvent =
   | { type: 'arrived'; cell: number }
   /** A place's patience has dropped below half, or to its last quarter. */
   | { type: 'impatient'; building: Building; urgent: boolean }
+  | { type: 'strike' }
   | { type: 'warning' | 'weather' | 'cleared' }
   /** There's more land to build on, for the first time or the last. */
   | { type: 'spread'; full: boolean }
@@ -152,6 +156,10 @@ export class Game {
   events: GameEvent[] = [];
 
   bounds: Bounds;
+
+  /** Road cells hit by lightning, and the seconds until each is clear. */
+  struck = new Map<number, number>();
+  private nextStrike = 0;
 
   private clock = 0;
   /** Everything ever asked for, which is what makes the city spread. */
@@ -263,6 +271,7 @@ export class Game {
   /**
    * Road this city's weather slows: low road beside water in a flood, any road
    * in a blizzard, road under a cyclone, road
+   * just hit by lightning, road
    * through bush in a gully wind. Bridges and freeways are safe from both, but
    * not from fog, which settles on the water and everything beside it.
    */
@@ -272,6 +281,7 @@ export class Game {
     const byWater = () => NEIGHBOURS[cell]!.some((n) => this.isWater(n));
     if (this.city.weather === 'fog') return this.isWater(cell) || byWater();
     if (tile.freeway) return false;
+    if (this.city.weather === 'lightning') return this.struck.has(cell);
     if (this.city.weather === 'blizzard') return true; // only freeways get ploughed
     if (this.city.weather === 'cyclone') {
       const eye = this.cyclone;
@@ -488,7 +498,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, sitting: 7.5, blizzard: 9 + this.random() * 5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, sitting: 7.5, lightning: 14.5, blizzard: 9 + this.random() * 5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -496,17 +506,34 @@ export class Game {
   private updateWeather(dt: number): void {
     if (this.weather === 'on') {
       this.weatherLeft -= dt;
+      if (this.city.weather === 'lightning') this.updateLightning(dt);
       if (this.weatherLeft <= 0) this.clearWeather();
     } else if (this.time >= this.weatherAt) {
       this.weatherAt = Infinity;
       this.weather = 'on';
-      this.weatherLeft = { heat: 24, surf: 24, sitting: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
+      this.weatherLeft = { heat: 24, surf: 24, sitting: 24, lightning: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
       this.track = [1 + this.random() * 3, 3 + this.random() * 6, 2 + this.random() * 7];
       this.events.push({ type: 'weather' });
     } else if (this.weather === 'clear' && this.time >= this.weatherAt - 6) {
       this.weather = 'warning';
       this.events.push({ type: 'warning' });
     }
+  }
+
+  /** Hit a bit of road every so often. Freeways are spared. */
+  private updateLightning(dt: number): void {
+    for (const [cell, left] of this.struck) {
+      if (left > dt) this.struck.set(cell, left - dt);
+      else this.struck.delete(cell);
+    }
+    this.nextStrike -= dt;
+    if (this.nextStrike > 0) return;
+    this.nextStrike = STRIKE_EVERY;
+    const targets = [...this.tiles].filter(([cell, tile]) => !tile.freeway && !this.struck.has(cell)).map(([cell]) => cell);
+    const cell = targets[Math.floor(this.random() * targets.length)];
+    if (cell === undefined) return;
+    this.struck.set(cell, STRIKE_TIME);
+    this.events.push({ type: 'strike' });
   }
 
   /** The eye of the cyclone, in cells. It curves in from the Coral Sea and out to the west. */
@@ -519,6 +546,7 @@ export class Game {
 
   private clearWeather(): void {
     this.weather = 'clear';
+    this.struck.clear();
     this.events.push({ type: 'cleared' });
   }
 

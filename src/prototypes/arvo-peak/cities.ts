@@ -13,7 +13,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor' | 'sitting';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor' | 'sitting' | 'lightning';
 export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass' | 'tree';
 export type Site = [name: string, col: number, row: number];
 
@@ -51,7 +51,7 @@ export const extraName = (kind: Kind, city: City): string => city.kinds?.[kind]?
 export const homeName = (city: City): string => city.home ?? 'suburb';
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Darwin'];
+export const PLANNED: string[] = [];
 
 export const CITIES: City[] = [
   {
@@ -407,6 +407,50 @@ export const CITIES: City[] = [
       beach: [['Commonwealth Park', 9, 7], ['The Arboretum', 3, 7], ['Weston Park', 4, 11], ['John Knight Park', 1, 4]],
       shops: [['Bus Depot Markets', 13, 9], ['Belconnen Markets', 5, 3], ['Fyshwick Markets', 13, 12]],
       footy: [['Manuka Oval', 10, 13], ['Canberra Stadium', 7, 5], ['Viking Park', 8, 15]],
+    },
+  },
+  {
+    id: 'darwin',
+    name: 'Darwin',
+    blurb: 'Tropical and nearly all coast. Lightning slows the roads it hits, so build a second way round.',
+    weather: 'lightning',
+    bridges: 4,
+    colors: {
+      land: '#dfc08c', land2: '#d6b47c', bush: '#8fae6c', tree: '#3f7a4a',
+      sand: '#fbeed0', shallow: '#6cc0b4', water: '#2c8a8f',
+    },
+    map: [
+      '~~~~~~~~~..~~~~~',
+      '~~~~~.......~~~~',
+      '~~~~.........~~~',
+      '~~~~..........^~',
+      '~~~~~.....^....^',
+      '~~~~......^....^',
+      '~~~.............',
+      '~~~.............',
+      '~~..........^...',
+      '~~.........^^...',
+      '~~....~.........',
+      '~~...~~~........',
+      '~~..~~~~~.......',
+      '~~~~~~~~~~......',
+      '~~~~~~~~~.......',
+      '..~~~~~~....^...',
+      '...~~~~....^^...',
+      '^..~~~....^.....',
+      '^^..~~.....^....',
+    ],
+    suburbs: [
+      ['Stuart Park', 5, 9], ['Fannie Bay', 3, 7], ['Parap', 5, 7], ['Nightcliff', 6, 3],
+      ['Rapid Creek', 6, 5], ['Casuarina', 9, 3], ['Leanyer', 11, 2], ['Karama', 12, 4],
+      ['Winnellie', 7, 8], ['Berrimah', 10, 8], ['Palmerston', 13, 11], ['Howard Springs', 14, 7],
+      ['Bellamack', 10, 13], ['Humpty Doo', 14, 15], ['Mandorah', 1, 15], ['Wagait Beach', 1, 17],
+    ],
+    places: {
+      work: [['The CBD', 3, 11], ['The Airport', 8, 6], ['East Arm Port', 9, 11]],
+      beach: [['Mindil Beach', 2, 9], ['Casuarina Beach', 7, 1], ['Nightcliff Foreshore', 4, 2]],
+      shops: [['Parap Markets', 4, 5], ['Palmerston Markets', 14, 9], ['Leanyer Shops', 10, 1]],
+      footy: [['Marrara Oval', 11, 6], ['Nightcliff Oval', 8, 4], ['Freds Pass Oval', 12, 14]],
     },
   },
   {
