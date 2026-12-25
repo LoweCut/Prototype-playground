@@ -20,5 +20,8 @@
 
 - **Always merge changes to `main`.** Work on the session branch, open a PR, and once `npm run build`
   passes and any CI checks are green, merge it into `main` yourself. Don't leave PRs waiting for review.
+- **The owner has approved these merges in advance; don't ask each time.** This covers only PRs Claude
+  opened in this repo, at the commit whose checks passed. `.claude/settings.json` allows this one form:
+  `gh api -X PUT repos/lowecut/prototype-playground/pulls/<n>/merge -f merge_method=merge -f sha=<full sha>`
 - Merging to `main` publishes to GitHub Pages via `.github/workflows/pages.yml`:
   https://lowecut.github.io/Prototype-playground/ (prototype links: `#/<slug>`).

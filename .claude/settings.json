@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/lowecut/prototype-playground/pulls/*/merge -f merge_method=merge -f sha=*)"
+    ]
+  }
+}
