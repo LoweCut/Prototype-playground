@@ -1,5 +1,5 @@
 import { COLS, ROWS, type City, type Glyph, type Kind, type Weather } from './cities';
-import { CYCLONE_REACH, STRIKE_TIME, NEIGHBOURS, cellAt, type Bounds, type Building, type Car, type Game } from './sim';
+import { CYCLONE_REACH, DUST_REACH, STRIKE_TIME, NEIGHBOURS, cellAt, type Bounds, type Building, type Car, type Game } from './sim';
 
 /** Map units per cell. The camera turns units into pixels. */
 export const W = 1.7;
@@ -203,18 +203,40 @@ function outline(city: City, type: string, reach: number): Path2D {
   return path;
 }
 
-const outlines = new Map<string, { water: Path2D; bush: Path2D }>();
-function outlinesOf(city: City): { water: Path2D; bush: Path2D } {
+const outlines = new Map<string, { water: Path2D; bush: Path2D; rock: Path2D }>();
+function outlinesOf(city: City): { water: Path2D; bush: Path2D; rock: Path2D } {
   let paths = outlines.get(city.id);
-  if (!paths) outlines.set(city.id, (paths = { water: outline(city, '~', 0.47), bush: outline(city, '^', 0.6) }));
+  if (!paths) outlines.set(city.id, (paths = { water: outline(city, '~', 0.47), bush: outline(city, '^', 0.6), rock: outline(city, '#', 0.5) }));
   return paths;
+}
+
+/** Ranges: a shadow to the south, then worn layers of stone running along them. */
+function drawRock(ctx: Ctx, rock: Path2D, color: string): void {
+  ctx.save();
+  ctx.translate(0.1, 0.3);
+  ctx.fillStyle = 'rgb(60 25 20 / 32%)';
+  ctx.fill(rock);
+  ctx.restore();
+  ctx.fillStyle = color;
+  ctx.fill(rock);
+  ctx.save();
+  ctx.clip(rock);
+  for (let i = 0; i < (ROWS + PAD_Y * 2) * 3; i++) {
+    const y = (i / 3 - PAD_Y) * W;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgb(255 190 140 / 30%)' : 'rgb(70 20 15 / 24%)';
+    ctx.lineWidth = 0.1 + noise(i) * 0.14;
+    ctx.beginPath();
+    for (let x = -PAD_X * W; x <= (COLS + PAD_X) * W; x += 0.6) ctx.lineTo(x, y + Math.sin(x * 0.55 + i) * 0.16 + Math.sin(x * 0.21 + i * 2) * 0.2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Land and water, running past the grid so the map fills any screen. */
 export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'height' | 'ratio' | 'camera' | 'bounds'>): void {
   const { width, height, ratio, camera } = view;
   const { colors } = city;
-  const { water, bush } = outlinesOf(city);
+  const { water, bush, rock } = outlinesOf(city);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.fillStyle = colors.land;
   ctx.fillRect(0, 0, width, height);
@@ -258,6 +280,8 @@ export function drawTerrain(ctx: Ctx, city: City, view: Pick<View, 'width' | 'he
   }
   ctx.fill();
   ctx.restore();
+
+  if (colors.rock) drawRock(ctx, rock, colors.rock);
 
   // Sand along the shore, then water with the shallows inside it.
   ctx.strokeStyle = colors.sand;
@@ -343,7 +367,7 @@ function drawGrid(ctx: Ctx, game: Game): void {
   ctx.strokeStyle = 'rgb(43 39 51 / 16%)';
   ctx.lineWidth = 0.05;
   ctx.beginPath();
-  for (let cell = 0; cell < COLS * ROWS; cell++) if (!game.isWater(cell)) plate(ctx, cellCentre(cell), 0.76);
+  for (let cell = 0; cell < COLS * ROWS; cell++) if (!game.isWater(cell) && !game.isRock(cell)) plate(ctx, cellCentre(cell), 0.76);
   ctx.stroke();
 }
 
@@ -360,7 +384,7 @@ function drawZones(ctx: Ctx, game: Game): void {
 }
 
 /** Tint on roads the weather is slowing. Floodwater blue if not listed. */
-const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf', blizzard: '#dfeaf2', lightning: '#f0c93a' };
+const EXPOSED: Partial<Record<Weather, string>> = { wind: '#d9a441', fog: '#a9b8bf', blizzard: '#dfeaf2', lightning: '#f0c93a', dust: '#e8a55e' };
 
 const between = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
@@ -825,6 +849,7 @@ function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alp
   if (game.city.weather === 'fog') return drawFog(ctx, game.city, view);
   if (game.city.weather === 'blizzard') return drawSnow(ctx, view, wash);
   if (game.city.weather === 'cyclone') return drawCyclone(ctx, game, view);
+  if (game.dust !== null) return drawDust(ctx, game.dust, view);
   wash('40 55 80', 0.2);
   ctx.strokeStyle = 'rgb(235 244 255 / 45%)';
   ctx.lineWidth = 1.2;
@@ -926,6 +951,29 @@ function drawFog(ctx: Ctx, city: City, view: View): void {
   for (const width of [1.2, 2.4, 3.6]) {
     ctx.lineWidth = width + drift;
     ctx.stroke(water);
+  }
+}
+
+/** A wall of red dust, as wide as the roads it slows, with billows inside. */
+function drawDust(ctx: Ctx, col: number, view: View): void {
+  const { camera, ratio, height } = view;
+  ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
+  const middle = (col + 0.5) * W;
+  const reach = (DUST_REACH + 1.2) * W;
+  const top = -camera.y / camera.scale;
+  const tall = height / camera.scale;
+  const wall = ctx.createLinearGradient(middle - reach, 0, middle + reach, 0);
+  wall.addColorStop(0, 'rgb(196 104 52 / 0%)');
+  wall.addColorStop(0.3, 'rgb(196 104 52 / 32%)');
+  wall.addColorStop(0.8, 'rgb(180 88 42 / 40%)');
+  wall.addColorStop(1, 'rgb(180 88 42 / 0%)');
+  ctx.fillStyle = wall;
+  ctx.fillRect(middle - reach, top, reach * 2, tall);
+  ctx.fillStyle = 'rgb(244 190 134 / 16%)';
+  const t = view.reduced ? 0 : view.clock;
+  for (let i = 0; i < 26; i++) {
+    const x = middle + (noise(i) - 0.5) * reach * 1.3 + Math.sin(t * 0.8 + i) * 0.4;
+    disc(ctx, x, top + ((noise(i + 60) + t * 0.02) % 1) * tall, 0.8 + noise(i + 120) * 1.5);
   }
 }
 

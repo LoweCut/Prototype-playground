@@ -30,6 +30,7 @@ const GRANT_TEXT: Record<GrantId, [string, string]> = {
 const WEATHER_TEXT = {
   doctor: ['A sea breeze is building off Freo.', 'The Fremantle Doctor’s in! Everyone’s patience recovers.', 'The Doctor has gone home.'],
   sitting: ['The pollies are flying in. Work traffic soon.', 'Parliament’s sitting! Everyone’s off to work.', 'Parliament has risen for the day.'],
+  dust: ['Red haze out west. Dust is coming.', 'Dust storm! Roads inside it are slower as it crosses.', 'The dust has settled.'],
   lightning: ['The Build-Up’s about to break.', 'Lightning! Roads it hits are slower for a few seconds.', 'The storm has moved offshore.'],
   cyclone: ['Cyclone forming in the Coral Sea.', 'Cyclone! Roads underneath it are much slower.', 'The cyclone has blown out.'],
   blizzard: ['Cloud’s rolling in. Snow soon.', 'Blizzard! Only freeways are ploughed.', 'The blizzard has cleared.'],
@@ -279,6 +280,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       if (result === 'no-bridges') problem = 'No bridges left. Go around, or ask for more at dawn.';
       if (result === 'blocked') problem = 'Another road is in the way. Go around it.';
       if (result === 'outside') problem = 'That’s past the edge of town. It spreads as more people head out.';
+      if (result === 'rock') problem = 'You can’t build on the ranges. Go through a gap.';
       if (result === 'zoned') problem = 'That lot is set aside. Go around it.';
     } else if (tool === 'freeway') {
       const result = game.addFreeway(cell);
@@ -325,7 +327,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       };
       const cell = cellUnder(point, 0.7);
       if (cell === null || cell === strokeCell) continue;
-      const way = strokeCell === null ? [cell] : cellsBetween(strokeCell, cell, (c) => game.isWater(c) || game.zoned.has(c));
+      const way = strokeCell === null ? [cell] : cellsBetween(strokeCell, cell, (c) => game.isWater(c) || game.isRock(c) || game.zoned.has(c));
       tapped = undefined;
       for (const next of way) {
         useTool(strokeCell, next);
