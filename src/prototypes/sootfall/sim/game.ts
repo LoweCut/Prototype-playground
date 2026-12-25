@@ -59,6 +59,8 @@ const SLOWS: ReadonlySet<Zone['kind']> = new Set<Zone['kind']>(['snare', 'treacl
 const LANDING: Partial<Record<ShotKind, Extract<GameEvent, { type: 'blast' }>['tone']>> = {
   ember: 'fire', steam: 'steam', seed: 'leaf', spore: 'spore', bubble: 'water', sugar: 'sugar', spark: 'spark',
 };
+/** Share of its full health a spiny elite deals back per melee hit, so big bugs sting more. */
+const SPINES = 0.005;
 const ELITE_MODS = ['swift', 'thorned', 'ashen', 'bulky', 'sparking'] as const;
 
 interface Running { enc: Encounter; waves: SpawnGroup[][]; wave: number; delay: number }
@@ -456,7 +458,7 @@ export class Game implements GameView, Arena {
         this.heal(this.leeched, 'leech');
         this.leeched = 0;
       }
-      if (f.elite === 'thorned') this.hurtHero(2 * this.foeScale(), { x: -hit.dir.x, z: -hit.dir.z }, 0, true);
+      if (f.elite === 'thorned') this.hurtHero(f.maxHp * SPINES, { x: -hit.dir.x, z: -hit.dir.z }, 0, true);
     }
     if (direct) {
       if (m.burn > 0 && this.random() < m.burn) {
