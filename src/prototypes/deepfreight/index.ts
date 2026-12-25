@@ -177,7 +177,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     const storm = 0.75 + view.world.index * 0.12 + Math.min(0.6, (view.threat - 1) * 0.12) + view.dark * 0.15;
     sea.rough += (storm - sea.rough) * (1 - Math.exp(-dt / 4));
     if (playing) chase.update(pixel.camera, view, live, feel.offset);
-    else chase.orbit(pixel.camera, view, calm.matches ? 0 : looped, menus.current === 'captains' ? 1 : 0.7, lobbyShift(root, menus.current === 'captains'), dt);
+    else {
+      const wide = root.clientWidth > root.clientHeight, choosing = menus.current === 'captains';
+      // Beside the menu on wide screens, above it on tall ones.
+      chase.orbit(pixel.camera, view, calm.matches ? 0 : looped, choosing ? (wide ? 1 : 0.62) : wide ? 0.7 : 0.4, wide ? shift.set(0.24, 0.02) : shift.set(0, choosing ? 0.31 : 0.1), dt);
+    }
     easeColor(pixel.tint, (out) => tintFor(view, out), events.some((e) => e.type === 'stage') ? 1 : 1 - Math.exp(-dt / 0.5));
     pixel.dread.value += (Math.max(0, (view.dread - 25) / 75) - pixel.dread.value) * (1 - Math.exp(-dt / 0.6));
 
@@ -224,7 +228,3 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
 const newSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 const shift = new THREE.Vector2();
-/** Where the boat sits beside the menu: to the right on wide screens, above it on tall ones. */
-function lobbyShift(root: HTMLElement, choosing: boolean): THREE.Vector2 {
-  return root.clientWidth > root.clientHeight ? shift.set(0.24, 0.02) : shift.set(0, choosing ? 0.2 : 0.12);
-}

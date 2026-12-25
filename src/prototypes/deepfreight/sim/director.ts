@@ -51,7 +51,7 @@ export function stepDirector(sim: Sim, dt: number): void {
   lies(sim, dt);
 
   const c = sim.threat, hour = { night: 1.5, dusk: 1, dawn: 0.75, day: 0.55 }[sim.phase];
-  q.credits += 0.75 * (1 + 0.4 * c) * (1 + 0.25 * (c - 1)) * (charging ? 0.7 : hour) * sim.clockDt;
+  q.credits += 0.75 * (1 + 0.4 * c) * (1 + 0.25 * (c - 1)) * (charging ? 0.45 : hour) * sim.clockDt;
   if (sim.phase === 'night' && sim.dread >= 50 && q.trawler !== sim.day && !charging) {
     q.trawler = sim.day;
     place(sim, 'trawler', null, false);

@@ -125,7 +125,7 @@ export function createGame(options: { seed: number; captain: CaptainId; stage?: 
       } else if (poi?.kind === 'dock') dockAt();
       else if (poi && (poi.kind !== 'ring' || run.ring.phase === 'cold')) openPoi(run, poi);
       else if (poi && run.world.index < 3) {
-        boat.hull = Math.min(boat.maxHull, boat.hull + boat.maxHull * 0.2);
+        boat.hull = Math.min(boat.maxHull, boat.hull + boat.maxHull * 0.5);
         changeDread(run, -run.dread / 2);
         enterStage(run, run.world.index + 1);
       } else if (poi) {

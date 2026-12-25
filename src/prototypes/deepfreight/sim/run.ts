@@ -31,7 +31,7 @@ export interface Run extends Sim {
 const DAY = 90, DUSK = 15, CYCLE = 150, DAWN = 6;
 
 const price = (run: Run, base: number): number => Math.ceil(base * run.threat ** 1.1);
-const threatAt = (run: Run) => (1 + 0.12 * run.minutes) * 1.15 ** run.world.index;
+const threatAt = (run: Run) => (1 + 0.08 * run.minutes) * 1.15 ** run.world.index;
 
 /** Let `seconds` of clock pass: hour, light, threat, and fish going off. */
 export function passClock(run: Run, d: Derived, seconds: number): void {

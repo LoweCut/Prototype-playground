@@ -356,8 +356,8 @@ function findTarget(sim: Sim, x: number, z: number, range: number): Target | nul
     if (!targetable(m) || (m.kind === 'buoyling' && m.state === 'roam')) continue;
     for (const p of m.body ?? [m]) {
       if (p.y < -0.8) continue;
-      const dist = distTo(p, x, z) - m.r;
-      if (dist < (m.boss ? range + 10 : range) && (!best || dist < best.dist) && !blocked(sim.world, x, z, p.x, p.z)) best = { m, x: p.x, y: p.y + middle(m), z: p.z, dist };
+      const dist = distTo(p, x, z) - m.r - (m.boss ? 8 : 0); // a boss is worth a longer shot
+      if (dist < (m.boss ? range + 2 : range) && (!best || dist < best.dist) && !blocked(sim.world, x, z, p.x, p.z)) best = { m, x: p.x, y: p.y + middle(m), z: p.z, dist };
     }
   }
   return best;

@@ -13,16 +13,16 @@ export const KIND: Record<EnemyKind, Kind> = {
   lampwisp: { hull: 26, damage: 10, speed: 5.5, r: 1.1, float: 2.2, cost: 8, scrip: 2 },
   buoyling: { hull: 34, damage: 14, speed: 3.5, r: 1.1, float: 0, cost: 8, scrip: 2.5 },
   bellmaw: { hull: 44, damage: 20, speed: 3.4, r: 1.4, float: 0, cost: 12, scrip: 3 },
-  slatejaw: { hull: 70, damage: 22, speed: 2.6, r: 2, float: 0, cost: 20, scrip: 5 },
+  slatejaw: { hull: 60, damage: 18, speed: 2.6, r: 2, float: 0, cost: 20, scrip: 5 },
   stitcher: { hull: 24, damage: 13, speed: 9, r: 1.2, float: 0, cost: 10, scrip: 2.5 },
   hullmite: { hull: 18, damage: 8, speed: 8.3, r: 0.6, float: 0, cost: 9, scrip: 2 },
   tarpot: { hull: 58, damage: 9, speed: 2.4, r: 1.6, float: 0, cost: 18, scrip: 4 },
   trawler: { hull: 190, damage: 24, speed: 8.6, r: 2.4, float: 0, cost: 45, scrip: 14 },
   hush: { hull: 46, damage: 20, speed: 6.5, r: 2, float: 0.6, cost: 22, scrip: 5 },
-  bellmother: { hull: 640, damage: 18, speed: 2.4, r: 6.5, float: 0, cost: 0, scrip: 8 },
-  breakwater: { hull: 1350, damage: 20, speed: 1.8, r: 5, float: 0, cost: 0, scrip: 10 },
-  kilnworm: { hull: 1750, damage: 20, speed: 8, r: 1.8, float: 0, cost: 0, scrip: 12 },
-  consignee: { hull: 3700, damage: 20, speed: 9, r: 2, float: 0, cost: 0, scrip: 16 },
+  bellmother: { hull: 520, damage: 18, speed: 2.4, r: 6.5, float: 0, cost: 0, scrip: 8 },
+  breakwater: { hull: 700, damage: 15, speed: 1.8, r: 5, float: 0, cost: 0, scrip: 10 },
+  kilnworm: { hull: 950, damage: 17, speed: 8, r: 1.8, float: 0, cost: 0, scrip: 12 },
+  consignee: { hull: 1600, damage: 20, speed: 9, r: 2, float: 0, cost: 0, scrip: 16 },
 };
 
 export function spawn(sim: Sim, kind: EnemyKind, x: number, z: number, opts: { elite?: EliteId | null; phantom?: boolean; boss?: boolean } = {}): Mob {

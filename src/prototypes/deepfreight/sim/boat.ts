@@ -46,7 +46,7 @@ export function stepBoat(sim: Sim, d: Derived, dt: number): void {
   // Past the edge the sea leans on you, harder the further you go.
   const r = Math.hypot(boat.x, boat.z), past = r - world.radius;
   if (past > 0) {
-    const push = Math.min(30, 4 + past * 2.5) * dt;
+    const push = Math.min(60, 6 + past * 5) * dt;
     boat.vx -= (boat.x / r) * push;
     boat.vz -= (boat.z / r) * push;
   }

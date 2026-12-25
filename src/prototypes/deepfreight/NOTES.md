@@ -23,13 +23,13 @@ with the clock, never with the place. A bad cast costs time, never the fish.
 
 | Rule | Number |
 | --- | --- |
-| Threat | `c = (1 + 0.12·min) · 1.15^stage` (`min` = run clock) |
+| Threat | `c = (1 + 0.08·min) · 1.15^stage` (`min` = run clock) |
 | Enemy hull / damage | `1 + 0.7(c−1)` / `1 + 0.3(c−1)` |
 | Prices | `base · c^1.1`; fish prices rise with stage |
 | Clock | full speed moving, fighting or fishing; 12% adrift; stopped in hold, shop, menus |
 | Damage | any hit ≥ 12% of max hull also breaks a hold cell; what was there floats for 10 s |
 | Boost | 4 s of heat, then it overheats and breaks |
-| Dread | unlit night +1.6/s, lamp halves it, dock −12/s, day −3/s |
+| Dread | unlit night +1.6/s, less with a better lamp, dock −12/s, day −3/s |
 
 ## Who owns what
 
@@ -47,3 +47,9 @@ Near-unlit flat facets, no outlines on 3D, blob shadows, cream `#ffeed5` for whi
 black, torn cream foam where sea meets anything. Faces are inked 2D decals. Fish are pixel sprites. Friends
 bounce; hostiles hold still, then jerk, and their pupils shrink in one frame. Saturated `#ff0031`/`#ff617b`
 means danger and nothing else.
+
+## Balance
+
+Tuned with a headless bot that plays whole runs, reels at 70% accuracy and dodges with slow, noisy reactions.
+It should mostly sink in the second to fourth place at 10-17 minutes, and win now and then. Per place that means
+about 5 minutes, 4 pods, 6 items, and a Lift fight of 45-110 s. If you change enemy numbers, check that again.
