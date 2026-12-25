@@ -483,7 +483,15 @@ export class Game {
       const name = `${town.name} ${kind === 'suburb' ? side : extraName(kind, this.city)}`;
       if (!names.has(name)) sites.push([name, colOf(cell), rowOf(cell)]);
     }
-    return sites[Math.floor(this.random() * sites.length)] ?? null;
+    // Pick from the roomiest few so buildings don't bunch up.
+    const room = ([, col, row]: Site) => Math.min(...all.map((b) => gap(cellAt(col, row), b)));
+    sites.sort((a, b) => room(b) - room(a));
+    return sites[Math.floor(this.random() * Math.ceil(sites.length / 4))] ?? null;
+  }
+
+  /** Opened in the last few seconds. */
+  isNew(building: Building): boolean {
+    return this.clock > 0 && this.clock - building.born < 12;
   }
 
   private open([name, col, row]: Site, kind: Building['kind'], serves: Kind): void {

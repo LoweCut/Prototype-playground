@@ -11,7 +11,7 @@ import { CITIES, COLS, KINDS, PLANNED, ROWS, homeName, kindName, type City } fro
 import {
   MAP_HEIGHT, MAP_WIDTH, W, cellFrom, cellsBetween, drawBadge, drawGame, drawTerrain, type View,
 } from './draw';
-import { FULL, GRANTS, Game, NEIGHBOURS, cellAt, type GameEvent, type GrantId } from './sim';
+import { FULL, GRANTS, Game, NEIGHBOURS, cellAt, type Building, type GameEvent, type GrantId } from './sim';
 import css from './style.css?inline';
 
 type Tool = 'road' | 'freeway' | 'roundabout' | 'erase';
@@ -302,6 +302,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   const pointers = new Map<number, { x: number; y: number }>();
   let strokeCell: number | null = null;
+  /** A building pressed but not dragged from. */
+  let tapped: Building | undefined;
   let strokeFrom = { x: 0, y: 0 };
 
   const toMap = (p: { x: number; y: number }) => ({
@@ -324,6 +326,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       const cell = cellUnder(point, 0.7);
       if (cell === null || cell === strokeCell) continue;
       const way = strokeCell === null ? [cell] : cellsBetween(strokeCell, cell, (c) => game.isWater(c) || game.zoned.has(c));
+      tapped = undefined;
       for (const next of way) {
         useTool(strokeCell, next);
         strokeCell = next;
@@ -331,6 +334,12 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       view.cursor = cell;
     }
     strokeFrom = to;
+  }
+
+  /** Names can be hidden when the map's busy, so a tap says what's there. */
+  function describe({ name, kind, serves, queue, patience }: Building): string {
+    if (kind === 'suburb') return `${name}: home for ${kindName(serves, city).toLowerCase()}`;
+    return `${name}: ${count(queue.length, 'job')} in the queue, ${Math.ceil(patience)}% patience`;
   }
 
   function endStroke(): void {
@@ -345,6 +354,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     const point = { x: event.offsetX, y: event.offsetY };
     pointers.set(event.pointerId, point);
     endStroke();
+    tapped = undefined;
     if (pointers.size > 1) return; // two fingers zoom and pan
     const cell = cellUnder(point);
     if (cell === null) return;
@@ -352,6 +362,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     view.cursor = strokeCell = cell;
     strokeFrom = point;
     if (tool !== 'road') useTool(null, cell);
+    else tapped = game.buildings.get(cell);
   });
   canvas.addEventListener('pointermove', (event) => {
     const point = { x: event.offsetX, y: event.offsetY };
@@ -373,6 +384,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   canvas.addEventListener('lostpointercapture', (event) => {
     pointers.delete(event.pointerId);
     endStroke();
+    if (tapped && mode === 'playing') say(describe(tapped));
+    tapped = undefined;
     if (event.pointerType !== 'mouse') view.cursor = null;
   });
   canvas.addEventListener('pointerleave', () => {
@@ -495,7 +508,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     show(
       panel(
         'Pick a city',
-        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. The more orders come in, the further the city spreads. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
+        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at each place: solid markers need someone, outlined ones have someone on the way. Leave jobs too long and the place loses patience. If any place runs out, the game’s over.'),
         legend(),
         cards,
         ...(PLANNED.length > 0 ? [el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`)] : []),
@@ -519,7 +532,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
         'Paused',
         el('p', {}, `${city.name}, day ${game.day}. ${count(game.trips, 'trip')} so far.`),
         legend(city),
-        el('p', { className: 'arvo-peak__note' }, 'Pinch or scroll to zoom. Keys: 1 to 4 pick a tool, P pauses.'),
+        el('p', { className: 'arvo-peak__note' }, 'Tap a building to see what it is. Pinch or scroll to zoom. Keys: 1 to 4 pick a tool, P pauses.'),
         el(
           'div',
           { className: 'arvo-peak__actions' },
