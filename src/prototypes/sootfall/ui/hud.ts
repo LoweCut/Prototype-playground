@@ -268,7 +268,7 @@ export class Hud {
   private fillKeepsake(node: HTMLElement, item: Item | null, i: number): void {
     const def = item ? ITEMS[item.def] : null;
     node.querySelector('.sootfall__slot-picture')!.replaceChildren(item ? this.act.thumb(item.def) : icon(Sparkles, 20));
-    node.querySelector('.sootfall__slot-name')!.textContent = def?.name ?? `Keepsake ${i + 1}`;
+    node.querySelector('.sootfall__slot-name')!.textContent = def?.name ?? 'Empty';
     const cost = def?.kind === 'keepsake' && def.glow > 0 ? `${def.glow}` : '';
     node.querySelector('.sootfall__cost')!.textContent = cost;
     node.classList.toggle('sootfall__slot--empty', !item);

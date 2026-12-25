@@ -1,9 +1,25 @@
 import { el } from '../../../lib/dom';
 import { TILE, type GameView, type Level } from '../types';
 
-const SIZE = 192; // backing pixels; CSS decides how big it looks
-const PX = 5.2; // backing pixels per world unit
+const SIZE = 64; // backing pixels, shown twice as big so they match the game's
+const PX = 1.75; // backing pixels per world unit
 const SIGHT = 9; // world units revealed around the hero
+
+/** Paint a pocket-watch part pixel by pixel. `lit` runs from 1 at the top left to -1; `tick` marks the hours. */
+function circle(colour: (distance: number, lit: number, tick: boolean) => string | null): HTMLCanvasElement {
+  const canvas = el('canvas', { width: SIZE, height: SIZE });
+  const c = canvas.getContext('2d');
+  if (!c) return canvas;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const dx = x + 0.5 - SIZE / 2, dy = y + 0.5 - SIZE / 2, d = Math.hypot(dx, dy);
+    const hour = (Math.atan2(dy, dx) / Math.PI) * 6;
+    const fill = colour(d, -(dx + dy) / (d * Math.SQRT2 || 1), Math.abs(hour - Math.round(hour)) < 0.09);
+    if (!fill) continue;
+    c.fillStyle = fill;
+    c.fillRect(x, y, 1, 1);
+  }
+  return canvas;
+}
 
 /** Small round map: only what the hero has walked near, turned so that up matches the screen. */
 export class Minimap {
@@ -12,6 +28,13 @@ export class Minimap {
   private level: Level | null = null;
   private seen = new Uint8Array(0);
   private wait = 0;
+  private readonly face = circle((d) => (d < SIZE / 2 ? '#000' : null));
+  private readonly rim = circle((d, lit, tick) => {
+    if (d > SIZE / 2 || d < SIZE / 2 - 6) return null;
+    if (d > SIZE / 2 - 1.2 || d < SIZE / 2 - 5) return '#140d17';
+    if (tick) return '#6e4d25';
+    return lit > 0.55 ? '#ffd27a' : lit > -0.3 ? '#b98a3e' : '#8a6430';
+  });
 
   constructor() {
     this.canvas.setAttribute('role', 'img');
@@ -65,12 +88,12 @@ export class Minimap {
         const n = j * level.cols + i;
         if (!this.seen[n] || level.cells[n] === 0) continue;
         ctx.fillStyle = level.cells[n] === 1 ? '#6d5a70' : '#352739';
-        ctx.fillRect(i * TILE, j * TILE, TILE + 0.15, TILE + 0.15);
+        ctx.fillRect(i * TILE, j * TILE, TILE + 0.3, TILE + 0.3);
       }
     }
 
     ctx.strokeStyle = '#d8a46a';
-    ctx.lineWidth = 0.6;
+    ctx.lineWidth = 0.8;
     ctx.setLineDash([1.2, 1.2]);
     ctx.beginPath();
     let pen = false;
@@ -111,17 +134,22 @@ export class Minimap {
     for (const foe of view.foes) {
       if (foe.state === 'dying' || !this.isSeen(level, foe.at.x, foe.at.z)) continue;
       ctx.beginPath();
-      ctx.arc(foe.at.x, foe.at.z, foe.id === 'samovar' ? 2 : 0.75, 0, Math.PI * 2);
+      ctx.arc(foe.at.x, foe.at.z, foe.id === 'samovar' ? 2.4 : 1, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#fff3d6';
     ctx.strokeStyle = '#1b131e';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(SIZE / 2, SIZE / 2, 7, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.rect(SIZE / 2 - 2, SIZE / 2 - 2, 4, 4);
     ctx.stroke();
+    ctx.fill();
+    ctx.drawImage(this.rim, 0, 0);
+    // Everything outside the watch case goes.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(this.face, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
   }
 }

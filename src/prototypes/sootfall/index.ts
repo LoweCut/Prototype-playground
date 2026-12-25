@@ -20,6 +20,7 @@ import css from './style.css?inline';
 import { Thumbs } from './thumbs';
 import type { Controls, GameEvent, Station, Vec } from './types';
 import { Input } from './ui/input';
+import { dress } from './ui/skin';
 import { Ui } from './ui/ui';
 import { View } from './view';
 
@@ -48,6 +49,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
   }
 
   const root = el('div', { className: 'sootfall' }, canvas);
+  dress(root, signal);
   stage.append(root);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const saved = load();

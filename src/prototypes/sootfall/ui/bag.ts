@@ -144,7 +144,7 @@ export class Bag {
     const def = ITEMS[item.def];
 
     const head = div(
-      'detail-head',
+      `detail-head sootfall__rarity--${item.rarity}`,
       this.act.thumb(item.def),
       div(
         'detail-title',

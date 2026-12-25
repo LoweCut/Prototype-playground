@@ -227,7 +227,7 @@ export class Ui {
       div(
         'label sootfall__pause-card',
         el('h2', {}, 'Paused'),
-        div('actions', resume, ...(inHub ? [] : [restart, leave]), quit),
+        div('actions', resume, ...(inHub ? [] : [leave, restart]), quit),
         div('switches', toggle('Sound', 'sound'), toggle('Screen shake', 'shake')),
         el('h3', {}, 'Controls'),
         this.controls(),
