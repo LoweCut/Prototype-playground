@@ -195,10 +195,18 @@ function needle(): HTMLCanvasElement {
     box(11, 11, 2, 2, PAL.coal);
   });
 }
+/** White inside a heavy dark edge: one or the other stands out on every floor, light or dark. */
 function aim(): HTMLCanvasElement {
-  return draw(15, 15, (box) => {
-    for (const [x, y, w, h] of [[6, 0, 3, 5], [6, 10, 3, 5], [0, 6, 5, 3], [10, 6, 5, 3]] as const) { box(x, y, w, h, INK); box(x + 1, y + 1, w - 2, h - 2, CARD); }
-    box(6, 6, 3, 3, INK); box(7, 7, 1, 1, PAL.flame);
+  return draw(23, 23, (box) => {
+    const mark: [number, number][] = [];
+    for (let y = 0; y < 23; y++) for (let x = 0; x < 23; x++) {
+      const dx = Math.abs(x - 11), dy = Math.abs(y - 11), d = Math.hypot(dx, dy);
+      const ring = d > 6.4 && d < 8.4 && Math.min(dx, dy) > 2;
+      const arm = Math.min(dx, dy) < 1.5 && Math.max(dx, dy) >= 5 && Math.max(dx, dy) <= 10;
+      if (ring || arm || d < 1.5) mark.push([x, y]);
+    }
+    for (const [x, y] of mark) box(x - 1, y - 1, 3, 3, INK);
+    for (const [x, y] of mark) box(x, y, 1, 1, 0xffffff);
   });
 }
 
