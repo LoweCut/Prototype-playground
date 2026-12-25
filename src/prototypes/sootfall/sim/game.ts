@@ -67,7 +67,7 @@ const LANDING: Partial<Record<ShotKind, Extract<GameEvent, { type: 'blast' }>['t
   ember: 'fire', steam: 'steam', seed: 'leaf', spore: 'spore', bubble: 'water', sugar: 'sugar', spark: 'spark',
 };
 /** Share of its full health a spiny elite deals back per melee hit, so big bugs sting more. */
-const SPINES = 0.005;
+const SPINES = 0.02;
 const ELITE_MODS = ['swift', 'thorned', 'ashen', 'bulky', 'sparking'] as const;
 
 /** Into the bag; past the cap, the weakest common is melted into the purse. Returns the cinders it made. */
