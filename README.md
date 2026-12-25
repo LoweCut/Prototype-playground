@@ -36,7 +36,7 @@ A prototype fills the whole window; the library adds no header. Put
 if it has no menu) and on its opening and end screens, so there's always a way
 back. Keep things clear of a phone's notch with `--edge-top`.
 
-`src/prototypes/drift` is a working example, and `src/shell/types.ts` documents
+`src/prototypes/arvo-peak` is a working example, and `src/shell/types.ts` documents
 the format.
 
 ## Publishing
