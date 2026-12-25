@@ -2,6 +2,7 @@ import { ArrowRight, CircleAlert, List, Pause, Play, RotateCcw } from 'lucide';
 import * as THREE from 'three';
 import { el } from '../../lib/dom';
 import { icon } from '../../lib/icon';
+import { libraryLink } from '../../lib/library';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import { Sound } from './audio';
@@ -192,6 +193,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
       times,
       ghostSlot,
       start,
+      libraryLink(),
       settings(),
       controls(),
     );
@@ -246,6 +248,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
         button('Resume', Play, resume, true),
         button('Restart', RotateCcw, () => begin()),
         button('Change route', List, showMenu),
+        libraryLink(),
       ),
       settings(),
       controls(),
@@ -300,6 +303,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
             })]
           : []),
         button('Change route', List, showMenu),
+        libraryLink(),
       ),
     );
     enter();

@@ -52,7 +52,7 @@
 }
 
 .counter-88__status {
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top));
   left: calc(12px + env(safe-area-inset-left));
   padding: 8px 12px;
 }
@@ -79,7 +79,7 @@
 
 .counter-88__tools {
   position: absolute;
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top));
   right: calc(12px + env(safe-area-inset-right));
   display: flex;
   gap: 8px;
@@ -226,7 +226,7 @@
   display: flex;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom))
     calc(16px + env(safe-area-inset-left));
 }
 

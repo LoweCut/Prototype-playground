@@ -17,7 +17,10 @@ export interface MountContext {
 /** `src/prototypes/<slug>/index.ts`. Loaded only when the prototype is opened. */
 export interface PrototypeModule {
   /**
-   * Render into `stage`. Everything that outlives the DOM (animation frames,
+   * Render into `stage`, which fills the window with nothing around it. Include a `libraryLink()`
+   * (src/lib/library.ts) in the pause menu, or wherever controls live, so people can leave.
+   *
+   * Everything that outlives the DOM (animation frames,
    * timers, observers, window listeners) must stop when `signal` aborts or in
    * the returned function.
    */

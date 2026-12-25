@@ -26,17 +26,18 @@ export default {
 } satisfies PrototypeMeta;
 `,
   'style.css': `.${slug} {
-  padding: 24px var(--edge-right) var(--edge-bottom) var(--edge-left);
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
 }
 `,
   'index.ts': `import { el } from '../../lib/dom';
+import { libraryLink } from '../../lib/library';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import css from './style.css?inline';
 
 export function mount(stage: HTMLElement, { signal }: MountContext): void {
   useStyles(css, signal);
-  stage.append(el('div', { className: '${slug}' }, el('p', {}, 'Start here.')));
+  stage.append(el('div', { className: '${slug}' }, el('p', {}, 'Start here.'), libraryLink()));
 }
 `,
 };

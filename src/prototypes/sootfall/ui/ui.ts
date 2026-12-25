@@ -2,6 +2,7 @@ import { ArrowRight, ChevronDown, Flame, House, Lamp, LogOut, MessageCircle, Pla
 import { el } from '../../../lib/dom';
 import { setBusy } from '../../../lib/feedback';
 import { icon } from '../../../lib/icon';
+import { libraryLink } from '../../../lib/library';
 import type { DefId, GameEvent, GameView, ItemKind, Station, UpgradeId } from '../types';
 import { Bag } from './bag';
 import { button, clock, div, makeThumbs } from './dom';
@@ -150,6 +151,7 @@ export class Ui {
       fresh.addEventListener('click', start(true));
       actions.append(fresh);
     }
+    actions.append(libraryLink('sootfall__btn'));
     const best = info.bestTime === null ? [] : [el('p', { className: 'sootfall__best' }, `Best descent ${clock(info.bestTime)}`)];
     this.title.replaceChildren(
       div(
@@ -227,7 +229,7 @@ export class Ui {
       div(
         'label sootfall__pause-card',
         el('h2', {}, 'Paused'),
-        div('actions', resume, ...(inHub ? [] : [leave, restart]), quit),
+        div('actions', resume, ...(inHub ? [] : [leave, restart]), quit, libraryLink('sootfall__btn')),
         div('switches', toggle('Sound', 'sound'), toggle('Screen shake', 'shake')),
         el('h3', {}, 'Controls'),
         this.controls(),
@@ -307,7 +309,7 @@ export class Ui {
         el('h2', {}, won ? 'The lamps hold' : 'Snuffed out'),
         el('p', {}, won ? `${view.level.name} is warm again. Below it lies ${biomeAt(view.threat + 1).name}.` : 'The ash settles. You keep everything you found.'),
         el('dl', { className: 'sootfall__stats' }, ...rows.map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))),
-        div('actions', home, again),
+        div('actions', home, again, libraryLink('sootfall__btn')),
       ),
     );
     this.setMode('end');

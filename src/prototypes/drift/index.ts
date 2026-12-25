@@ -1,6 +1,7 @@
 import { Pause, Play, Wind } from 'lucide';
 import { el } from '../../lib/dom';
 import { icon, setIcon } from '../../lib/icon';
+import { libraryLink } from '../../lib/library';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import css from './style.css?inline';
@@ -91,7 +92,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   stage.append(
     canvas,
-    el('div', { className: 'drift__controls' }, playButton, speedControl, scatterButton),
+    el('div', { className: 'drift__controls' }, playButton, speedControl, scatterButton, libraryLink()),
   );
 
   function createDot(): Dot {

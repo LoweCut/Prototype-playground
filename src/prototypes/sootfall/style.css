@@ -148,7 +148,7 @@
   cursor: var(--skin-needle) 0 0, auto;
 }
 
-.sootfall__ui :is(button, summary, label, input) {
+.sootfall__ui :is(a, button, summary, label, input) {
   cursor: var(--skin-needle) 0 0, pointer;
 }
 
@@ -258,7 +258,7 @@
 .sootfall__hud {
   position: absolute;
   isolation: isolate;
-  inset: 0;
+  inset: env(safe-area-inset-top) 0 0;
 }
 
 .sootfall__hud button {
@@ -1031,7 +1031,7 @@
   display: flex;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 12px var(--edge-right) var(--edge-bottom) var(--edge-left);
+  padding: calc(12px + env(safe-area-inset-top)) var(--edge-right) var(--edge-bottom) var(--edge-left);
   pointer-events: auto;
 }
 
@@ -1268,7 +1268,7 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
-  padding: 8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
     calc(8px + env(safe-area-inset-left));
   background: rgb(20 13 24 / 0.72);
   pointer-events: auto;

@@ -5,6 +5,7 @@ import {
 } from 'lucide';
 import { el } from '../../lib/dom';
 import { icon } from '../../lib/icon';
+import { libraryLink } from '../../lib/library';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import { Sound } from './audio';
@@ -561,7 +562,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       cards.append(card);
     }
     if (!scene) {
-      return show(panel('3D isn’t available', el('p', {}, 'Arvo Peak draws its cities with WebGL, which this browser has turned off or doesn’t support. Try another browser, or turn on hardware acceleration in its settings.')));
+      return show(panel('3D isn’t available', el('p', {}, 'Arvo Peak draws its cities with WebGL, which this browser has turned off or doesn’t support. Try another browser, or turn on hardware acceleration in its settings.'), libraryLink()));
     }
     takePictures(pictures);
     show(
@@ -569,6 +570,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
         'Pick a city',
         el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at each place: solid markers need someone, outlined ones have someone on the way. Leave jobs too long and the place loses patience. If any place runs out, the game’s over.'),
         legend(),
+        libraryLink('arvo-peak__leave'),
         cards,
         ...(PLANNED.length > 0 ? [el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`)] : []),
       ),
@@ -599,6 +601,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
           soundButton,
           action('', RotateCcw, 'Restart', () => start(city)),
           action('', MapIcon, 'Change city', showMenu),
+          libraryLink(),
         ),
       ),
     );
@@ -655,6 +658,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
           { className: 'arvo-peak__actions' },
           action('btn--primary', RotateCcw, 'Try again', () => start(city)),
           action('', Building2, 'Change city', showMenu),
+          libraryLink(),
         ),
       ),
     );

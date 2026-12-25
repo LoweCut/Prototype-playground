@@ -127,7 +127,7 @@ export class Input {
     }
     if (mode !== 'play') return;
     // Someone tabbing round the HUD gets to press what they've focused.
-    if ((code === 'Space' || code === 'Enter') && target?.matches('button:focus-visible')) return;
+    if ((code === 'Space' || code === 'Enter') && target?.matches(':is(button, a):focus-visible')) return;
 
     if (MOVE[code] || HELD[code] || code === 'Space') {
       e.preventDefault();
@@ -259,7 +259,7 @@ export class Input {
       // Menus: the d-pad walks the visible buttons and A presses one.
       const step = (hit(13) || hit(15) ? 1 : 0) - (hit(12) || hit(14) ? 1 : 0);
       if (step) {
-        const all = [...(this.touch.parentElement?.querySelectorAll<HTMLElement>('button:not(:disabled), input') ?? [])]
+        const all = [...(this.touch.parentElement?.querySelectorAll<HTMLElement>('button:not(:disabled), input, a[href]') ?? [])]
           .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('[inert]'));
         const at = all.indexOf(document.activeElement as HTMLElement);
         all[(at + step + all.length) % all.length]?.focus({ focusVisible: true } as FocusOptions);
