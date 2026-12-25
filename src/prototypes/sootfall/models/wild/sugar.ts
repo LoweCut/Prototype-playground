@@ -86,8 +86,27 @@ const tongsman: RigBuilder = (body, t) => {
       grip.position.set(0, 0.55 + bob + open * 0.4 - shut * 0.08, 0.2 - open * 0.25 + shut * 0.4);
       grip.rotation.set(-open * 0.25 + (stun ? 0.45 : 0), 0, 0);
       grip.scale.set(1, 1, 1 + shut * 0.3);
-      tl.rotation.set(0, spread, 0);
-      tr.rotation.set(0, -spread, 0);
+      let gape = spread;
+      // Dipping: tongs low and trailing, then carried wide open behind the dash.
+      if (p.move === 'dip' && (p.state === 'windup' || p.state === 'attack')) {
+        const low = p.state === 'windup' ? smooth(p.k * 1.5) : 1;
+        const run = p.state === 'attack' ? 1 : 0;
+        torso.rotation.x = low * (run ? 0.4 : 0.25);
+        torso.position.set(0, -low * 0.12, -low * 0.15 * (1 - run));
+        grip.position.set(0, 0.55 - low * 0.3, 0.2 + run * 0.3);
+        grip.rotation.set(low * 0.12, 0, 0);
+        grip.scale.set(1, 1, 1 + run * 0.2);
+        gape = 0.1 + low * 0.7;
+      // Splintering: a lump held high in the jaws and squeezed until it goes.
+      } else if (p.move === 'splinter' && p.state === 'windup') {
+        const up = smooth(p.k * 1.6);
+        grip.position.set(0, 0.55 + up * 0.85, 0.2 - up * 0.15);
+        grip.rotation.set(-up * 0.8, 0, 0);
+        torso.rotation.x = -up * 0.4;
+        gape = 0.75 - smooth(p.k) * 0.55 + (p.calm ? 0 : Math.sin(p.time * 28) * 0.04 * p.k);
+      }
+      tl.rotation.set(0, gape, 0);
+      tr.rotation.set(0, -gape, 0);
       head.rotation.set(-open * 0.2 + shut * 0.15, Math.sin(p.time * 1.4 + p.foe.uid) * 0.15 * (1 - p.wind), 0);
     },
   };
@@ -178,6 +197,27 @@ const prismite: RigBuilder = (body, t) => {
       cluster.rotation.set(aimed * 0.6, 0, shake);
       cluster.scale.setScalar(1 + up * 0.2 - down * 0.08 + (p.calm ? 0 : Math.sin(p.time * 2.5 + p.foe.uid) * 0.02));
       glint.material.color.setScalar(p.state === 'dying' ? 0.4 : 0.8 + up * 0.8);
+      const busy = p.state === 'windup' || p.state === 'attack';
+      // Blooming: tipped up on its tail with both stampers held wide to the sky.
+      if (p.move === 'bloom' && busy) {
+        const high = p.state === 'windup' ? smooth(p.k * 1.3) : 1 - p.hit;
+        torso.rotation.x = -high * 0.7;
+        torso.position.set(0, high * 0.25, -high * 0.1);
+        front.position.set(0, 0.32 + high * 0.5, 0.18);
+        front.rotation.set(-high * 1.5, 0, 0);
+        cluster.rotation.set(-high * 0.3, high * Math.PI * 0.5, 0);
+      }
+      // Shivering: flat to the floor, back swelling, then thrown open.
+      if (p.move === 'shiver' && busy) {
+        const low = p.state === 'windup' ? smooth(p.k * 1.4) : 0;
+        const burst = p.state === 'attack' ? 1 - p.k : 0;
+        torso.position.set(0, -low * 0.14 + burst * 0.2, 0);
+        torso.rotation.set(low * 0.12, 0, p.calm ? 0 : Math.sin(p.time * 26) * 0.08 * low);
+        front.rotation.set(0, 0, 0);
+        front.position.set(0, 0.32 - low * 0.08, 0.22);
+        cluster.rotation.set(0, 0, 0);
+        cluster.scale.setScalar(1 + low * 0.55 - (p.state === 'attack' ? 0.25 : 0));
+      }
     },
   };
 };
@@ -400,6 +440,33 @@ const queen: RigBuilder = (body, t) => {
           lx -= wide * 0.3; rx -= wide * 0.3;
           y += windup ? -wide * 0.18 : 0;
           if (state === 'recover') { roll += Math.sin(time * 5) * 0.09 * hit; headY = Math.sin(time * 7) * 0.5 * hit; }
+          break;
+        }
+        case 'brittle': {
+          // Both ladles up, a slam for the first tiles and a second for the rest.
+          const again = attack ? clamp01((p.foe.time - 0.6) / 0.25) : 1;
+          const up = windup ? smooth(k * 1.3) : attack ? Math.sin(Math.PI * again) * 0.7 : 0;
+          const slam = attack ? (again >= 1 ? 1 : 1 - Math.sin(Math.PI * again)) : state === 'recover' ? hit : 0;
+          lx += -up * 1.5 + slam * 0.55; rx += -up * 1.5 + slam * 0.55;
+          lo = ro = up * 0.15 + slam * 0.25;
+          y += up * 0.5 - slam * 0.35;
+          pitch = -up * 0.22 + slam * 0.2;
+          headX += -up * 0.2 + slam * 0.3;
+          heat = slam * 0.4;
+          break;
+        }
+        case 'glass': {
+          // Gathers to her chest, then flicks the shards out wave by wave.
+          const gather = windup ? smooth(k) : 0;
+          const flick = attack ? 1 - clamp01((p.foe.time % 0.6) * 3.5) : 0;
+          const open = attack ? 1 : state === 'recover' ? hit : 0;
+          lo = ro = -gather * 0.45 + open * 0.55 + flick * 0.35;
+          lx += -gather * 0.8 - open * 0.4 - flick * 0.4; rx += -gather * 0.8 - open * 0.4 - flick * 0.4;
+          pitch = gather * 0.2 - open * 0.15 + flick * 0.1;
+          headX += gather * 0.4 - open * 0.2;
+          swell += gather * 0.12;
+          heat = gather + flick * 0.5;
+          roll += windup ? jitter * 0.025 * k : 0;
           break;
         }
         case 'roar': {

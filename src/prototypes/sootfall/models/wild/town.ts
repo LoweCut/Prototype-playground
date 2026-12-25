@@ -81,6 +81,20 @@ const snuffer: RigBuilder = (body, t) => {
       const level = Math.max(wind, thrust);
       lance.position.set(0.3 - level * 0.14, 0.45 + breath + level * 0.06 - spent * 0.1, 0.2 - wind * 0.3 + thrust * 0.22 + spent * 0.14);
       lance.rotation.set(-0.28 * (1 - level) * (1 - spent) + spent * 0.3 - shy * 0.2 + reel * 0.6, -0.04 * (1 - level), 0);
+      if (p.move === 'snuffdown' && p.state !== 'chase') {
+        // Lifted high overhead, then clapped to the floor in front.
+        const up = p.state === 'windup' ? wind : 0;
+        const down = p.state === 'attack' ? 1 : p.state === 'recover' ? spent : 0;
+        lance.position.set(0.16, 0.45 + up * 0.55 - down * 0.12, 0.2 - up * 0.2 + down * 0.3);
+        lance.rotation.set(-up * 1.25 + down * 0.45, 0, 0);
+        chest.rotation.x = -up * 0.55 + down * 0.5;
+      } else if (p.move === 'wicksweep' && p.state !== 'chase') {
+        // Wound right round to one side, then dragged across the front.
+        const swing = p.state === 'windup' ? wind * 1.6 : p.state === 'attack' ? 1.6 - out(p.k * 2) * 3 : -1.4 * spent;
+        lance.rotation.set(0.15, swing, 0);
+        bug.rotation.y = swing * 0.3;
+      }
+      if (p.move !== 'wicksweep' || p.state === 'chase') bug.rotation.y = 0;
     },
   };
 };
@@ -168,6 +182,17 @@ const clinker: RigBuilder = (body, t) => {
       // The glow swells out through the joints as it heats up.
       const heat = p.state === 'windup' ? smooth(p.k) : p.state === 'attack' ? 1 : 0;
       core.scale.setScalar(1 + heat * 0.09);
+      if (p.move === 'heatpop' && (p.state === 'windup' || p.state === 'attack')) {
+        // Plates lift and the whole back puffs up with heat.
+        const swell = p.state === 'windup' ? smooth(p.k) : 1 - p.k;
+        shell.position.y = 0.14 + swell * 0.28;
+        shell.scale.set(1 + swell * 0.3, 1 + swell * 0.45, 1 + swell * 0.15);
+        head.rotation.x = -swell * 0.5;
+      } else shell.position.y = 0.14;
+      if (p.move === 'coalshake' && p.state === 'windup' && !p.calm) {
+        louse.rotation.z = Math.sin(p.time * 24) * 0.22 * p.k;
+        shell.position.y = 0.14 + p.k * 0.1;
+      }
     },
   };
 };

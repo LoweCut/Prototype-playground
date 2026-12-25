@@ -5,6 +5,7 @@ import {
   aim, along, angleTo, approach, away, circle, deg, dist, go, halt, inSight, loiter, may, open, rest, set, toHero, turn,
   type Brain, type Species,
 } from '../brain';
+import { vary, type Habits, type Twist } from '../twist';
 
 // ---------- Trowelback ----------
 
@@ -85,6 +86,181 @@ const spit: Brain = (foe, arena, dt) => {
   } else rest(foe, 2 + arena.random());
 };
 
+// ---------- Things that take root ----------
+
+const disc = (at: Vec, size: number) => ({ at, shape: 'circle' as const, facing: 0, size, width: 0 });
+const lane = (at: Vec, facing: number, size: number, width: number) => ({ at, shape: 'line' as const, facing, size, width });
+const fan = (at: Vec, facing: number, size: number, angle: number) => ({ at, shape: 'cone' as const, facing, size, width: deg(angle) });
+const mark = (foe: Foe, at: Vec): void => { foe.mem.tx = at.x; foe.mem.tz = at.z; };
+const marked = (foe: Foe): Vec => ({ x: foe.mem.tx!, z: foe.mem.tz! });
+
+/** A burr that leaps onto your spot and stays prickly there. */
+const burrhop: Twist = {
+  name: 'burrhop', near: 1.2, far: 3.5, odds: 0.4, windup: 0.75, active: 0.5, recover: 1, commit: 0.5,
+  lock: (foe, arena, left) => {
+    mark(foe, arena.clearLine(foe.at, arena.hero.at) ? arena.hero.at : foe.at);
+    arena.warn(foe, { ...disc(marked(foe), 0.7), time: left });
+  },
+  hit: (foe) => { foe.mem.hop = Math.min(10, dist(foe.at, marked(foe)) / 0.32); },
+  during: (foe, arena) => {
+    if (foe.time < 0.32) {
+      foe.mem.y = Math.sin((foe.time / 0.32) * Math.PI) * 1.1;
+      if (dist(foe.at, marked(foe)) > 0.2) go(foe, angleTo(foe.at, marked(foe)), foe.mem.hop!);
+      return false;
+    }
+    arena.strike(foe, disc(marked(foe), 0.7), 7, 3);
+    arena.zone('thorn', marked(foe), 0.6, 2);
+    arena.emit({ type: 'blast', at: marked(foe), radius: 0.7, tone: 'leaf' });
+    return true;
+  },
+};
+
+/** A fat bead of dew shaken off the leaves: it slows you for the dust that follows. */
+const dewbead: Twist = {
+  name: 'dewbead', near: 2.5, far: 9.5, odds: 0.45, windup: 0.7, active: 0.25, recover: 0.8,
+  hit: (foe, arena) => arena.lob(foe, { kind: 'bubble', to: { ...arena.hero.at }, time: 0.9, blast: 1.1, damage: 8, leaves: { kind: 'puddle', radius: 1.1, seconds: 3 } }),
+};
+
+/** Bursts, and one seed goes straight up to come down and root in the crater. */
+const seedpop: Twist = {
+  name: 'seedpop', far: 2, odds: 0.5, windup: 0.8, active: 0.15, recover: 0.7,
+  start: (foe, arena) => {
+    mark(foe, foe.at);
+    arena.warn(foe, { ...disc(foe.at, 1.6), time: foe.span });
+  },
+  hit: (foe, arena) => {
+    arena.strike(foe, disc(marked(foe), 1.6), 14, 8);
+    arena.emit({ type: 'blast', at: marked(foe), radius: 1.6, tone: 'leaf' });
+    arena.lob(foe, { kind: 'seed', to: marked(foe), time: 1.1, blast: 0.9, damage: 6, leaves: { kind: 'thorn', radius: 0.9, seconds: 2.5 } });
+    foe.mem.boom = 1;
+    foe.hp = 0;
+  },
+};
+
+const HEDGE = 0.8;
+const hedgeAt = (foe: Foe, i: number): Vec => along(marked(foe), foe.facing + Math.PI / 2, (i - 1) * 1.5);
+/** Grows a short hedge between you and itself: go round the end of it. */
+const hedge: Twist = {
+  name: 'hedge', near: 2, far: 7, odds: 0.45, windup: 0.9, active: 0.3, recover: 0.9, commit: 0.55,
+  lock: (foe, arena, left) => {
+    mark(foe, along(foe.at, foe.facing, Math.min(3, dist(foe.at, arena.hero.at) * 0.6)));
+    for (let i = 0; i < 3; i++) arena.warn(foe, { ...disc(hedgeAt(foe, i), HEDGE), time: left });
+  },
+  hit: (foe, arena) => {
+    for (let i = 0; i < 3; i++) {
+      const at = hedgeAt(foe, i);
+      if (!foe.mem.done && arena.strike(foe, disc(at, HEDGE), 6, 4)) foe.mem.done = 1;
+      arena.zone('thorn', at, HEDGE, 3);
+      arena.emit({ type: 'blast', at, radius: HEDGE, tone: 'leaf' });
+    }
+  },
+};
+
+const penAt = (foe: Foe, i: number): Vec => along(marked(foe), foe.facing + (i - 1) * 0.95, 2);
+/** Knife in the soil, and shoots come up behind you: don't back away, go sideways or in. */
+const rootpen: Twist = {
+  name: 'rootpen', near: 1, far: 3.6, odds: 0.3, windup: 0.85, active: 0.3, recover: 0.7, rest: 0.2, commit: 0.55,
+  lock: (foe, arena, left) => {
+    mark(foe, arena.hero.at);
+    for (let i = 0; i < 3; i++) arena.warn(foe, { ...disc(penAt(foe, i), 0.9), time: left });
+  },
+  hit: (foe, arena) => {
+    for (let i = 0; i < 3; i++) {
+      const at = penAt(foe, i);
+      if (!foe.mem.done && arena.strike(foe, disc(at, 0.9), 18, 3)) foe.mem.done = 1;
+      arena.zone('thorn', at, 0.9, 3);
+      arena.emit({ type: 'blast', at, radius: 0.9, tone: 'leaf' });
+    }
+  },
+};
+
+const LATE = 0.9;
+/** A pound, then a bigger crop from the same hole: wait for the second beat before stepping in. */
+const latecrop: Twist = {
+  name: 'latecrop', far: 3.4, odds: 0.25, windup: 0.95, active: LATE + 0.1, recover: 1.4, commit: 0.6,
+  lock: (foe, arena, left) => {
+    mark(foe, along(foe.at, foe.facing, 1.9));
+    arena.warn(foe, { ...disc(marked(foe), 1.4), time: left });
+    arena.warn(foe, { ...disc(marked(foe), 2.2), time: left + LATE });
+  },
+  hit: (foe, arena) => {
+    arena.strike(foe, disc(marked(foe), 1.4), 21, 6);
+    arena.emit({ type: 'blast', at: marked(foe), radius: 1.4, tone: 'dust' });
+  },
+  during: (foe, arena) => {
+    if (foe.mem.done || foe.time < LATE) return;
+    foe.mem.done = 1;
+    arena.strike(foe, disc(marked(foe), 2.2), 19, 9);
+    arena.emit({ type: 'blast', at: marked(foe), radius: 2.2, tone: 'leaf' });
+    arena.zone('thorn', marked(foe), 1.5, 1.8);
+  },
+};
+
+// ---------- Their own ----------
+
+const PLOUGH = 10, SPROUT = 0.6;
+const furrowAt = (foe: Foe, i: number): Vec => along(marked(foe), foe.facing, ((i + 1) / 3) * foe.mem.len!);
+/** Ploughs straight through; the turned soil comes up in thorns a moment later, so don't cross it. */
+const furrow: Twist = {
+  name: 'furrow', near: 1.8, far: 5.5, odds: 0.35, windup: 0.95, active: 1.4, recover: 1.3, commit: 0.6,
+  lock: (foe, arena, left) => {
+    let len = 0;
+    while (len < 5.5 && arena.clearLine(foe.at, along(foe.at, foe.facing, len + foe.radius + 0.25))) len += 0.25;
+    foe.mem.len = len;
+    mark(foe, foe.at);
+    arena.warn(foe, { ...lane(foe.at, foe.facing, len + 0.6, 1.1), time: left });
+    for (let i = 0; i < 3; i++) arena.warn(foe, { ...disc(furrowAt(foe, i), 0.75), time: left + len / PLOUGH + SPROUT });
+  },
+  hit: () => {},
+  during: (foe, arena) => {
+    const run = foe.mem.len! / PLOUGH;
+    if (foe.time < run) {
+      go(foe, foe.facing, PLOUGH);
+      if (!foe.mem.done && arena.strike(foe, lane(foe.at, foe.facing, 0.6, 1.1), 18, 8)) foe.mem.done = 1;
+      return false;
+    }
+    halt(foe);
+    if (foe.time < run + SPROUT) return false;
+    let pricked = false;
+    for (let i = 0; i < 3; i++) {
+      const at = furrowAt(foe, i);
+      if (!pricked) pricked = arena.strike(foe, disc(at, 0.75), 9, 3);
+      arena.zone('thorn', at, 0.75, 3);
+      arena.emit({ type: 'blast', at, radius: 0.75, tone: 'leaf' });
+    }
+    return true;
+  },
+};
+
+/** Three seeds sown behind you: come forward before they close the way back. */
+const hedgerow: Twist = {
+  name: 'hedgerow', near: 2.5, far: 9, odds: 0.3, windup: 0.9, active: 0.35, recover: 1.1, commit: 0.1,
+  hit: (foe, arena) => {
+    const back = along(arena.hero.at, foe.facing, 1.7);
+    for (let i = 0; i < 3; i++) {
+      arena.lob(foe, { kind: 'seed', to: along(back, foe.facing + Math.PI / 2, (i - 1) * 1.6), time: 0.8 + i * 0.2, blast: 0.9, damage: 7, leaves: { kind: 'thorn', radius: 0.9, seconds: 3 } });
+    }
+  },
+};
+
+/** Up close: a squirt of dew that leaves the floor slick, and a hop away from it. */
+const dewsquirt: Twist = {
+  name: 'dewsquirt', far: 2.8, odds: 0.3, windup: 0.7, active: 0.35, recover: 1, commit: 0.45,
+  lock: (foe, arena, left) => {
+    mark(foe, foe.at);
+    arena.warn(foe, { ...fan(foe.at, foe.facing, 3, 80), time: left });
+  },
+  hit: (foe, arena) => {
+    arena.strike(foe, fan(marked(foe), foe.facing, 3, 80), 10, 6);
+    const at = along(marked(foe), foe.facing, 1.9);
+    arena.emit({ type: 'blast', at, radius: 1.1, tone: 'water' });
+    arena.zone('puddle', at, 1.1, 2.5);
+  },
+  during: (foe, arena) => {
+    if (arena.clearLine(foe.at, along(foe.at, foe.facing + Math.PI, foe.radius + 0.6))) go(foe, foe.facing + Math.PI, 6);
+  },
+};
+
 // ---------- Lady Rosewater ----------
 
 const rosewater: FoeDef = {
@@ -106,6 +282,12 @@ const vines = (foe: Foe): { at: Vec; shape: Telegraph['shape']; facing: number; 
   return [-1, 0, 1].map((i) => ({ at: foe.at, shape: 'line', facing: foe.facing + i * VINE.spread + off, size: VINE.size, width: VINE.width }));
 };
 
+const POSY = { slots: 8, ring: 3, radius: 1, heart: 1.8, beat: 1 };
+const posyAt = (foe: Foe, i: number): Vec => along({ x: foe.mem.px!, z: foe.mem.pz! }, (i / POSY.slots) * Math.PI * 2, POSY.ring);
+/** Half the ground to one side of her; `second` is the other half. */
+const prune = (foe: Foe, second: boolean) => ({ at: foe.at, shape: 'cone' as const, facing: foe.facing + (foe.mem.side ?? 1) * (second ? -1 : 1) * (Math.PI / 2), size: 8, width: Math.PI });
+const PRUNE = 1.1;
+
 const briarAt = (foe: Foe, i: number): Vec => along({ x: foe.mem.ox!, z: foe.mem.oz! }, foe.facing, BRIAR.start + i * BRIAR.step);
 
 function ring(foe: Foe, arena: Arena): void {
@@ -120,9 +302,9 @@ function ring(foe: Foe, arena: Arena): void {
 const lady = makeBoss({
   def: rosewater,
   rotation: [
-    ['spout', 'sprinkle', 'briar', 'spout'],
-    ['slide', 'spout', 'briar', 'withdraw', 'sprinkle'],
-    ['trellis', 'spout', 'slide', 'sprinkle', 'withdraw', 'briar'],
+    ['spout', 'sprinkle', 'posy', 'briar', 'spout'],
+    ['slide', 'spout', 'posy', 'briar', 'withdraw', 'sprinkle'],
+    ['trellis', 'spout', 'prune', 'slide', 'sprinkle', 'withdraw', 'posy', 'briar', 'prune'],
   ],
   moves: {
     // Punishes staying close: get behind her or out of reach.
@@ -212,11 +394,71 @@ const lady = makeBoss({
         }
       },
     },
+    // A ring of shoots closes round you with one way out, then the middle blooms.
+    posy: {
+      windup: 1.2, active: POSY.beat + 0.1, recover: 1.5,
+      start: (foe, arena) => {
+        const hero = arena.hero.at;
+        foe.mem.px = hero.x;
+        foe.mem.pz = hero.z;
+        // The way out faces open floor if there is any.
+        let gap = Math.floor(arena.random() * POSY.slots);
+        for (let i = 0; i < POSY.slots && !arena.clearLine(hero, along(hero, (gap / POSY.slots) * Math.PI * 2, 4.5)); i++) gap = (gap + 1) % POSY.slots;
+        foe.mem.gap = gap;
+        for (let i = 0; i < POSY.slots; i++) if (i !== gap) arena.warn(foe, { at: posyAt(foe, i), shape: 'circle', facing: 0, size: POSY.radius, width: 0, time: foe.span });
+        arena.warn(foe, { at: hero, shape: 'circle', facing: 0, size: POSY.heart, width: 0, time: foe.span + POSY.beat });
+      },
+      hit: (foe, arena) => {
+        let pricked = false;
+        for (let i = 0; i < POSY.slots; i++) {
+          if (i === foe.mem.gap) continue;
+          const at = posyAt(foe, i);
+          if (!pricked) pricked = arena.strike(foe, { at, shape: 'circle', facing: 0, size: POSY.radius, width: 0 }, DMG * 0.7, 3);
+          arena.zone('thorn', at, POSY.radius, 1.6);
+          arena.emit({ type: 'blast', at, radius: POSY.radius, tone: 'leaf' });
+        }
+      },
+      during: (foe, arena) => {
+        if (foe.mem.done || foe.time < POSY.beat) return;
+        foe.mem.done = 1;
+        const at = { x: foe.mem.px!, z: foe.mem.pz! };
+        arena.strike(foe, { at, shape: 'circle', facing: 0, size: POSY.heart, width: 0 }, DMG, 9);
+        arena.emit({ type: 'blast', at, radius: POSY.heart, tone: 'leaf' });
+      },
+    },
+    // Shears one side, then the other: stand on the late side and cross once it has snipped.
+    prune: {
+      windup: 1.3, active: PRUNE + 0.1, recover: 1.8, reach: 8, commit: 0.85,
+      lock: (foe, arena, left) => {
+        foe.mem.side = arena.random() < 0.5 ? 1 : -1;
+        arena.warn(foe, { ...prune(foe, false), time: left });
+        arena.warn(foe, { ...prune(foe, true), time: left + PRUNE });
+      },
+      hit: (foe, arena) => {
+        arena.strike(foe, prune(foe, false), DMG * 0.9, 9);
+        for (const d of [2.5, 4.5, 6.5]) arena.emit({ type: 'blast', at: along(foe.at, prune(foe, false).facing, d), radius: 1.2, tone: 'leaf' });
+      },
+      during: (foe, arena) => {
+        if (foe.mem.done || foe.time < PRUNE) return;
+        foe.mem.done = 1;
+        arena.strike(foe, prune(foe, true), DMG * 0.9, 9);
+        for (const d of [2.5, 4.5, 6.5]) arena.emit({ type: 'blast', at: along(foe.at, prune(foe, true).facing, d), radius: 1.2, tone: 'leaf' });
+      },
+    },
   },
 });
 
 export const garden = {
-  trowelback: { def: trowelback, think: dig },
-  pipspitter: { def: pipspitter, think: spit },
+  trowelback: { def: trowelback, think: vary(dig, [furrow]) },
+  pipspitter: { def: pipspitter, think: vary(spit, [hedgerow, dewsquirt]) },
   rosewater: { def: rosewater, think: lady },
 } satisfies Record<string, Species>;
+
+/** What the common bugs have picked up here. */
+export const gardenHabits: Habits = {
+  ashlouse: [burrhop],
+  dustmoth: [dewbead],
+  matchmite: [seedpop],
+  tallowgrub: [hedge],
+  staghorn: [rootpen, latecrop],
+};

@@ -107,6 +107,33 @@ const dangler: RigBuilder = (body, t) => {
       const size = dropping ? 0.55 + k * 0.45 : climbing ? 0.55 * k : 0.55;
       shadow.scale.set(size, 1, size);
       eyes.material.color.setScalar(limp ? 0.45 : 1 + p.wind * 0.6);
+
+      // Swinging: hung from a taut cord, tipped back on the way in and forward on the way out.
+      if (move === 'pendulum' && (state === 'windup' || state === 'attack')) {
+        const u = state === 'attack' ? clamp01(p.foe.time / 0.55) : 0;
+        const draw = state === 'windup' ? smooth(k * 1.4) : 1;
+        hull.rotation.x = state === 'windup' ? -draw * 0.8 : -0.8 + u * 1.6;
+        bug.position.y = draw * 0.45 * (state === 'windup' ? 1 : 1 - u);
+        l.scale.set(1.15, 1 - draw * 0.3, 1.15);
+        r.scale.copy(l.scale);
+        cord.visible = true;
+        cord.position.set(0, 1.4 + bug.position.y, -0.2);
+        cord.scale.set(1.4, 5, 1.4);
+        cord.rotation.set(0, 0, 0);
+      }
+      // Bobbing drops: up fast, down hard, in sight the whole way.
+      if (move === 'yoyo' && gone) {
+        const u = p.foe.mem.yoK ?? 0;
+        const high = u < 0.35 ? out(u / 0.35) : 1 - ((u - 0.35) / 0.65) ** 2;
+        bug.visible = true;
+        bug.position.y = Math.max(0, high) * 2.6;
+        l.scale.set(0.8, 1.2, 0.8);
+        r.scale.copy(l.scale);
+        cord.position.set(0, 1.48 + bug.position.y, -0.2);
+        cord.scale.set(1.3, 5, 1.3);
+        cord.rotation.set(0, 0, 0);
+        shadow.scale.set(0.9 - high * 0.4, 1, 0.9 - high * 0.4);
+      }
     },
   };
 };
@@ -163,7 +190,7 @@ const needler: RigBuilder = (body, t) => {
     pose(p) {
       const { state, time } = p;
       scuttle(feet, p);
-      const dash = state === 'attack' ? 1 : 0;
+      const dash = state === 'attack' && (p.move === 'dash' || p.move === 'back') ? 1 : 0;
       const swim = Math.sin(p.walk * 1.2) * p.gait * (1 - dash);
       const coil = state === 'windup' ? p.wind : 0;
       const quiver = p.calm ? 0 : Math.sin(time * 40) * coil * 0.03;
@@ -176,6 +203,23 @@ const needler: RigBuilder = (body, t) => {
       tail.rotation.set(coil * 0.4, Math.sin(time * 3 + p.walk) * 0.25 * (1 - dash), 0);
       tail.scale.set(1 - dash * 0.6, 1, 1 + dash * 0.6);
       eyes.material.color.setScalar(state === 'recover' ? 0.55 : 1 + p.wind * 0.6);
+      // Gone under the boards.
+      fish.visible = !(p.foe.mem.away && state === 'attack');
+      fish.position.y = 0;
+      fish.rotation.set(0, 0, 0);
+      if (p.move === 'hem' && state === 'windup') {
+        // Nose down, tail up, and in.
+        const dive = smooth(p.k);
+        fish.rotation.x = dive * 0.9;
+        fish.position.y = -dive * 0.25;
+      } else if (p.move === 'crossstitch' && (state === 'windup' || state === 'attack')) {
+        // Reared, needle up, sewing a cross in the air.
+        const up = state === 'windup' ? smooth(p.k * 1.5) : 1 - p.hit;
+        front.rotation.set(-up * 0.8, state === 'windup' && !p.calm ? Math.sin(p.k * Math.PI * 4) * 0.5 : 0, 0);
+        front.position.set(0, up * 0.2, 0);
+        rear.rotation.set(up * 0.15, 0, 0);
+        tail.rotation.set(up * 1.3, state === 'windup' && !p.calm ? Math.cos(p.k * Math.PI * 4) * 0.8 : 0, 0);
+      }
     },
   };
 };
@@ -384,6 +428,29 @@ const meterman: RigBuilder = (body, t) => {
           y -= state === 'windup' ? smooth(k) * 0.6 : 0;
           roll += state === 'windup' ? jitter(0.06) : 0;
           break;
+        case 'tally': {
+          // Bent to read the floor, ticking over once for each step he notes.
+          const low = state === 'windup' ? smooth(k) : state === 'attack' ? 1 : state === 'recover' ? hit : 0;
+          const tick = state === 'attack' && foe.time < 2.1 ? 1 - clamp01((foe.time % 0.42) * 6) : 0;
+          pitch = low * 0.3;
+          y -= low * 0.2 + tick * 0.12;
+          charge = low * 0.4 + tick;
+          swell = tick * 1.8;
+          spin += low * 10;
+          break;
+        }
+        case 'breaker': {
+          // Up on the tips of his legs, then everything thrown down at once, twice.
+          const rise = state === 'windup' ? smooth(k) : 0;
+          const again = state === 'attack' ? clamp01((foe.time - 0.7) / 0.35) : 1;
+          const slam = state === 'attack' ? (again >= 1 ? 1 : 1 - Math.sin(Math.PI * again)) : state === 'recover' ? hit : 0;
+          y += rise * 0.8 - slam * 0.55 + (state === 'attack' ? Math.sin(Math.PI * again) * 0.4 : 0);
+          roll += busy ? jitter(0.04 * (rise + slam)) : 0;
+          charge = rise * 1.2 + slam * 1.5;
+          swell = rise * 1.4;
+          spin += rise * 14;
+          break;
+        }
         case 'stamp':
           roll += wind * 0.12;
           pitch = -wind * 0.1 + hit * 0.12;

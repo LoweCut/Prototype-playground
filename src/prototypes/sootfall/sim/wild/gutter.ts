@@ -1,10 +1,11 @@
 /** The Gutterworks: a pond skater on paperclips, a shrimp with a paper umbrella, and Madam Hairclog. */
-import type { Arena, Foe, FoeDef, Vec } from '../../types';
+import { TILE, type Arena, type Foe, type FoeDef, type Vec } from '../../types';
 import { makeBoss } from '../bosskit';
 import {
-  aim, along, angleTo, away, circle, deg, dist, halt, inSight, loiter, may, open, go, rest, set, turn,
+  aim, along, angleTo, away, circle, deg, dist, halt, inSight, loiter, may, open, go, rest, set, stalled, turn,
   type Brain, type Species,
 } from '../brain';
+import { vary, type Habits, type Twist } from '../twist';
 
 const skimmerDef: FoeDef = { id: 'skimmer', name: 'Skimmer', hp: 48, damage: 20, speed: 3.2, radius: 0.5, height: 0.9, xp: 10, heavy: 0.2, cost: 3, material: 'tin', voice: 'snip', drop: 0.15 };
 const brollyDef: FoeDef = { id: 'brolly', name: 'Brolly', hp: 46, damage: 14, speed: 2.4, radius: 0.5, height: 1.2, xp: 10, heavy: 0.2, cost: 3, material: 'shell', voice: 'squelch', role: 'ranged', drop: 0.15 };
@@ -121,6 +122,192 @@ const brolly: Brain = (foe, arena, dt) => {
   } else rest(foe, 0.8 + arena.random());
 };
 
+// ---------- What this place teaches: nothing stops short on a wet floor, and water runs in lines ----------
+
+const floor = (arena: Arena, p: Vec): boolean =>
+  arena.level.cells[Math.floor(p.z / TILE) * arena.level.cols + Math.floor(p.x / TILE)] === 1;
+
+/** How far a body `half` wide can slide from `from` over floor, up to `max`. */
+function track(arena: Arena, from: Vec, angle: number, max: number, half: number): number {
+  let len = 0;
+  while (len < max) {
+    const p = along(from, angle, len + 0.25);
+    if (!arena.clearLine(from, p) || ![-half, 0, half].every((side) => floor(arena, along(p, angle + Math.PI / 2, side)))) break;
+    len += 0.25;
+  }
+  return len;
+}
+
+const spot = (foe: Foe, i: number): Vec => ({ x: foe.mem[`gx${i}`] ?? foe.at.x, z: foe.mem[`gz${i}`] ?? foe.at.z });
+function keep(foe: Foe, i: number, p: Vec): void {
+  foe.mem[`gx${i}`] = p.x;
+  foe.mem[`gz${i}`] = p.z;
+}
+const lane = (at: Vec, facing: number, size: number, width: number) => ({ at, shape: 'line' as const, facing, size, width });
+const disc = (at: Vec, size: number) => ({ at, shape: 'circle' as const, facing: 0, size, width: 0 });
+
+function splash(arena: Arena, from: Vec, angle: number, len: number, size = 0.6): void {
+  for (let d = 1.2; d < len; d += 2.2) arena.emit({ type: 'blast', at: along(from, angle, d), radius: size, tone: 'water' });
+}
+
+/** A long skid down a marked lane. `wet` leaves puddles behind; `crash` is the opening won by baiting it into a wall. */
+function slide(o: { name: string; near: number; far: number; odds: number; windup: number; commit: number; length: number; speed: number; half: number; damage: number; knock: number; recover: number; wet?: boolean; crash?: boolean }): Twist {
+  return {
+    name: o.name, near: o.near, far: o.far, odds: o.odds, windup: o.windup, commit: o.commit, active: o.length / o.speed + 0.3, recover: o.recover,
+    lock: (foe, arena, left) => {
+      foe.mem.len = track(arena, foe.at, foe.facing, o.length, foe.radius * 0.7);
+      arena.warn(foe, { ...lane({ ...foe.at }, foe.facing, foe.mem.len + o.half, o.half * 2), time: left });
+    },
+    hit: (foe) => {
+      foe.mem.want = 0;
+      foe.mem.shed = 2.5;
+      keep(foe, 0, foe.at);
+    },
+    during: (foe, arena, dt) => {
+      const gone = dist(foe.at, spot(foe, 0));
+      const len = foe.mem.len ?? 0;
+      const stuck = stalled(foe, dt);
+      if (!foe.mem.done && arena.strike(foe, disc(foe.at, o.half), o.damage, o.knock)) foe.mem.done = 1;
+      if (o.wet && gone >= (foe.mem.shed ?? 0)) {
+        foe.mem.shed = gone + 3.5;
+        arena.zone('puddle', { ...foe.at }, 0.9, 3.5);
+      }
+      if (gone >= len - 0.05 || stuck) {
+        halt(foe);
+        // A lane cut short means a wall was in the way: it goes in head first.
+        if (o.crash && len < o.length - 0.5) {
+          foe.stunned = 1.5;
+          arena.emit({ type: 'blast', at: along(foe.at, foe.facing, foe.radius), radius: 0.9, tone: 'dust' });
+        }
+        return true;
+      }
+      go(foe, foe.facing, Math.min(o.speed, (len - gone) / dt));
+    },
+  };
+}
+
+/** Skids past you before it goes off, so backing away down its line is the mistake. */
+const slipfuse: Twist = {
+  name: 'slipfuse', near: 2.2, far: 5.5, odds: 0.45, windup: 0.65, commit: 0.45, active: 0.6, recover: 0.7,
+  lock: (foe, arena, left) => {
+    const len = track(arena, foe.at, foe.facing, dist(foe.at, arena.hero.at) + 2.2, foe.radius * 0.6);
+    keep(foe, 0, along(foe.at, foe.facing, len));
+    arena.warn(foe, { ...disc(spot(foe, 0), 1.7), time: left + 0.45 });
+  },
+  hit: () => {},
+  during: (foe, arena, dt) => {
+    const to = spot(foe, 0);
+    go(foe, angleTo(foe.at, to), dist(foe.at, to) / Math.max(dt, 0.45 - foe.time));
+    if (foe.time < 0.45 - dt) return;
+    arena.strike(foe, disc(to, 1.7), 18, 9);
+    arena.emit({ type: 'blast', at: to, radius: 1.7, tone: 'fire' });
+    foe.mem.boom = 1;
+    foe.hp = 0;
+    return true;
+  },
+};
+
+/** A slow wave of bubbles with a hole in it: find the hole. */
+const breaker: Twist = {
+  name: 'breaker', far: 9, odds: 0.45, windup: 1, commit: 0.55, active: 0.35, recover: 1.3,
+  hit: (foe, arena) => {
+    const gap = 2 + Math.floor(arena.random() * 4);
+    for (let i = 0; i < 9; i++) {
+      if (i === gap || i === gap + 1) continue;
+      arena.shoot(foe, { kind: 'bubble', facing: foe.facing + (i - 4) * 0.24, speed: 3.6, damage: 14, radius: 0.3, range: 9.5 });
+    }
+    arena.emit({ type: 'blast', at: along(foe.at, foe.facing, 1), radius: 1.1, tone: 'water' });
+  },
+};
+
+const SWEEP = { turn: 0.75, length: 6.5, width: 1.5, beat: 0.35 };
+/** A jet swung across in three strokes: step into the lane that has already gone. */
+const sweep: Twist = {
+  name: 'sweep', near: 1.5, far: 6, odds: 0.28, windup: 1.05, commit: 0.65, active: SWEEP.beat * 2 + 0.15, recover: 1.3,
+  lock: (foe, arena, left) => {
+    foe.mem.swing = arena.random() < 0.5 ? 1 : -1;
+    keep(foe, 0, foe.at);
+    for (let i = 0; i < 3; i++) arena.warn(foe, { ...lane(spot(foe, 0), foe.facing + (i - 1) * SWEEP.turn * foe.mem.swing, SWEEP.length, SWEEP.width), time: left + i * SWEEP.beat });
+  },
+  hit: () => {},
+  during: (foe, arena) => {
+    const i = foe.mem.n ?? 0;
+    if (i > 2 || foe.time < i * SWEEP.beat) return;
+    foe.mem.n = i + 1;
+    const facing = foe.facing + (i - 1) * SWEEP.turn * (foe.mem.swing ?? 1);
+    arena.strike(foe, lane(spot(foe, 0), facing, SWEEP.length, SWEEP.width), 18, 8);
+    splash(arena, spot(foe, 0), facing, SWEEP.length, 0.75);
+  },
+};
+
+const PASS2 = { speed: 12, half: 0.7 };
+/** Two legs, both drawn at once: stepping off the first mustn't put you in the second. */
+const zigzag: Twist = {
+  name: 'zigzag', near: 1.5, far: 7, odds: 0.35, windup: 0.95, commit: 0.55, active: 1.2, recover: 1.4,
+  lock: (foe, arena, left) => {
+    const side = arena.random() < 0.5 ? 1 : -1;
+    const d = dist(foe.at, arena.hero.at);
+    foe.facing += side * 0.45;
+    const first = track(arena, foe.at, foe.facing, d + 0.5, 0.3);
+    const turnAt = along(foe.at, foe.facing, first);
+    const b = angleTo(turnAt, arena.hero.at);
+    keep(foe, 0, foe.at);
+    keep(foe, 1, turnAt);
+    keep(foe, 2, along(turnAt, b, track(arena, turnAt, b, 3, 0.3)));
+    for (let i = 0; i < 2; i++) {
+      const from = spot(foe, i), to = spot(foe, i + 1);
+      arena.warn(foe, { ...lane(from, angleTo(from, to), dist(from, to) + PASS2.half, PASS2.half * 2), time: left + (i ? first / PASS2.speed : 0) });
+    }
+  },
+  hit: () => {},
+  during: (foe, arena, dt) => {
+    const leg = foe.mem.n ?? 0;
+    const to = spot(foe, leg + 1);
+    const left = dist(foe.at, to);
+    if (!foe.mem.done && arena.strike(foe, disc(foe.at, PASS2.half), 18, 5)) foe.mem.done = 1;
+    // The clock is a backstop for a leg that something is standing in.
+    const late = foe.time > (dist(spot(foe, 0), spot(foe, 1)) + (leg ? dist(spot(foe, 1), spot(foe, 2)) : 0)) / PASS2.speed + 0.2;
+    if (left < 0.1 || late) {
+      foe.mem.n = leg + 1;
+      return leg >= 1;
+    }
+    foe.facing = angleTo(foe.at, to);
+    go(foe, foe.facing, Math.min(PASS2.speed, left / dt));
+  },
+};
+
+const JET = { length: 9, width: 0.8, beats: 3, gap: 0.3 };
+/** One hard straight squirt that pulses: step off the line and stay off. */
+const jet: Twist = {
+  name: 'jet', near: 2.5, far: 9, odds: 0.27, windup: 0.95, commit: 0.55, active: JET.gap * 2 + 0.15, recover: 1.1,
+  lock: (foe, arena, left) => {
+    keep(foe, 0, foe.at);
+    for (let i = 0; i < JET.beats; i++) arena.warn(foe, { ...lane(spot(foe, 0), foe.facing, JET.length, JET.width), time: left + i * JET.gap });
+  },
+  hit: () => {},
+  during: (foe, arena) => {
+    const i = foe.mem.n ?? 0;
+    if (i >= JET.beats || foe.time < i * JET.gap) return;
+    foe.mem.n = i + 1;
+    arena.strike(foe, lane(spot(foe, 0), foe.facing, JET.length, JET.width), 9, 4);
+    splash(arena, spot(foe, 0), foe.facing, JET.length, 0.45);
+  },
+};
+
+/** Three gobs in a ring round you, leaving the floor slow: leave early. */
+const shower: Twist = {
+  name: 'shower', near: 2.5, far: 8.5, odds: 0.25, windup: 0.8, commit: 0.3, active: 0.3, recover: 1.1,
+  hit: (foe, arena) => {
+    const hero = arena.hero.at;
+    const from = arena.random() * Math.PI * 2;
+    for (let i = 0; i < 3; i++) {
+      let to = along(hero, from + (i / 3) * Math.PI * 2, 1.5);
+      if (!arena.clearLine(hero, to)) to = { ...hero };
+      arena.lob(foe, { kind: 'bubble', to, time: 0.85 + i * 0.2, blast: 1.1, damage: 9, leaves: { kind: 'puddle', radius: 1.1, seconds: 3.5 } });
+    }
+  },
+};
+
 // ---------- Madam Hairclog ----------
 
 /** Whip fans, as offsets from her facing. The two alternate, each covering the other's gaps. */
@@ -158,12 +345,32 @@ function beside(foe: Foe, arena: Arena): Vec {
   return { ...foe.at };
 }
 
+const FLOOD = { lanes: 2, width: 2, length: 12 };
+/** Where a lane of the flood starts: `i` counts sideways from her. */
+const floodFrom = (foe: Foe, i: number): Vec => along(spot(foe, 0), foe.facing + Math.PI / 2, i * FLOOD.width);
+
+function eachFlood(foe: Foe, arena: Arena, f: (from: Vec) => void): void {
+  for (let i = -FLOOD.lanes; i <= FLOOD.lanes; i++) {
+    const from = floodFrom(foe, i);
+    if (i !== foe.mem.gap && arena.clearLine(spot(foe, 0), from)) f(from);
+  }
+}
+
+const CROSS = { length: 13, width: 1.2, beat: 0.8 };
+/** Two jets through the marked spot, at `turnBy` and square to it. */
+function cross(foe: Foe, turnBy: number, f: (from: Vec, facing: number) => void): void {
+  for (const off of [0, Math.PI / 2]) {
+    const facing = (foe.mem.cross ?? 0) + turnBy + off;
+    f(along(spot(foe, 1), facing, -CROSS.length / 2), facing);
+  }
+}
+
 const moves = makeBoss({
   def: clogDef,
   rotation: [
     ['whip', 'drop', 'drag', 'whip', 'drop'],
-    ['sink', 'whip', 'spiral', 'drag', 'drop', 'spin'],
-    ['lash', 'sink', 'spin', 'drop', 'lash', 'spiral', 'drag'],
+    ['sink', 'whip', 'flood', 'spiral', 'drag', 'drop', 'spin'],
+    ['lash', 'crossjets', 'sink', 'spin', 'flood', 'drop', 'lash', 'crossjets', 'spiral', 'drag'],
   ],
   moves: {
     whip: {
@@ -178,6 +385,48 @@ const moves = makeBoss({
       combo: { count: () => 3, gap: 0.75 },
       lock: warnWhips,
       hit: crack,
+    },
+    // A wave the width of the hall with one dry lane: get into it.
+    flood: {
+      windup: 1.45, active: 0.45, recover: 1.7, commit: 1,
+      lock: (foe, arena, left) => {
+        keep(foe, 0, foe.at);
+        // Always a lane next door to the hero, never the one they're standing in.
+        const hero = arena.hero.at;
+        const side = (hero.x - foe.at.x) * Math.cos(foe.facing) - (hero.z - foe.at.z) * Math.sin(foe.facing);
+        const own = Math.max(-FLOOD.lanes, Math.min(FLOOD.lanes, Math.round(side / FLOOD.width)));
+        let step = arena.random() < 0.5 ? 1 : -1;
+        if (Math.abs(own + step) > FLOOD.lanes || !arena.clearLine(foe.at, floodFrom(foe, own + step))) step = -step;
+        foe.mem.gap = own + step;
+        eachFlood(foe, arena, (from) => arena.warn(foe, { ...lane(from, foe.facing, FLOOD.length, FLOOD.width), time: left }));
+      },
+      hit: (foe, arena) => eachFlood(foe, arena, (from) => {
+        arena.strike(foe, lane(from, foe.facing, FLOOD.length, FLOOD.width), clogDef.damage, 11);
+        splash(arena, from, foe.facing, FLOOD.length, 0.9);
+      }),
+    },
+    // Jets in a plus through your spot, then a saltire through the same one: move, then move back.
+    crossjets: {
+      windup: 1.15, active: CROSS.beat + 0.2, recover: 1.6,
+      start: (foe, arena) => {
+        keep(foe, 1, arena.hero.at);
+        foe.mem.cross = angleTo(foe.at, arena.hero.at);
+        for (const [turnBy, later] of [[0, 0], [Math.PI / 4, CROSS.beat]] as const) {
+          cross(foe, turnBy, (from, facing) => arena.warn(foe, { ...lane(from, facing, CROSS.length, CROSS.width), time: foe.span + later }));
+        }
+      },
+      hit: (foe, arena) => cross(foe, 0, (from, facing) => {
+        arena.strike(foe, lane(from, facing, CROSS.length, CROSS.width), clogDef.damage * 0.8, 6);
+        splash(arena, from, facing, CROSS.length);
+      }),
+      during: (foe, arena) => {
+        if (foe.mem.done || foe.time < CROSS.beat) return;
+        foe.mem.done = 1;
+        cross(foe, Math.PI / 4, (from, facing) => {
+          arena.strike(foe, lane(from, facing, CROSS.length, CROSS.width), clogDef.damage * 0.8, 6);
+          splash(arena, from, facing, CROSS.length);
+        });
+      },
     },
     drag: {
       windup: 0.95, active: 0.35, recover: 1.6, commit: 0.65, reach: 4.6,
@@ -255,7 +504,16 @@ const hairclog: Brain = (foe, arena, dt) => {
 };
 
 export const gutter = {
-  skimmer: { def: skimmerDef, think: skimmer },
-  brolly: { def: brollyDef, think: brolly },
+  skimmer: { def: skimmerDef, think: vary(skimmer, [zigzag]) },
+  brolly: { def: brollyDef, think: vary(brolly, [jet, shower]) },
   hairclog: { def: clogDef, think: hairclog },
 } satisfies Record<string, Species>;
+
+/** What the common bugs have picked up here. */
+export const gutterHabits: Habits = {
+  ashlouse: [slide({ name: 'surf', near: 1.8, far: 6.5, odds: 0.35, windup: 0.75, commit: 0.45, length: 6, speed: 11, half: 0.45, damage: 7, knock: 3, recover: 0.7 })],
+  thimbler: [slide({ name: 'shunt', near: 2.2, far: 6, odds: 0.4, windup: 0.9, commit: 0.5, length: 6.5, speed: 10, half: 0.65, damage: 12, knock: 12, recover: 1.3 })],
+  matchmite: [slipfuse],
+  crockback: [breaker],
+  staghorn: [sweep, slide({ name: 'skid', near: 2.2, far: 9, odds: 0.24, windup: 1.1, commit: 0.7, length: 10, speed: 11, half: 0.95, damage: 22, knock: 11, recover: 1.3, wet: true, crash: true })],
+};

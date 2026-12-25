@@ -192,7 +192,32 @@ export const samovarRig: RigBuilder = (body, t) => {
       const s = { lift: -0.05 * breathe, out: 0, reach: 0, open: 0.25 + Math.max(0, Math.sin(time * 2.1)) * 0.2 };
       let rattle = p.gait * 0.08 + (p.foe.phase >= 3 ? 0.07 : 0), steam = p.foe.phase >= 3 ? 0.3 : 0, fire = 0, pour = 0;
 
+      let lid = 0;
+      const held = state === 'windup' ? smooth(k) : state === 'attack' ? 1 : state === 'recover' ? hit : 0;
       switch (move) {
+        case 'crown':
+          // Squats, lid rattling, then coughs the coals up out of the chimney.
+          y += state === 'windup' ? -held * 0.3 : held * 0.45;
+          pitch = -held * 0.12;
+          b.lift += -held * 0.8; s.lift += -held * 0.8;
+          b.out = s.out = held * 0.5;
+          lid = state === 'windup' ? held * 0.15 : hit * 1.2;
+          rattle += state === 'windup' ? held * 0.5 : 0;
+          fire = held * 1.3;
+          steam = Math.max(steam, state === 'windup' ? 0 : held * 1.4);
+          break;
+        case 'backdraft':
+          // Claws pulled in over its face while the back and sides boil.
+          y -= held * 0.35;
+          pitch = state === 'windup' ? held * 0.18 : -held * 0.1;
+          b.out = s.out = -held * 0.35;
+          b.reach = s.reach = -held * 0.3;
+          b.open -= held * 0.25; s.open -= held * 0.25;
+          roll += state === 'windup' ? shake(0.06 * k) : 0;
+          fire = held * 1.6;
+          rattle += held * 0.3;
+          steam = Math.max(steam, state === 'windup' ? held * 0.8 : held * 2);
+          break;
         case 'slam':
           y += wind * 0.55 - hit * 0.45;
           pitch = -wind * 0.22 + hit * 0.2;
@@ -235,7 +260,7 @@ export const samovarRig: RigBuilder = (body, t) => {
           roll += busy ? shake(0.03) : 0;
           break;
         }
-        case 'summon': {
+        case 'brood': case 'summon': {
           const up = state === 'windup' ? smooth(k) : state === 'attack' ? 1 : state === 'recover' ? hit : 0;
           // Drums its claws on the urn to call the little ones.
           const drum = busy ? Math.sin(time * 14) * 0.45 : 0;
@@ -270,7 +295,7 @@ export const samovarRig: RigBuilder = (body, t) => {
       legsL.rotation.y = legsR.rotation.y = yaw;
 
       pot.rotation.set(p.calm ? 0 : Math.sin(time * 23) * rattle * 0.5, 0, p.calm ? 0 : Math.sin(time * 29) * rattle);
-      pot.position.y = 3.72 + (p.calm ? 0 : Math.abs(Math.sin(time * 19)) * rattle * 0.6);
+      pot.position.y = 3.72 + lid + (p.calm ? 0 : Math.abs(Math.sin(time * 19)) * rattle * 0.6);
 
       puffs.forEach(({ holder, a }, i) => {
         const cycle = (time * 1.8 + i * 0.29) % 1;
