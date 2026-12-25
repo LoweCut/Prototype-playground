@@ -7,7 +7,7 @@ import type { FishId, GameCommands, GameEvent, GameView, Minigame, MinigameKind 
 import { fishSprite } from '../view/sprites';
 import { button, setLabel, setText } from './kit';
 
-/** Dial pixels across; each is two CSS pixels. */
+/** Dial pixels across; each is three to five CSS pixels. */
 const N = 72, MID = (N - 1) / 2;
 type Rgb = readonly [number, number, number];
 const hex = (c: string): Rgb => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as unknown as Rgb;
@@ -49,9 +49,8 @@ export class Fishing {
 
   constructor(private commands: GameCommands) {
     this.root = el('section', { className: 'deepfreight-fishing', hidden: true },
-      this.hint,
       el('div', { className: 'deepfreight-panel deepfreight-fishing__card' }, this.face,
-        el('div', { className: 'deepfreight-fishing__side' }, el('div', { className: 'deepfreight-fishing__head' }, this.name, this.streak), this.line, this.reel, this.stop)));
+        el('div', { className: 'deepfreight-fishing__side' }, el('div', { className: 'deepfreight-fishing__head' }, this.name, this.streak), this.line, this.reel, this.stop), this.hint));
     this.root.setAttribute('aria-label', 'Fishing');
     this.dial.setAttribute('aria-hidden', 'true');
     this.fish.setAttribute('aria-hidden', 'true');

@@ -817,6 +817,13 @@
     width: 180px;
   }
 }
+/* A PC has room for a bigger chart. The width term keeps it clear of the news column. */
+@media (min-width: 900px) and (min-height: 501px) {
+  .deepfreight:not(.is-touch) .deepfreight-chart {
+    width: clamp(144px, min(32vh, 50vw - 260px), 280px);
+    height: clamp(144px, min(32vh, 50vw - 260px), 280px);
+  }
+}
 /* A mouse and a wide screen: the prompt goes under the boat. */
 @media (min-width: 900px) {
   .deepfreight:not(.is-touch) .deepfreight-prompt {
