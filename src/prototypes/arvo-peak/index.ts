@@ -1,17 +1,18 @@
 import {
   Building2, CircleDot, Eraser, FastForward, HeartHandshake, Map as MapIcon, Milestone, Pause, Play, RotateCcw, Route,
   Volume2, type IconNode,
+  ZoomIn, ZoomOut,
 } from 'lucide';
 import { el } from '../../lib/dom';
 import { icon } from '../../lib/icon';
 import { useStyles } from '../../lib/styles';
 import type { MountContext } from '../../shell/types';
 import { Sound } from './audio';
-import { CITIES, COLS, KINDS, PLANNED, ROWS, homeName, kindName, type City } from './cities';
-import {
-  MAP_HEIGHT, MAP_WIDTH, W, cellFrom, cellsBetween, drawBadge, drawGame, drawTerrain, type View,
-} from './draw';
-import { FULL, GRANTS, Game, NEIGHBOURS, cellAt, type Building, type GameEvent, type GrantId } from './sim';
+import { CITIES, COLS, KINDS, PLANNED, homeName, kindName, type City } from './cities';
+import { ISOMETRIC, STEEP, cellFrom, extent, unproject, type View } from './camera';
+import { cellsBetween, drawBadge, drawOverlay } from './overlay';
+import { Scene } from './scene';
+import { FULL, GRANTS, Game, NEIGHBOURS, cellAt, type Bounds, type Building, type GameEvent, type GrantId } from './sim';
 import css from './style.css?inline';
 
 type Tool = 'road' | 'freeway' | 'roundabout' | 'erase';
@@ -44,6 +45,8 @@ const WEATHER_TEXT = {
 const STEP = 1 / 30;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const MAX_ZOOM = 2.6;
+const EDGE = 36; // pixels from the side of the map where drawing slides it along
+const CLOSEST = 32; // pixels per map unit that phones can always zoom in to
 
 interface Best {
   trips: number;
@@ -83,7 +86,6 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   let frame = 0;
   let last = 0;
   let owed = 0;
-  let terrainStale = true;
 
   // ---------- Elements ----------
 
@@ -91,7 +93,14 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   canvas.setAttribute('role', 'application');
   canvas.setAttribute('aria-label', 'City map. Arrow keys move, Enter starts and stops the chosen tool.');
   const ctx = canvas.getContext('2d')!;
-  const terrain = document.createElement('canvas');
+  const world = el('canvas', { className: 'arvo-peak__world' });
+  world.setAttribute('aria-hidden', 'true');
+  let scene: Scene | null = null;
+  try {
+    scene = new Scene(world);
+  } catch (error) {
+    console.error(error);
+  }
 
   const dayText = el('strong');
   const tripsText = el('span');
@@ -123,7 +132,14 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   const toast = el('p', { className: 'arvo-peak__toast' });
   toast.setAttribute('role', 'status');
-  const field = el('div', { className: 'arvo-peak__field' }, canvas, toast);
+  const zoomIn = button('btn--icon', ZoomIn);
+  zoomIn.setAttribute('aria-label', 'Zoom in');
+  const zoomOut = button('btn--icon', ZoomOut);
+  zoomOut.setAttribute('aria-label', 'Zoom out');
+  zoomIn.title = 'Zoom in';
+  zoomOut.title = 'Zoom out';
+  const zoomers = el('div', { className: 'arvo-peak__zoom' }, zoomIn, zoomOut);
+  const field = el('div', { className: 'arvo-peak__field' }, world, canvas, zoomers, toast);
 
   const counts = {} as Record<Tool, HTMLElement>;
   const radios = {} as Record<Tool, HTMLInputElement>;
@@ -149,30 +165,33 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   // ---------- View ----------
 
   const view: View = {
-    width: 0, height: 0, ratio: 1, camera: { scale: 1, x: 0, y: 0 }, bounds: FULL, cursor: null, drawing: false, clock: 0,
+    width: 0, height: 0, ratio: 1, camera: { scale: 1, x: 0, y: 0, pitch: ISOMETRIC }, bounds: FULL, cursor: null, drawing: false, clock: 0,
     reduced: reducedMotion.matches, puffs: [],
   };
   reducedMotion.addEventListener('change', () => (view.reduced = reducedMotion.matches), { signal });
   let zoom = 1;
 
-  const fit = (cols: number, rows: number) => Math.min(view.width / (cols * W), view.height / (rows * W + 0.8));
-  const fitScale = () => fit(view.bounds.right - view.bounds.left, view.bounds.bottom - view.bounds.top);
+  /** Pixels per map unit that show all of some land. */
+  const fit = (bounds: Bounds) => {
+    const [left, right, top, bottom] = extent(bounds, view.camera.pitch);
+    return Math.min(view.width / (right - left), view.height / (bottom - top));
+  };
   /** The closest view is the same however far the city has spread. */
-  const maxZoom = () => Math.max(1, (MAX_ZOOM * fit(COLS, ROWS)) / fitScale());
+  const maxZoom = () => Math.max(1, Math.max(MAX_ZOOM * fit(FULL), CLOSEST) / fit(view.bounds));
 
   /** Keep the open land in frame: centred when it fits, otherwise no gap past its edges. */
   function setCamera(x: number, y: number): void {
     const { camera, width, height } = view;
-    camera.scale = fitScale() * zoom;
-    const { left, top, right, bottom } = view.bounds;
+    camera.pitch = height > width ? STEEP : ISOMETRIC;
+    camera.scale = fit(view.bounds) * zoom;
+    const [left, right, top, bottom] = extent(view.bounds, camera.pitch);
     const hold = (at: number, from: number, to: number, room: number) => {
       const start = from * camera.scale;
       const size = (to - from) * camera.scale;
       return size <= room ? (room - size) / 2 - start : Math.min(-start, Math.max(room - size - start, at));
     };
-    camera.x = hold(x, left * W, right * W, width);
-    camera.y = hold(y, top * W, bottom * W + 0.4, height);
-    terrainStale = true;
+    camera.x = hold(x, left, right, width);
+    camera.y = hold(y, top, bottom, height);
   }
 
   function zoomAt(x: number, y: number, factor: number): void {
@@ -181,6 +200,23 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     const ratio = next / zoom;
     zoom = next;
     setCamera(x - (x - camera.x) * ratio, y - (y - camera.y) * ratio);
+  }
+
+  zoomIn.addEventListener('click', () => zoomAt(view.width / 2, view.height / 2, 1.5));
+  zoomOut.addEventListener('click', () => zoomAt(view.width / 2, view.height / 2, 1 / 1.5));
+
+  /** While a road's being drawn at the edge of a zoomed-in map, slide more of it into view. */
+  function slideAtEdge(dt: number): void {
+    const [finger] = pointers.values();
+    if (!view.drawing || zoom <= 1 || pointers.size !== 1 || !finger) return;
+    const push = (at: number, room: number) => (at < EDGE ? 1 - at / EDGE : at > room - EDGE ? (room - EDGE - at) / EDGE : 0);
+    const across = Math.min(1, Math.max(-1, push(finger.x, view.width)));
+    const down = Math.min(1, Math.max(-1, push(finger.y, view.height)));
+    if (!across && !down) return;
+    const { x, y } = view.camera;
+    setCamera(x + across * 260 * dt, y + down * 260 * dt);
+    strokeFrom = { x: strokeFrom.x + view.camera.x - x, y: strokeFrom.y + view.camera.y - y };
+    moveStroke(finger);
   }
 
   /** Ease out to the city's new edge, but never under a finger that's drawing. */
@@ -195,7 +231,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     const { scale, x, y } = view.camera;
     view.bounds = view.reduced || sides.every((side) => Math.abs(to[side] - next[side]) < 0.02) ? to : next;
     // Someone zoomed in stays exactly where they are.
-    if (zoom > 1) zoom = Math.max(1, scale / fitScale());
+    if (zoom > 1) zoom = Math.max(1, scale / fit(view.bounds));
     setCamera(x, y);
   }
 
@@ -203,10 +239,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     view.width = canvas.clientWidth;
     view.height = canvas.clientHeight;
     view.ratio = Math.min(devicePixelRatio, 2);
-    for (const c of [canvas, terrain]) {
-      c.width = Math.round(view.width * view.ratio);
-      c.height = Math.round(view.height * view.ratio);
-    }
+    canvas.width = Math.round(view.width * view.ratio);
+    canvas.height = Math.round(view.height * view.ratio);
+    scene?.resize(view.width, view.height, view.ratio);
     setCamera(view.camera.x, view.camera.y);
     draw();
   });
@@ -214,11 +249,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   function draw(): void {
     if (view.width === 0 || view.height === 0) return;
-    if (terrainStale) {
-      drawTerrain(terrain.getContext('2d')!, city, view);
-      terrainStale = false;
-    }
-    drawGame(ctx, game, terrain, view);
+    if (!scene) return;
+    scene.render(game, view);
+    const { heightOf } = scene;
+    drawOverlay(ctx, game, view, heightOf);
   }
 
   // ---------- Talking back ----------
@@ -308,18 +342,14 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   let tapped: Building | undefined;
   let strokeFrom = { x: 0, y: 0 };
 
-  const toMap = (p: { x: number; y: number }) => ({
-    x: (p.x - view.camera.x) / view.camera.scale,
-    y: (p.y - view.camera.y) / view.camera.scale,
-  });
   const cellUnder = (p: { x: number; y: number }, reach?: number) => {
-    const at = toMap(p);
+    const at = unproject(view.camera, p);
     return cellFrom(at.x, at.y, reach);
   };
 
   function moveStroke(to: { x: number; y: number }): void {
     // Sample along the drag. Corners are ignored, so it can graze a cell without paving it.
-    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - strokeFrom.x, to.y - strokeFrom.y) / (view.camera.scale * 0.2)));
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - strokeFrom.x, to.y - strokeFrom.y) / (view.camera.scale * 0.12)));
     for (let i = 1; i <= steps; i++) {
       const point = {
         x: strokeFrom.x + ((to.x - strokeFrom.x) * i) / steps,
@@ -478,16 +508,39 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     return list;
   }
 
+  /** Fill in the menu's pictures one frame at a time, so the menu opens at once. */
+  let pictureFrame = 0;
+  const taken = new Map<City, HTMLCanvasElement>();
+  function takePictures(wanted: [City, HTMLCanvasElement][]): void {
+    cancelAnimationFrame(pictureFrame);
+    const [next, ...rest] = wanted;
+    if (!next || !scene) {
+      world.style.visibility = '';
+      if (view.width > 0) scene?.resize(view.width, view.height, view.ratio);
+      return draw();
+    }
+    const [option, art] = next;
+    const old = taken.get(option);
+    if (old) {
+      art.getContext('2d')!.drawImage(old, 0, 0);
+      return takePictures(rest);
+    }
+    world.style.visibility = 'hidden';
+    pictureFrame = requestAnimationFrame(() => {
+      scene.snapshot(option, art);
+      taken.set(option, art);
+      takePictures(rest);
+    });
+  }
+
   function showMenu(): void {
     mode = 'menu';
+    const pictures: [City, HTMLCanvasElement][] = [];
     const cards = el('div', { className: 'arvo-peak__cities' });
     for (const option of CITIES) {
       const art = el('canvas', { width: 320, height: 240 });
       art.setAttribute('aria-hidden', 'true');
-      const scale = 320 / MAP_WIDTH;
-      drawTerrain(art.getContext('2d')!, option, {
-        width: 320, height: 240, ratio: 1, bounds: FULL, camera: { scale, x: 0, y: (240 - MAP_HEIGHT * scale) / 2 },
-      });
+      pictures.push([option, art]);
       const best = readBest(option);
       const card = el(
         'button',
@@ -507,6 +560,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       });
       cards.append(card);
     }
+    if (!scene) {
+      return show(panel('3D isn’t available', el('p', {}, 'Arvo Peak draws its cities with WebGL, which this browser has turned off or doesn’t support. Try another browser, or turn on hardware acceleration in its settings.')));
+    }
+    takePictures(pictures);
     show(
       panel(
         'Pick a city',
@@ -534,7 +591,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
         'Paused',
         el('p', {}, `${city.name}, day ${game.day}. ${count(game.trips, 'trip')} so far.`),
         legend(city),
-        el('p', { className: 'arvo-peak__note' }, 'Tap a building to see what it is. Pinch or scroll to zoom. Keys: 1 to 4 pick a tool, P pauses.'),
+        el('p', { className: 'arvo-peak__note' }, 'Tap a building to see what it is. Pinch, scroll or use the buttons to zoom, and drag two fingers to move. Keys: 1 to 4 pick a tool, P pauses.'),
         el(
           'div',
           { className: 'arvo-peak__actions' },
@@ -604,6 +661,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   }
 
   function start(next: City): void {
+    takePictures([]); // drop any left
     city = next;
     game = new Game(city);
     zoom = 1;
@@ -632,7 +690,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     if (event.type === 'opened') {
       const { building } = event;
       sound.opened();
-      view.puffs.push({ cell: building.cell, good: true, age: 0 });
+      view.puffs.push({ cell: building.cell, good: true, age: 0, opening: true });
       say(building.kind === 'suburb' ? `New ${homeName(city)}: ${building.name}, for ${kindName(building.serves, city).toLowerCase()}` : `Now open: ${building.name} (${kindName(building.kind, city).toLowerCase()})`);
     } else if (event.type === 'arrived') {
       sound.arrive();
@@ -663,6 +721,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       for (const event of game.events.splice(0)) handle(event);
     }
     followSpread(dt);
+    slideAtEdge(dt);
+    zoomIn.disabled = zoom >= maxZoom() - 0.01;
+    zoomOut.disabled = zoom <= 1.01;
     updateHud();
     draw();
     frame = mode === 'playing' ? requestAnimationFrame(tick) : 0;
@@ -689,7 +750,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   return () => {
     cancelAnimationFrame(frame);
     clearTimeout(toastTimer);
+    cancelAnimationFrame(pictureFrame);
     resizer.disconnect();
+    scene?.dispose();
     sound.close();
     mode = 'menu';
   };
