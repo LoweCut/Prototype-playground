@@ -3,7 +3,7 @@
  * score, weather) reads from here.
  *
  * `map` is ROWS strings of COLS characters on a square grid: `.` land, `^` bush (costs double), `~` water (needs
- * a bridge). Water that only touches at corners still joins up. `sites` are [name, column, row]; they're on land and never share a cell.
+ * a bridge), `#` rock (can't be built on). Water that only touches at corners still joins up. `sites` are [name, column, row]; they're on land and never share a cell.
  * `suburbs` are where people live: towns or whole cities on the bigger maps.
  * The first three suburbs, first work and first beach open the game, so
  * keep them close together. The rest open in random order.
@@ -13,7 +13,7 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor' | 'sitting' | 'lightning';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor' | 'sitting' | 'lightning' | 'dust';
 export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass' | 'tree';
 export type Site = [name: string, col: number, row: number];
 
@@ -37,7 +37,7 @@ export interface City {
   kinds?: Partial<Record<Kind, { name: string; glyph: Glyph }>>;
   /** How keen people are on the beach. 1 if left out. */
   beachLove?: number;
-  colors: { land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
+  colors: { rock?: string; land: string; land2: string; bush: string; tree: string; sand: string; shallow: string; water: string };
   map: string[];
   suburbs: Site[];
   places: Record<Kind, Site[]>;
@@ -451,6 +451,52 @@ export const CITIES: City[] = [
       beach: [['Mindil Beach', 2, 9], ['Casuarina Beach', 7, 1], ['Nightcliff Foreshore', 4, 2]],
       shops: [['Parap Markets', 4, 5], ['Palmerston Markets', 14, 9], ['Leanyer Shops', 10, 1]],
       footy: [['Marrara Oval', 11, 6], ['Nightcliff Oval', 8, 4], ['Freds Pass Oval', 12, 14]],
+    },
+  },
+  {
+    id: 'alice-springs',
+    name: 'Alice Springs',
+    blurb: 'Split by the red ranges, with the Gap as the main way south. Dust storms roll in from the west.',
+    weather: 'dust',
+    bridges: 5,
+    kinds: { beach: { name: 'Waterhole', glyph: 'beach' } },
+    // The Todd is a dry bed of sand most of the year.
+    colors: {
+      land: '#dd9a68', land2: '#d48c59', bush: '#b4a06a', tree: '#74784a', rock: '#a34a30',
+      sand: '#c98a5c', shallow: '#f5dcb0', water: '#ecca98',
+    },
+    map: [
+      '^^....^..~..^^^.',
+      '^.......~.....^^',
+      '........~......^',
+      '...^....~.......',
+      '..^^.....~..^...',
+      '...^.....~..^^..',
+      '.........~......',
+      '.........~......',
+      '........~.......',
+      '^.......~......^',
+      '^^......~....^^.',
+      '##.####.~####.##',
+      '##.####.~####.##',
+      '........~.......',
+      '.........~...^..',
+      '.^.......~......',
+      '^^........~.....',
+      '^..........~..^^',
+      '...........~.^^^',
+    ],
+    suburbs: [
+      ['Gillen', 4, 8], ['East Side', 11, 4], ['Araluen', 5, 5], ['Braitling', 5, 1],
+      ['The Gap', 6, 10], ['Larapinta', 1, 7], ['Sadadeen', 12, 7], ['Undoolya', 14, 6],
+      ['Desert Springs', 10, 9], ['Mount Johns', 12, 10], ['Irlpme', 12, 1], ['White Gums', 1, 13],
+      ['Arumbera', 5, 14], ['Kilgariff', 7, 16], ['Connellan', 11, 14], ['Ross', 13, 16],
+    ],
+    places: {
+      work: [['The Town Centre', 7, 6], ['The Airport', 9, 17], ['The Desert Park', 1, 5]],
+      beach: [['Telegraph Station', 10, 2], ['Simpsons Gap', 1, 9], ['Emily Gap', 14, 8]],
+      shops: [['Todd Mall Markets', 7, 4], ['Old Eastside Shops', 14, 3], ['Larapinta Drive Shops', 3, 6]],
+      footy: [['Traeger Park', 6, 8], ['Anzac Oval', 5, 3], ['Blatherskite Park', 3, 14]],
     },
   },
   {

@@ -16,6 +16,9 @@ const CARS = 2; // at each home
 const CYCLONE_TIME = 34; // seconds to cross the map
 /** Cells from a cyclone's eye where roads are slowed. */
 export const CYCLONE_REACH = 3;
+const DUST_TIME = 26; // seconds for a dust storm to cross the map
+/** Cells from the middle of a dust storm to its edge. */
+export const DUST_REACH = 2.5;
 const STRIKE_EVERY = 2.2; // seconds between lightning strikes
 /** Seconds a struck bit of road stays slow. */
 export const STRIKE_TIME = 7;
@@ -107,7 +110,7 @@ export type GameEvent =
   | { type: 'over'; building: Building };
 
 /** Why a road couldn't go somewhere, or 'ok' / 'same' when nothing changed. */
-export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned' | 'blocked' | 'outside';
+export type BuildResult = 'ok' | 'same' | 'no-roads' | 'no-bridges' | 'zoned' | 'blocked' | 'rock' | 'outside';
 
 export const cellAt = (col: number, row: number) => row * COLS + col;
 const cellCount = COLS * ROWS;
@@ -218,6 +221,10 @@ export class Game {
     return this.city.map[Math.floor(cell / COLS)]![cell % COLS]!;
   }
 
+  isRock(cell: number): boolean {
+    return this.terrain(cell) === '#';
+  }
+
   isWater(cell: number): boolean {
     return this.terrain(cell) === '~';
   }
@@ -271,7 +278,7 @@ export class Game {
   /**
    * Road this city's weather slows: low road beside water in a flood, any road
    * in a blizzard, road under a cyclone, road
-   * just hit by lightning, road
+   * in a dust storm, road just hit by lightning, road
    * through bush in a gully wind. Bridges and freeways are safe from both, but
    * not from fog, which settles on the water and everything beside it.
    */
@@ -281,6 +288,7 @@ export class Game {
     const byWater = () => NEIGHBOURS[cell]!.some((n) => this.isWater(n));
     if (this.city.weather === 'fog') return this.isWater(cell) || byWater();
     if (tile.freeway) return false;
+    if (this.city.weather === 'dust') return this.dust !== null && Math.abs(colOf(cell) - this.dust) <= DUST_REACH;
     if (this.city.weather === 'lightning') return this.struck.has(cell);
     if (this.city.weather === 'blizzard') return true; // only freeways get ploughed
     if (this.city.weather === 'cyclone') {
@@ -293,18 +301,18 @@ export class Game {
 
   // ---------- Building ----------
 
-  /** A diagonal can't slip across a river or through another diagonal. */
+  /** A diagonal can't slip across a river, between rocks or through another diagonal. */
   isBlocked(a: number, b: number): boolean {
     const [c, d] = corners(a, b);
     if (c === undefined || d === undefined) return false;
-    return this.linksOf(c).has(d) || (this.isWater(c) && this.isWater(d) && !this.isWater(a) && !this.isWater(b));
+    return this.linksOf(c).has(d) || (this.isRock(c) && this.isRock(d)) || (this.isWater(c) && this.isWater(d) && !this.isWater(a) && !this.isWater(b));
   }
 
   /** Like connect, but a blocked diagonal goes by way of a corner instead. */
   join(a: number, b: number): BuildResult {
     const result = this.connect(a, b);
     if (result !== 'blocked') return result;
-    const via = corners(a, b).filter((c) => this.inside(c) && !this.zoned.has(c) && !this.buildings.has(c));
+    const via = corners(a, b).filter((c) => this.inside(c) && !this.isRock(c) && !this.zoned.has(c) && !this.buildings.has(c));
     const bare = (c: number) => (this.tiles.has(c) ? 0 : 1);
     via.sort((c, d) => bare(c) - bare(d));
     if (via[0] === undefined) return 'blocked';
@@ -317,6 +325,7 @@ export class Game {
     if (this.linksOf(a).has(b)) return 'same';
     if (!this.inside(a) || !this.inside(b)) return 'outside';
     if (this.zoned.has(a) || this.zoned.has(b)) return 'zoned';
+    if (this.isRock(a) || this.isRock(b)) return 'rock';
     if (this.isBlocked(a, b)) return 'blocked';
     let roads = 0;
     let bridges = 0;
@@ -459,7 +468,7 @@ export class Game {
 
   /**
    * Somewhere free for the city to grow once its named sites are used up: open
-   * land with room around it, a fair drive from what it needs to reach.
+   * land with room around it and clear of any gap in the ranges, a fair drive from what it needs to reach.
    */
   private findSite(kind: Building['kind'], serves: Kind): Site | null {
     const all = [...this.buildings.values()];
@@ -472,8 +481,8 @@ export class Game {
     for (let cell = 0; cell < cellCount; cell++) {
       if (!this.inside(cell) || this.terrain(cell) !== '.' || this.tiles.has(cell) || this.zoned.has(cell) || this.buildings.has(cell)) continue;
       const near = NEIGHBOURS[cell]!;
-      if (near.some((n) => this.buildings.has(n)) || (coastal && !near.some((n) => this.isWater(n)))) continue;
-      if (near.filter((n) => !this.isWater(n) && !this.zoned.has(n)).length < 3) continue;
+      if (near.some((n) => this.buildings.has(n) || this.isRock(n)) || (coastal && !near.some((n) => this.isWater(n)))) continue;
+      if (near.filter((n) => !this.isWater(n) && !this.isRock(n) && !this.zoned.has(n)).length < 3) continue;
       if (partners.length > 0 && !partners.some((b) => gap(cell, b) >= 2 && gap(cell, b) <= 6)) continue;
       const [town] = all.filter((b) => b.kind === 'suburb' && !/ (North|South|East|West)$/.test(b.name)).sort((a, b) => gap(cell, a) - gap(cell, b));
       if (!town) continue;
@@ -506,7 +515,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, sitting: 7.5, lightning: 14.5, blizzard: 9 + this.random() * 5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, sitting: 7.5, lightning: 14.5, dust: 13, blizzard: 9 + this.random() * 5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -519,7 +528,7 @@ export class Game {
     } else if (this.time >= this.weatherAt) {
       this.weatherAt = Infinity;
       this.weather = 'on';
-      this.weatherLeft = { heat: 24, surf: 24, sitting: 24, lightning: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
+      this.weatherLeft = { heat: 24, surf: 24, sitting: 24, lightning: 24, dust: DUST_TIME, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
       this.track = [1 + this.random() * 3, 3 + this.random() * 6, 2 + this.random() * 7];
       this.events.push({ type: 'weather' });
     } else if (this.weather === 'clear' && this.time >= this.weatherAt - 6) {
@@ -542,6 +551,12 @@ export class Game {
     if (cell === undefined) return;
     this.struck.set(cell, STRIKE_TIME);
     this.events.push({ type: 'strike' });
+  }
+
+  /** The column a dust storm has reached, from the west. */
+  get dust(): number | null {
+    if (this.weather !== 'on' || this.city.weather !== 'dust') return null;
+    return (COLS + DUST_REACH * 2) * (1 - this.weatherLeft / DUST_TIME) - DUST_REACH;
   }
 
   /** The eye of the cyclone, in cells. It curves in from the Coral Sea and out to the west. */
