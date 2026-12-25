@@ -3,7 +3,7 @@ import {
   TILE,
   type Ally, type Arena, type Chest, type Controls, type DefId, type Encounter, type Foe, type FoeId,
   type GameEvent, type GameView, type Hero, type Item, type ItemKind, type KeepsakeDef, type Level,
-  type Loadout, type Mods, type Pickup, type Pot, type Rarity, type RangedDef, type Shot, type ShotKind,
+  type Loadout, type Mods, type Pickup, type Pot, type RangedDef, type UpgradeId, type Shot, type ShotKind,
   type SpawnGroup,
   type TemperId, type Telegraph, type Vec, type Zone,
 } from '../types';
@@ -12,9 +12,11 @@ import { blocks, FOES, think } from './foes';
 import { angleDiff, angleTo, DODGE, FLASK, HeroMotor } from './hero';
 import { addMods, ITEMS, itemMods, makeItem, NO_MODS, powerScale, rollItem, TEMPERS } from './items';
 import { useKeepsake } from './keepsakes';
+import { dartTime, forgePrice, meltValue, NO_UPGRADES, quiverSize, stallPrice, UPGRADES, type Upgrades } from './economy';
 
 export interface Progress {
   loadout: Loadout; bag: Item[]; level: number; xp: number; points: number; cinders: number; nextUid: number;
+  /** Missing from saves made before the hub existed. */ upgrades?: Upgrades; stock?: (Item | null)[];
 }
 
 export function newProgress(): Progress {
@@ -29,11 +31,11 @@ export function newProgress(): Progress {
   };
 }
 
-export const forgePrice = (threat: number): number => Math.round(65 + threat * 15);
-
 // Balance knobs.
 const BAG_CAP = 30;
 const LIVES = 3;
+const DART_REST = 0.7; // seconds after a shot before the quiver starts refilling
+const STALL_SIZE = 4;
 const BASE_HP = 100;
 const PITY = 60;
 const SPAWN_TIME = 0.7;
@@ -53,7 +55,6 @@ const DROP_CHANCE: Record<FoeId, number> = {
   ashlouse: 0.07, matchmite: 0.09, dustmoth: 0.12, thimbler: 0.14, bobbin: 0.18, tallowgrub: 0.2,
   crockback: 0.25, staghorn: 0.25, samovar: 0,
 };
-const SALVAGE: Record<Rarity, number> = { common: 8, rare: 20, unique: 50 };
 const ZONE_DPS: Partial<Record<Zone['kind'], number>> = { fire: 12, steam: 10 };
 const ELITE_MODS = ['swift', 'thorned', 'ashen', 'bulky', 'sparking'] as const;
 
@@ -82,6 +83,8 @@ export class Game implements GameView, Arena {
   kills = 0;
   threat: number;
   over: GameView['over'] = null;
+  upgrades: Upgrades;
+  stock: (Item | null)[];
   mods: Required<Mods> = { ...NO_MODS };
   power = 1;
 
@@ -105,6 +108,8 @@ export class Game implements GameView, Arena {
   private deadFor = 0;
   private winIn = 0;
   private leeched = 0;
+  private dartRest = 0;
+  private lastDarts = 0;
   private bursts: { at: Vec; damage: number }[] = [];
 
   constructor(level: Level, save: Progress) {
@@ -117,23 +122,31 @@ export class Game implements GameView, Arena {
     this.loadout = p.loadout;
     this.bag = p.bag;
     this.nextUid = p.nextUid;
+    this.upgrades = { ...NO_UPGRADES, ...p.upgrades };
+    this.stock = p.stock ?? [];
     this.checkpoint = { ...level.start };
     this.hero = {
       at: { ...level.start }, vel: { x: 0, z: 0 }, facing: Math.PI * 1.25, radius: 0.4, state: 'idle', time: 0, swing: 0,
-      phase: null, phaseT: 0, hp: 1, maxHp: 1, glow: 40, maxGlow: 100, darts: 15, maxDarts: 40,
+      phase: null, phaseT: 0, hp: 1, maxHp: 1, glow: 40, maxGlow: 100, darts: 0, maxDarts: 0, dartRefill: 0,
       flaskCooldown: 0, flaskTime: FLASK.cooldown, dodgeCharges: DODGE.charges, maxDodgeCharges: DODGE.charges,
       dodgeCooldown: 0, keepsakes: [0, 1, 2].map(() => ({ cooldown: 0, time: 1 })), hurt: 0, invulnerable: 0,
-      lives: LIVES, level: p.level, xp: p.xp, xpNext: xpNext(p.level), points: p.points, cinders: p.cinders, buffs: [],
+      lives: LIVES + this.upgrades.spare, level: p.level, xp: p.xp, xpNext: xpNext(p.level), points: p.points, cinders: p.cinders, buffs: [],
     };
     this.refresh();
     this.hero.hp = this.hero.maxHp;
     this.hero.dodgeCharges = this.hero.maxDodgeCharges;
+    this.hero.darts = this.hero.maxDarts;
+    if (level.stations) {
+      for (const lamp of level.lamps) this.litLamps.add(lamp.id);
+      if (!this.stock.length) this.restock();
+    }
   }
 
   progress(): Progress {
     const h = this.hero;
     return structuredClone({
       loadout: this.loadout, bag: this.bag, level: h.level, xp: h.xp, points: h.points, cinders: h.cinders, nextUid: this.nextUid,
+      upgrades: this.upgrades, stock: this.stock,
     });
   }
 
@@ -166,6 +179,7 @@ export class Game implements GameView, Arena {
   private refresh(): void {
     const worn = this.worn();
     this.mods = worn.reduce((sum, item) => addMods(sum, itemMods(item)), { ...NO_MODS });
+    for (const u of UPGRADES) for (let i = 0; i < this.upgrades[u.id]; i++) if (u.mods) this.mods = addMods(this.mods, u.mods);
     this.power = worn.reduce((a, i) => a + i.power, 0) / worn.length;
     const h = this.hero;
     const armour = this.loadout.armour;
@@ -173,6 +187,7 @@ export class Game implements GameView, Arena {
     const frac = h.hp / h.maxHp;
     h.maxHp = Math.round((BASE_HP + (def.kind === 'armour' ? def.hp : 0)) * powerScale(armour.power) * (1 + this.mods.maxHp));
     h.hp = h.state === 'dead' ? 0 : Math.max(1, h.maxHp * Math.min(1, frac));
+    h.maxDarts = quiverSize(this.upgrades);
     h.maxDodgeCharges = DODGE.charges + Math.round(this.mods.dodgeCharges);
     h.dodgeCharges = Math.min(h.dodgeCharges, h.maxDodgeCharges);
   }
@@ -260,11 +275,10 @@ export class Game implements GameView, Arena {
     const item = this.bag[at];
     if (!item) return false;
     this.bag.splice(at, 1);
-    for (const s of item.slots) {
-      if (!s.chosen) continue;
-      for (let t = 0; t < s.tier; t++) this.hero.points += TEMPERS[s.chosen]?.cost[t as 0 | 1 | 2] ?? 0;
-    }
-    this.hero.cinders += SALVAGE[item.rarity];
+    const { cinders, refund, bonus } = meltValue(item);
+    this.hero.points += refund + bonus;
+    this.hero.cinders += cinders;
+    this.chink(cinders);
     return true;
   }
 
@@ -275,18 +289,57 @@ export class Game implements GameView, Arena {
     this.salvage((commons.sort((a, b) => a.power - b.power)[0] ?? item).uid);
   }
 
-  forge(kind: ItemKind): boolean {
-    const price = forgePrice(this.threat);
-    if (this.hero.cinders < price || this.over === 'lost') return false;
+  // ---------- The hub ----------
+
+  /** The sound and glint of cinders changing hands. */
+  private chink(amount: number): void {
+    this.emit({ type: 'pickup', at: { ...this.hero.at }, kind: 'cinder', amount });
+  }
+
+  private pay(price: number): boolean {
+    // Cinders only spend at the Pilot Light.
+    if (!this.level.stations || this.hero.cinders < price) return false;
     this.hero.cinders -= price;
-    this.stash(this.roll({ kind, luck: 0.2 }));
+    this.chink(price);
+    return true;
+  }
+
+  /** Make something of a kind. A fine batch costs more and is always rare or better. */
+  forge(kind: ItemKind, fine = false): boolean {
+    if (!this.pay(forgePrice(this.threat, fine))) return false;
+    this.stash(this.roll({ kind, luck: 0.2, atLeastRare: fine }));
+    return true;
+  }
+
+  private restock(): void {
+    const kinds: ItemKind[] = ['melee', 'armour', 'ranged', 'keepsake'];
+    // roll() steers away from things already owned; the stall shows one of each kind, so no twins.
+    this.stock = kinds.slice(0, STALL_SIZE).map((kind) => this.roll({ kind, luck: 0.35 }));
+  }
+
+  buy(index: number): boolean {
+    const item = this.stock[index];
+    if (!item || !this.pay(stallPrice(item))) return false;
+    this.stock[index] = null;
+    this.stash(item);
+    return true;
+  }
+
+  upgrade(id: UpgradeId): boolean {
+    const price = UPGRADES.find((u) => u.id === id)?.costs[this.upgrades[id]];
+    if (price === undefined || !this.pay(price)) return false;
+    this.upgrades[id]++;
+    this.refresh();
+    this.hero.darts = this.hero.maxDarts;
+    this.hero.lives = LIVES + this.upgrades.spare;
     return true;
   }
 
   // ---------- Loot ----------
 
   private itemPower(): number {
-    const progress = this.cleared.size / Math.max(1, this.level.encounters.length);
+    // The hub sells about what the middle of a dungeon drops.
+    const progress = this.level.stations ? 0.6 : this.cleared.size / Math.max(1, this.level.encounters.length);
     return Math.max(1, Math.round((this.threat * 2 - 1 + progress * 4 + this.random() * 1.6 - 0.8) * 10) / 10);
   }
 
@@ -1076,6 +1129,19 @@ export class Game implements GameView, Arena {
     }
   }
 
+  /** The quiver grows its darts back, pausing while you shoot. */
+  private stepQuiver(dt: number): void {
+    const h = this.hero;
+    if (h.darts < this.lastDarts) this.dartRest = DART_REST;
+    this.dartRest -= dt;
+    if (h.darts >= h.maxDarts) h.dartRefill = 0;
+    else if (this.dartRest <= 0 && (h.dartRefill += dt / dartTime(this.upgrades)) >= 1) {
+      h.dartRefill = 0;
+      h.darts++;
+    }
+    this.lastDarts = h.darts;
+  }
+
   private openChest(c: Chest): void {
     this.openChests.add(c.id);
     this.emit({ type: 'chest', at: { ...c.at }, id: c.id, tier: c.tier });
@@ -1126,6 +1192,7 @@ export class Game implements GameView, Arena {
     }
 
     h.flaskCooldown = Math.max(0, h.flaskCooldown - dt);
+    if (h.state !== 'dead') this.stepQuiver(dt);
     for (const k of h.keepsakes) k.cooldown = Math.max(0, k.cooldown - dt);
     for (let i = h.buffs.length - 1; i >= 0; i--) {
       const b = h.buffs[i]!;

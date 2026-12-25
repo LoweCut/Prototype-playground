@@ -1,29 +1,33 @@
-import { ArrowRight, ChevronDown, Flame, House, Lamp, LogOut, Play, RotateCcw } from 'lucide';
+import { ArrowRight, ChevronDown, Flame, House, Lamp, LogOut, MessageCircle, Play, RotateCcw } from 'lucide';
 import { el } from '../../../lib/dom';
 import { setBusy } from '../../../lib/feedback';
 import { icon } from '../../../lib/icon';
-import type { DefId, GameEvent, GameView, ItemKind } from '../types';
+import type { DefId, GameEvent, GameView, ItemKind, Station, UpgradeId } from '../types';
 import { Bag } from './bag';
 import { button, clock, div, makeThumbs } from './dom';
+import { biomeAt } from '../sim/biomes';
 import { Hud } from './hud';
+import { Shop } from './shop';
 
 export interface Settings { sound: boolean; shake: boolean }
 
 export interface UiHooks {
   start(fresh: boolean): void; resume(): void; restart(): void; next(): void; quit(): void;
   equip(uid: number, slot?: 0 | 1 | 2): boolean; temper(uid: number, slot: number, option: number): boolean;
-  salvage(uid: number): boolean; forge(kind: ItemKind): boolean; forgePrice(): number;
+  salvage(uid: number): boolean; forge(kind: ItemKind, fine: boolean): boolean;
+  buy(index: number): boolean; upgrade(id: UpgradeId): boolean;
+  /** Into a dungeon from the hub. */ descend(depth: number): void; /** Back to the hub. */ home(): void;
   thumb(def: DefId): string;
   settings(s: Settings): void;
   menu(open: boolean): void;
 }
 
-export type UiMode = 'title' | 'play' | 'bag' | 'pause' | 'end';
+export type UiMode = 'title' | 'play' | 'bag' | 'shop' | 'pause' | 'end';
 
 const CONTROLS: Record<string, [string, string][]> = {
   mouse: [
     ['Move', 'WASD or arrows'], ['Attack', 'Left mouse or J'], ['Shoot', 'Right mouse or K'], ['Dodge', 'Space'],
-    ['Flask', 'Q'], ['Keepsakes', '1, 2, 3'], ['Wear a find', 'E'], ['Bag', 'I or Tab'], ['Pause', 'Esc or P'],
+    ['Flask', 'Q'], ['Keepsakes', '1, 2, 3'], ['Wear or talk', 'E'], ['Bag', 'I or Tab'], ['Pause', 'Esc or P'],
   ],
   touch: [
     ['Move', 'Drag on the left'], ['Attack', 'Hold Attack'], ['Shoot', 'Hold Shoot'], ['Dodge', 'Tap Dodge'],
@@ -31,7 +35,7 @@ const CONTROLS: Record<string, [string, string][]> = {
   ],
   pad: [
     ['Move', 'Left stick'], ['Attack', 'X'], ['Shoot', 'Right trigger'], ['Dodge', 'A'], ['Flask', 'B'],
-    ['Keepsakes', 'LB, RB, LT'], ['Wear a find', 'Y'], ['Bag', 'View'], ['Pause', 'Menu'],
+    ['Keepsakes', 'LB, RB, LT'], ['Wear or talk', 'Y'], ['Bag', 'View'], ['Pause', 'Menu'],
   ],
 };
 
@@ -41,6 +45,9 @@ export class Ui {
   private readonly root = div('ui');
   private readonly hud: Hud;
   private readonly bag: Bag;
+  private readonly shop: Shop;
+  private readonly prompt: HTMLButtonElement;
+  private near: Station | null = null;
   private readonly title = div('screen sootfall__title');
   private readonly pauseScreen = div('screen sootfall__pause-screen');
   private readonly end = div('screen sootfall__end');
@@ -60,14 +67,25 @@ export class Ui {
       thumb, equip,
       temper: (u, s, o) => hooks.temper(u, s, o),
       salvage: (u) => hooks.salvage(u),
-      forge: (k) => hooks.forge(k),
-      forgePrice: () => hooks.forgePrice(),
       close: () => this.play(),
     });
+    this.shop = new Shop({
+      thumb, equip,
+      forge: (k, fine) => hooks.forge(k, fine),
+      salvage: (u) => hooks.salvage(u),
+      buy: (i) => hooks.buy(i),
+      upgrade: (id) => hooks.upgrade(id),
+      descend: (depth, pressed) => this.run(pressed, () => this.hooks.descend(depth)),
+      close: () => this.play(),
+    });
+    this.prompt = button('', MessageCircle, 'btn--primary sootfall__prompt', () => this.talk());
+    this.prompt.append(el('kbd', {}, 'E'));
+    this.prompt.hidden = true;
     this.pauseScreen.setAttribute('role', 'dialog');
     this.pauseScreen.setAttribute('aria-label', 'Paused');
 
-    this.root.append(this.touch, this.hud.root, this.title, this.pauseScreen, this.bag.root, this.end);
+    this.root.append(this.touch, this.hud.root, this.title, this.pauseScreen, this.bag.root, this.shop.root, this.end);
+    this.hud.root.append(this.prompt);
     stage.append(this.root);
     this.touch.dataset.kind = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
     this.setMode('title');
@@ -103,6 +121,7 @@ export class Ui {
     this.title.hidden = mode !== 'title';
     this.pauseScreen.hidden = mode !== 'pause';
     this.bag.root.hidden = mode !== 'bag';
+    this.shop.root.hidden = mode !== 'shop';
     this.end.hidden = mode !== 'end';
     this.hud.root.hidden = mode === 'title' || mode === 'end';
     this.hud.root.inert = mode !== 'play';
@@ -123,11 +142,11 @@ export class Ui {
       this.run(event.currentTarget as HTMLElement, () => this.hooks.start(fresh));
     };
     const actions = div('actions');
-    const first = button(info.hasSave ? `Continue, threat ${info.threat}` : 'Light the wick', info.hasSave ? Play : Flame, 'btn--primary');
+    const first = button(info.hasSave ? 'Continue' : 'Light the wick', info.hasSave ? Play : Flame, 'btn--primary');
     first.addEventListener('click', start(!info.hasSave));
     actions.append(first);
     if (info.hasSave) {
-      const fresh = button('New descent', RotateCcw);
+      const fresh = button('Start over', RotateCcw);
       fresh.addEventListener('click', start(true));
       actions.append(fresh);
     }
@@ -160,7 +179,7 @@ export class Ui {
 
   /** Into the game, or back to it from a menu. */
   play(): void {
-    const wasMenu = this.state === 'bag' || this.state === 'pause';
+    const wasMenu = this.state === 'bag' || this.state === 'pause' || this.state === 'shop';
     if (this.state === 'title' || this.state === 'end') this.hud.reset();
     this.setMode('play');
     // A focused, now-hidden button would swallow Space.
@@ -201,12 +220,14 @@ export class Ui {
       this.hud.reset();
       this.run(restart, () => this.hooks.restart());
     });
+    const leave = button('Back to the Pilot Light', House, '', () => this.run(leave, () => this.hooks.home()));
+    const inHub = !!this.view?.level.stations;
     const quit = button('Quit to title', LogOut, '', () => this.run(quit, () => this.hooks.quit()));
     this.pauseScreen.replaceChildren(
       div(
         'label sootfall__pause-card',
         el('h2', {}, 'Paused'),
-        div('actions', resume, restart, quit),
+        div('actions', resume, ...(inHub ? [] : [restart, leave]), quit),
         div('switches', toggle('Sound', 'sound'), toggle('Screen shake', 'shake')),
         el('h3', {}, 'Controls'),
         this.controls(),
@@ -215,7 +236,7 @@ export class Ui {
   }
 
   toggleBag(): void {
-    if (this.state === 'bag') {
+    if (this.state === 'bag' || this.state === 'shop') {
       this.play();
       return;
     }
@@ -228,15 +249,34 @@ export class Ui {
 
   /** Back out one level: the item sheet, then the bag or pause menu. False if nothing was open. */
   closeMenus(): boolean {
-    if (this.state !== 'bag' && this.state !== 'pause') return false;
+    if (this.state !== 'bag' && this.state !== 'pause' && this.state !== 'shop') return false;
     if (this.state === 'bag' && this.bag.back()) return true;
     this.play();
     return true;
   }
 
-  /** Put on the item on the pickup card, if one is showing. */
+  /** Which hub station the hero is standing by. */
+  approach(station: Station | null): void {
+    if (station === this.near) return;
+    this.near = station;
+    this.prompt.hidden = !station;
+    if (!station) return;
+    this.prompt.querySelector('span')!.textContent = `${station.does}`;
+    this.prompt.setAttribute('aria-label', `${station.name}: ${station.does}`);
+  }
+
+  private talk(): boolean {
+    if (this.state !== 'play' || !this.near || !this.view) return false;
+    this.hud.hideCard();
+    this.setMode('shop');
+    this.hooks.menu(true);
+    this.shop.show(this.view, this.near);
+    return true;
+  }
+
+  /** Put on the item on the pickup card if one is showing, or else talk to whoever is here. */
   wear(): boolean {
-    return this.state === 'play' && this.hud.wear();
+    return this.state === 'play' && (this.hud.wear() || this.talk());
   }
 
   update(view: GameView, dt: number): void {
@@ -250,28 +290,28 @@ export class Ui {
   }
 
   showEnd(won: boolean, view: GameView, stats: { time: number }): void {
-    const again = button(won ? 'Go deeper' : 'Try again', won ? ArrowRight : RotateCcw, 'btn--primary');
+    const again = button(won ? 'Go deeper' : 'Try again', won ? ArrowRight : RotateCcw);
     again.addEventListener('click', () => {
       this.hud.reset();
       this.run(again, () => (won ? this.hooks.next() : this.hooks.restart()));
     });
-    const home = button('Back to title', House, '', () => this.run(home, () => this.hooks.quit()));
+    const home = button('To the Pilot Light', House, 'btn--primary', () => this.run(home, () => this.hooks.home()));
     const rows: [string, string][] = [
       ['Time', clock(stats.time)], ['Bugs seen off', `${view.kills}`], ['Level', `${view.hero.level}`],
-      ['Gear power', `${Math.round(view.power)}`], ['Threat', `${view.threat}`], ['Cinders', `${view.hero.cinders}`],
+      ['Gear power', `${Math.round(view.power)}`], ['Depth', `${view.threat}`], ['Cinders', `${view.hero.cinders}`],
     ];
     this.end.replaceChildren(
       div(
         'label sootfall__end-card',
         icon(won ? Lamp : Flame, 24),
         el('h2', {}, won ? 'The lamps hold' : 'Snuffed out'),
-        el('p', {}, won ? 'The street is warm again. It gets colder further down.' : 'The ash settles. Your wick can be lit again.'),
+        el('p', {}, won ? `${view.level.name} is warm again. Below it lies ${biomeAt(view.threat + 1).name}.` : 'The ash settles. You keep everything you found.'),
         el('dl', { className: 'sootfall__stats' }, ...rows.map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))),
-        div('actions', again, home),
+        div('actions', home, again),
       ),
     );
     this.setMode('end');
     this.end.scrollTop = 0;
-    again.focus({ preventScroll: true });
+    home.focus({ preventScroll: true });
   }
 }

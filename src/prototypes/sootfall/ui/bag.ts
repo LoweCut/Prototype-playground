@@ -1,8 +1,10 @@
-import { ArrowDown, ArrowUp, Check, ChevronUp, Coins, Hammer, Minus, Shirt, Sparkles, Sword, Target, Trash2, X } from 'lucide';
+import { ArrowDown, ArrowUp, Check, ChevronUp, Coins, Flame, Minus, Shirt, Sparkles, X } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
+import { meltValue } from '../sim/economy';
 import { itemMods, ITEMS, modLines, TEMPERS } from '../sim/items';
-import type { DefId, GameView, Item, ItemKind } from '../types';
+import type { DefId, GameView, Item } from '../types';
+import { meltText } from './shop';
 import { button, div, gap, itemName, KIND, num, RARITY, span } from './dom';
 
 export interface BagActions {
@@ -10,8 +12,6 @@ export interface BagActions {
   equip(uid: number, slot?: 0 | 1 | 2): boolean;
   temper(uid: number, slot: number, option: number): boolean;
   salvage(uid: number): boolean;
-  forge(kind: ItemKind): boolean;
-  forgePrice(): number;
   close(): void;
 }
 
@@ -26,7 +26,6 @@ export class Bag {
   private readonly purse = span('bag-purse');
   private readonly worn = div('worn');
   private readonly grid = div('grid');
-  private readonly forge = div('forge');
   private readonly detail = div('detail');
   private readonly scroll = div('bag-scroll');
   private readonly message = span('bag-message');
@@ -42,7 +41,8 @@ export class Bag {
     this.message.setAttribute('role', 'status');
     this.detail.setAttribute('role', 'region');
     this.detail.setAttribute('aria-label', 'Chosen item');
-    this.scroll.append(el('h3', {}, 'Worn'), this.worn, el('h3', {}, 'In the bag'), this.grid, this.forge);
+    this.scroll.append(el('h3', {}, 'Worn'), this.worn, el('h3', {}, 'In the bag'), this.grid,
+      el('p', { className: 'sootfall__note' }, 'Cinders are spent at the Pilot Light, between dungeons.'));
     this.root.append(
       div('bag-panel', div('bag-head', el('h2', {}, 'Bag'), this.purse, this.closeButton), this.message, this.scroll, this.detail),
     );
@@ -105,22 +105,7 @@ export class Bag {
     this.grid.replaceChildren(
       ...(carried.length
         ? carried.map((e) => this.tile(e.item))
-        : [div('empty', 'Nothing spare yet. Break pots, open chests or forge something below.')]),
-    );
-
-    const price = this.act.forgePrice();
-    const kinds: [ItemKind, typeof Sword][] = [['melee', Sword], ['armour', Shirt], ['ranged', Target], ['keepsake', Sparkles]];
-    this.forge.replaceChildren(
-      el('h3', {}, icon(Hammer, 16), 'Forge'),
-      el('p', {}, hero.cinders >= price ? `Melt cinders into something new: ${price} each.` : `Forging costs ${price} cinders. You have ${hero.cinders}.`),
-      div(
-        'forge-buttons',
-        ...kinds.map(([kind, node]) => {
-          const b = keyed(button(KIND[kind], node, '', () => this.doForge(kind)), `forge-${kind}`);
-          b.disabled = hero.cinders < price;
-          return b;
-        }),
-      ),
+        : [div('empty', 'Nothing spare yet. Break pots, open chests and fight whatever’s in the way.')]),
     );
 
     this.renderDetail();
@@ -193,13 +178,11 @@ export class Bag {
           actions.append(b);
         }
       } else actions.append(keyed(button('Wear', Shirt, 'btn--primary', () => this.wear(item)), 'wear'));
-      const spent = item.slots.reduce(
-        (sum, s) => sum + (s.chosen ? TEMPERS[s.chosen]!.cost.slice(0, s.tier).reduce((a, b) => a + b, 0) : 0),
-        0,
-      );
+      const { refund, bonus } = meltValue(item);
+      const why = [refund ? `${refund} you spent on it` : '', bonus ? `${bonus} for quality` : ''].filter(Boolean).join(', ');
       actions.append(
-        keyed(button(this.arming ? 'Press again to melt' : 'Melt down', Trash2, '', () => this.melt(item)), 'melt'),
-        span('note', spent ? `Melting pays a few cinders and gives back ${spent} temper ${spent === 1 ? 'point' : 'points'}. It can’t be undone.` : 'Melting pays a few cinders. It can’t be undone.'),
+        keyed(button(this.arming ? 'Press again to melt' : 'Melt down', Flame, '', () => this.melt(item)), 'melt'),
+        span('note', `Melting pays ${meltText(item)}${why ? ` (${why})` : ''}. It can’t be undone.`),
       );
     }
 
@@ -277,8 +260,9 @@ export class Bag {
       return;
     }
     const name = itemName(item);
+    const paid = meltText(item);
     const ok = this.act.salvage(item.uid);
-    this.message.textContent = ok ? `Melted the ${name}` : 'That wouldn’t melt.';
+    this.message.textContent = ok ? `Melted the ${name} for ${paid}` : 'That wouldn’t melt.';
     this.arming = false;
     if (ok) {
       this.selected = this.view!.loadout.melee.uid;
@@ -286,18 +270,5 @@ export class Bag {
     }
     this.render();
     if (ok) this.closeButton.focus({ preventScroll: true });
-  }
-
-  private doForge(kind: ItemKind): void {
-    const before = new Set(this.view!.bag.map((i) => i.uid));
-    const ok = this.act.forge(kind);
-    const made = ok ? this.view!.bag.find((i) => !before.has(i.uid)) : undefined;
-    if (made) {
-      this.selected = made.uid;
-      this.open = true;
-    }
-    this.message.textContent = !ok ? 'The forge stayed cold. Not enough cinders?' : made ? `Forged: ${itemName(made)}` : 'Forged';
-    this.render();
-    this.detail.scrollTop = 0;
   }
 }

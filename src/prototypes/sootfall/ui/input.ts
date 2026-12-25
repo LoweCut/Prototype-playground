@@ -187,6 +187,7 @@ export class Input {
         el('span', { className: 'sootfall__touch-picture' }, icon(node, act === 'attack' ? 30 : 22)),
         el('span', { className: 'sootfall__touch-label' }, label),
         el('span', { className: 'sootfall__badge' }),
+        ...(act === 'shoot' ? [el('span', { className: 'sootfall__refill' })] : []),
         el('span', { className: 'sootfall__sweep' }),
       );
       b.dataset.act = act;

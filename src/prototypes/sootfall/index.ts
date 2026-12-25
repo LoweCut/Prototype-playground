@@ -8,14 +8,17 @@ import { Sound } from './audio';
 import { Fx } from './fx';
 import { createFoe, disposeFoes, type FoeModel } from './models/foes';
 import { HeroModel } from './models/hero';
+import { LOOKS } from './models/biomes';
+import { HubView } from './models/hub';
 import { ease } from './models/kit';
 import { World } from './models/world';
 import { load, store } from './save';
-import { Game, forgePrice, newProgress, type Progress } from './sim/game';
+import { Game, newProgress, type Progress } from './sim/game';
+import { buildHub } from './sim/hub';
 import { buildLevel } from './sim/level';
 import css from './style.css?inline';
 import { Thumbs } from './thumbs';
-import type { Controls, GameEvent, Vec } from './types';
+import type { Controls, GameEvent, Station, Vec } from './types';
 import { Input } from './ui/input';
 import { Ui } from './ui/ui';
 import { View } from './view';
@@ -58,6 +61,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
   let game!: Game;
   let world!: World;
   let fx!: Fx;
+  let hub: HubView | null = null; // only at the Pilot Light
+  let near: Station | null = null;
   const foes = new Map<number, FoeModel>();
   let clock = 0; // seconds of play this run
   let ambient = 0; // always runs, for idle motion
@@ -66,22 +71,37 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
   let paused = false;
   let ended = false;
 
-  function build(progress: Progress): void {
+  /** Load a dungeon at a depth, or the hub. */
+  function build(progress: Progress, depth: number | 'hub'): void {
     if (game) {
       view.scene.remove(world.group, fx.group);
       world.dispose();
       fx.dispose();
+      if (hub) {
+        view.scene.remove(hub.group);
+        hub.dispose();
+        hub = null;
+      }
       for (const model of foes.values()) {
         view.scene.remove(model.root);
         model.dispose();
       }
       foes.clear();
     }
-    const level = buildLevel(Math.floor(Math.random() * 2 ** 31), saved.threat);
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const level = depth === 'hub' ? buildHub(saved.threat, seed) : buildLevel(seed, depth);
     game = new Game(level, progress);
     world = new World(level);
-    fx = new Fx();
+    const look = LOOKS[level.biome];
+    view.mood(look);
+    fx = new Fx(look.weather);
     view.scene.add(world.group, fx.group);
+    if (level.stations) {
+      hub = new HubView(level.stations);
+      view.scene.add(hub.group);
+    }
+    near = null;
+    ui.approach(null);
     hero.equip(game.loadout);
     view.snap(game.hero.at);
     clock = stop = slow = 0;
@@ -97,12 +117,24 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     ui.showTitle({ hasSave: saved.progress !== null, threat: saved.threat, bestTime: saved.best });
   }
 
-  function play(progress: Progress): void {
-    build(progress);
+  function play(progress: Progress, depth: number | 'hub'): void {
+    build(progress, depth);
     input.clear();
     sound.start();
     ui.play();
     paused = false;
+  }
+
+  /** What to carry home. A proper run also gets the stall new stock. */
+  function haul(): Progress {
+    const progress = game.progress();
+    if (!game.level.stations && game.kills >= 25) progress.stock = [];
+    return progress;
+  }
+
+  function goHome(): void {
+    play(haul(), 'hub');
+    keep();
   }
 
   const ui: Ui = new Ui(
@@ -110,19 +142,26 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     {
       start(fresh) {
         if (fresh) Object.assign(saved, { progress: null, threat: 1 });
-        play(saved.progress ?? newProgress());
+        // The first descent starts straight away; the hub is where you come back to.
+        if (saved.progress) play(saved.progress, 'hub');
+        else play(newProgress(), 1);
         keep();
       },
       resume: () => sound.start(),
-      restart: () => play(game.progress()),
+      restart: () => play(game.progress(), game.threat),
       next() {
-        saved.threat++;
-        play(game.progress());
+        play(haul(), saved.threat);
         keep();
       },
-      quit() {
+      descend(depth) {
+        play(game.progress(), depth);
         keep();
-        build(saved.progress ?? newProgress());
+      },
+      home: goHome,
+      quit() {
+        saved.progress = haul();
+        store(saved);
+        build(saved.progress, 'hub');
         title();
       },
       equip(uid, slot) {
@@ -140,12 +179,21 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
         if (done) changed();
         return done;
       },
-      forge(kind) {
-        const done = game.forge(kind);
+      buy(index) {
+        const done = game.buy(index);
         if (done) changed();
         return done;
       },
-      forgePrice: () => forgePrice(saved.threat),
+      upgrade(id) {
+        const done = game.upgrade(id);
+        if (done) changed();
+        return done;
+      },
+      forge(kind, fine) {
+        const done = game.forge(kind, fine);
+        if (done) changed();
+        return done;
+      },
       thumb: (def) => thumbs.get(def),
       settings(settings) {
         saved.settings = settings;
@@ -237,6 +285,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     if (ended) return;
     ended = true;
     if (won && (saved.best === null || clock < saved.best)) saved.best = clock;
+    if (won) saved.threat = Math.max(saved.threat, game.threat + 1);
     keep();
     paused = true;
     ui.showEnd(won, game, { time: clock });
@@ -256,7 +305,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
       zoom = 0.62;
       return;
     }
-    zoom = game.boss ? 1.22 : game.encounter ? 1.1 : 1;
+    zoom = hub ? 0.92 : game.boss ? 1.22 : game.encounter ? 1.1 : 1;
     // Lean towards the fight so threats show before they arrive.
     let n = 0;
     let x = 0;
@@ -292,6 +341,21 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
       model.dispose();
       foes.delete(uid);
     }
+  }
+
+  function lookAround(dt: number, calm: boolean): void {
+    if (!hub) return;
+    const { at } = game.hero;
+    let closest = 1.7; // from the edge of what you'd be talking to
+    near = null;
+    for (const s of game.level.stations ?? []) {
+      const dx = Math.max(0, Math.abs(at.x - s.at.x) - (s.half?.x ?? 0.6));
+      const dz = Math.max(0, Math.abs(at.z - s.at.z) - (s.half?.z ?? 0.6));
+      const d = Math.hypot(dx, dz);
+      if (d < closest) [closest, near] = [d, s];
+    }
+    if (ui.mode === 'play') ui.approach(near);
+    hub.update(near, dt, ambient, calm);
   }
 
   function advance(dt: number): void {
@@ -335,8 +399,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     view.follow(goal, zoom, dt);
     const at = { x: view.target.x, z: view.target.z };
     world.update(game, at, moving, ambient, calm);
+    lookAround(dt, calm);
     fx.update(game, view.camera, moving, ambient, calm);
-    view.light(game.hero, world.lampLights, dt, calm);
+    view.light(game.hero, hub ? [...world.lampLights, ...hub.lights] : world.lampLights, dt, calm);
     ui.update(game, dt);
     sound.update(ui.mode === 'title' ? null : game, dt);
     const { hp, maxHp, hurt } = game.hero;
@@ -365,7 +430,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     { signal },
   );
 
-  build(saved.progress ?? newProgress());
+  if (saved.progress) build(saved.progress, 'hub');
+  else build(newProgress(), 1);
   title();
   frame = requestAnimationFrame(tick);
   if (import.meta.env.DEV) Object.assign(window, { sootfall: { get game() { return game; }, view, ui, input } });
@@ -376,6 +442,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): void | (() 
     sound.close();
     world.dispose();
     fx.dispose();
+    hub?.dispose();
     hero.dispose();
     for (const model of foes.values()) model.dispose();
     disposeFoes();

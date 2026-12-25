@@ -1340,14 +1340,6 @@ button.sootfall__tile:active {
   color: var(--text-muted);
 }
 
-.sootfall__forge {
-  display: grid;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 2px dashed var(--line);
-}
-
 .sootfall__forge-buttons {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -1686,5 +1678,145 @@ button.sootfall__tile:active {
   /* Keep the flash, lose the movement. */
   .sootfall__deny {
     animation: sootfall-refuse 400ms;
+  }
+}
+
+/* ---------- The Pilot Light ---------- */
+
+.sootfall__bag-panel.sootfall__shop {
+  width: min(600px, 100%);
+  max-height: 100%;
+  align-self: center;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.sootfall__greeting {
+  color: var(--flame);
+  font-family: var(--slab);
+  font-style: italic;
+}
+
+.sootfall__ware {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 2px solid var(--rarity, var(--line));
+  border-radius: var(--wonky);
+  background: var(--surface);
+}
+
+.sootfall__ware.sootfall__rarity--rare {
+  border-width: 4px;
+}
+
+.sootfall__ware.sootfall__rarity--unique {
+  border-style: double;
+  border-width: 6px;
+}
+
+.sootfall__ware--sold {
+  min-height: 52px;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.sootfall__ware .sootfall__thumb {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.sootfall__ware-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.sootfall__ware-text .sootfall__tag,
+.sootfall__shop .sootfall__note {
+  color: var(--text-muted);
+}
+
+.sootfall__ware-actions {
+  flex: none;
+}
+
+.sootfall__price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.sootfall__shop .sootfall__forge-buttons {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+/* What you can do where you're standing. */
+.sootfall__prompt {
+  position: absolute;
+  bottom: calc(118px + env(safe-area-inset-bottom));
+  left: 50%;
+  min-height: var(--tap-lg);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.sootfall__ui[data-kind='touch'] .sootfall__prompt {
+  top: 200px;
+  bottom: auto;
+}
+
+@container sootfall (max-height: 460px) {
+  .sootfall__ui[data-kind='touch'] .sootfall__prompt {
+    top: 64px;
+  }
+}
+
+/* The next dart growing back. */
+.sootfall__refill {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.sootfall__refill::after {
+  display: block;
+  height: 100%;
+  background: var(--flame);
+  content: '';
+  transform: scaleX(var(--refill, 0));
+  transform-origin: left;
+}
+
+.sootfall__touch .sootfall__refill {
+  position: absolute;
+  right: 14px;
+  bottom: 7px;
+  left: 14px;
+}
+
+@container sootfall (max-width: 420px) {
+  .sootfall__ware {
+    flex-wrap: wrap;
+  }
+  .sootfall__ware-actions,
+  .sootfall__ware-actions > .btn {
+    width: 100%;
+  }
+}
+
+.sootfall__room-place {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* In narrower windows the find card sits where the streak would be. */
+@container sootfall (min-width: 621px) and (max-width: 960px) and (min-height: 461px) {
+  .sootfall__ui:not([data-kind='touch']) .sootfall__hud:has(.sootfall__card:not([hidden])) .sootfall__streak {
+    visibility: hidden;
   }
 }

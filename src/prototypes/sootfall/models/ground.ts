@@ -1,7 +1,7 @@
 /** The one texture atlas the static world shares, so a whole chunk is a single draw. */
 import * as THREE from 'three';
 import { PAL, pixels, rng } from './kit';
-import type { Room } from '../types';
+import type { BiomeId, Room } from '../types';
 
 export type Theme = Room['theme'];
 const CELL = 32, COLS = 8;
@@ -9,6 +9,8 @@ const CELL = 32, COLS = 8;
 export const FLOOR_ROW: Record<Theme, number> = { street: 0, kitchen: 1, cellar: 2, attic: 3, square: 4 };
 /** Wall faces live on row 5. */
 export const WALL = { brick: 0, planks: 1, tin: 2, paper: 3 } as const;
+/** Main, shadow, highlight, accent. */
+export type Tones = [number, number, number, number];
 const WHITE = { col: 7, row: 7 };
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
@@ -17,7 +19,57 @@ export function mix(a: number, b: number, t: number): number {
   return (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-export function atlas(): THREE.CanvasTexture {
+type Box = (x: number, y: number, w: number, h: number, colour: number) => void;
+
+/** One 32-pixel floor tile for the places beyond the town. `row` shifts the tone, so rooms differ. */
+function strangeFloor(biome: Exclude<BiomeId, 'town'>, box: Box, x: number, y: number, row: number, v: number, tones: Tones, random: () => number): void {
+  const [base0, dark, pale, accent] = tones;
+  const base = mix(base0, row % 2 ? dark : pale, [0, 0.12, 0.2, 0.14, 0.05][row]!);
+  const spot = () => Math.floor(random() * 27);
+  const blob = (colour: number, r: number) => {
+    const cx = 5 + random() * 21, cy = 5 + random() * 21;
+    for (let i = 0; i < 6; i++) box(x + Math.round(cx + (random() - 0.5) * r), y + Math.round(cy + (random() - 0.5) * r), Math.ceil(r * 0.6), Math.ceil(r * 0.45), colour);
+  };
+  box(x, y, CELL, CELL, base);
+  switch (biome) {
+    case 'garden':
+      for (let i = 0; i < 16; i++) box(x + spot(), y + spot(), 1, 3, mix(base, i % 2 ? dark : pale, 0.45));
+      blob(mix(base, dark, 0.35), 8);
+      if (v === 3) for (const [i, j] of [[0, 2], [2, 0], [4, 2], [2, 4]] as const) box(x + 12 + i, y + 14 + j, 2, 2, accent);
+      return;
+    case 'mould':
+      // crumb: holes with a lit rim
+      for (let i = 0; i < 7; i++) { const a = spot(), b = spot(); box(x + a, y + b, 4, 3, mix(base, dark, 0.45)); box(x + a, y + b + 3, 4, 1, mix(base, pale, 0.5)); }
+      if (v > 1) { blob(mix(accent, base, 0.35), 9); blob(mix(accent, pale, 0.5), 4); }
+      return;
+    case 'gutter': {
+      // long wet flags
+      const cut = 10 + v * 4;
+      for (const j of [0, 16]) box(x, y + j, CELL, 1, mix(base, dark, 0.7));
+      box(x + cut, y, 1, 16, mix(base, dark, 0.7)); box(x + ((cut + 14) % 30), y + 16, 1, 16, mix(base, dark, 0.7));
+      for (let i = 0; i < 5; i++) box(x + spot() - 1, y + 2 + Math.floor(random() * 27), 5, 1, mix(base, pale, 0.5));
+      if (v === 3) blob(mix(accent, base, 0.3), 10);
+      return;
+    }
+    case 'sugar':
+      // facets
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+        const tone = mix(base, random() < 0.5 ? dark : pale, random() * 0.3);
+        for (let k = 0; k < 8; k += 2) box(x + i * 8, y + j * 8 + k, 8 - k, 2, tone);
+      }
+      for (let i = 0; i < 2; i++) box(x + spot(), y + spot(), 2, 2, i ? pale : accent);
+      return;
+    case 'web':
+      for (let i = 0; i < 4; i++) {
+        box(x, y + i * 8, CELL, 8, mix(base, i % 2 ? dark : pale, 0.08 + random() * 0.16));
+        box(x, y + i * 8, CELL, 1, mix(base, dark, 0.8));
+        box(x + spot(), y + i * 8, 1, 8, mix(base, dark, 0.8));
+      }
+      if (v === 3) for (let i = 6; i < 24; i++) box(x + i, y + 4 + (i >> 1), 1, 1, mix(base, accent, 0.6));
+  }
+}
+
+export function atlas(biome: BiomeId, tones: Tones): THREE.CanvasTexture {
   const random = rng(91);
   const texture = pixels(CELL * COLS, CELL * COLS, (c) => {
     const box = (x: number, y: number, w: number, h: number, colour: number) => { c.fillStyle = css(colour); c.fillRect(x, y, w, h); };
@@ -34,6 +86,10 @@ export function atlas(): THREE.CanvasTexture {
     };
     for (let v = 0; v < 4; v++) {
       const x = v * CELL;
+      if (biome !== 'town') {
+        for (let row = 0; row < 5; row++) strangeFloor(biome, box, x, row * CELL, row, v, tones, random);
+        continue;
+      }
       // Street: ash-snow over old paving.
       const street = mix(PAL.ash, PAL.snow, 0.22);
       box(x, 0, CELL, CELL, street);

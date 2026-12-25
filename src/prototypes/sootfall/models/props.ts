@@ -112,8 +112,11 @@ function cap(b: Batch, x: number, y: number, z: number, rx: number, rz: number, 
   b.solid(new THREE.IcosahedronGeometry(1, 0), mix(PAL.snow, PAL.ash, 0.25), { at: [x, y, z], turn: [0, random() * 3, 0], scale: [rx, 0.14 + random() * 0.1, rz] }, 0.15);
 }
 
-export type BuildingKind = 'tin' | 'crockery' | 'books' | 'matchbox' | 'jars' | 'trunk' | 'sheet' | 'bricks' | 'spool';
-interface Face { south: boolean; east: boolean }
+type TownKind = 'tin' | 'crockery' | 'books' | 'matchbox' | 'jars' | 'trunk' | 'sheet' | 'bricks' | 'spool';
+/** The second line grows in one biome only; models/biomes draws those. */
+export type BuildingKind = TownKind
+  | 'planter' | 'fern' | 'mushroom' | 'loaf' | 'bottle' | 'umbrella' | 'sugar' | 'cubes' | 'broom' | 'boot' | 'cobweb';
+export interface Face { south: boolean; east: boolean }
 
 /** A house (or a stack that somebody calls a house) filling w by d around (x, z). */
 export function building(b: Batch, kind: BuildingKind, x: number, z: number, w: number, d: number, h: number, face: Face, random: Random): void {

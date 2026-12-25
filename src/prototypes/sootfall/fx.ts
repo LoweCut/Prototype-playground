@@ -8,6 +8,7 @@ import { Batch } from './models/effects/batch';
 import { Flats, Shape } from './models/effects/flat';
 import { Numbers } from './models/effects/numbers';
 import { Bits, Kind } from './models/effects/bits';
+import type { Weather } from './models/biomes';
 import type { FoeId, GameEvent, GameView, MeleeId, Rarity, Shot, Vec } from './types';
 
 const CREAM = 0xfff0cc;
@@ -55,7 +56,7 @@ export class Fx {
   private bubble: THREE.Mesh;
   private bits: Bits;
   private numbers = new Numbers();
-  private snow: THREE.Points;
+  private snow: THREE.Points | THREE.LineSegments;
   private snowBase: Float32Array;
   private effects: Effect[] = [];
   private cursor = 0;
@@ -67,7 +68,7 @@ export class Fx {
   private batches: (Batch | Flats)[];
   private solids: Batch[];
 
-  constructor() {
+  constructor(private readonly weather: Weather) {
     const chunkGeo = new THREE.OctahedronGeometry(0.5);
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     const rockGeo = new THREE.IcosahedronGeometry(0.5, 0);
@@ -98,14 +99,15 @@ export class Fx {
 
     this.bits = new Bits(rockGeo, lambert());
 
-    const flakes = 420;
+    const flakes = weather.count, ends = weather.streak ? 2 : 1;
     this.snowBase = new Float32Array(flakes * 4);
     for (let i = 0; i < flakes; i++) this.snowBase.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
     const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(flakes * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    this.snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
-      color: PAL.snow, size: 1, sizeAttenuation: false, transparent: true, opacity: 0.6, depthWrite: false,
-    }));
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(flakes * ends * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const fleck = { color: weather.colour, transparent: true, opacity: weather.streak ? 0.38 : 0.6, depthWrite: false };
+    this.snow = weather.streak
+      ? new THREE.LineSegments(snowGeo, new THREE.LineBasicMaterial(fleck))
+      : new THREE.Points(snowGeo, new THREE.PointsMaterial({ ...fleck, size: weather.size, sizeAttenuation: false }));
     this.snow.frustumCulled = false;
 
     for (let i = 0; i < 96; i++) {
@@ -771,20 +773,23 @@ export class Fx {
 
   private drawSnow(x: number, z: number, calm: boolean): void {
     const position = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const n = calm ? 130 : 420;
+    const { fall: speed, sway, streak, count } = this.weather;
+    const n = Math.round(calm ? count * 0.3 : count);
     const W = 34, H = 9;
     const t = this.clock;
     const wrap = (v: number, c: number) => c + ((((v - c) % W) + W * 1.5) % W) - W / 2;
     for (let i = 0; i < n; i++) {
       const b = this.snowBase;
       const a = b[i * 4]!, h = b[i * 4 + 1]!, c = b[i * 4 + 2]!, d = b[i * 4 + 3]!;
-      const fall = (h * H - t * (0.45 + d * 0.5)) % H;
-      position.setXYZ(i,
-        wrap(a * W + t * 0.35 + Math.sin(t * 0.7 + d * 9) * 0.5, x),
-        fall < 0 ? fall + H : fall,
-        wrap(c * W + Math.cos(t * 0.5 + d * 7) * 0.4, z));
+      const fall = (h * H - t * speed * (0.65 + d * 0.7)) % H;
+      const px = wrap(a * W + t * 0.7 * sway + Math.sin(t * 0.7 + d * 9) * sway, x), y = fall < 0 ? fall + H : fall;
+      const pz = wrap(c * W + Math.cos(t * 0.5 + d * 7) * 0.8 * sway, z);
+      if (streak) {
+        position.setXYZ(i * 2, px, y, pz);
+        position.setXYZ(i * 2 + 1, px, y + streak, pz);
+      } else position.setXYZ(i, px, y, pz);
     }
-    this.snow.geometry.setDrawRange(0, n);
+    this.snow.geometry.setDrawRange(0, streak ? n * 2 : n);
     position.needsUpdate = true;
   }
 
