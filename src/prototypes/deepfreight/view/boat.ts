@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FISH } from '../data/fish';
 import type { Buoy, CaptainId, FishId, GameEvent, GameView, GearKind } from '../types';
 import { Captain, type CaptainState } from './captain';
+import { ride } from './env/arena';
 import { eyeTexture, mouthTexture } from './faces';
 import { Build, Freight } from './freight';
 import { CREAM, INK, NAVY, decal, flatOwn, glow, lights, pixels } from './kit';
@@ -260,6 +261,14 @@ export class BoatView implements BoatPart {
     const s = this.sunk, down = Math.min(1, s / 3.6);
     this.boat.position.set(b.x, (bow + stern + port + starboard) / 4 + this.hop * 0.8 - down * down * 4.2, b.z);
     this.boat.rotation.set(this.pitch + this.squat + this.jolt.x * 0.22 - Math.min(1, s / 1.4) * 0.75, b.heading, this.roll + this.lean + this.jolt.y * 0.22 + Math.sin(s * 3) * Math.min(0.2, s * 0.1));
+
+    // The ride home: drawn into the middle and up with the light, turning a little.
+    if (ride.t > 0) {
+      this.boat.position.x += (ride.x - b.x) * ride.pull;
+      this.boat.position.z += (ride.z - b.z) * ride.pull;
+      this.boat.position.y += ride.lift;
+      this.boat.rotation.x *= 1 - ride.pull; this.boat.rotation.z *= 1 - ride.pull;
+    }
 
     this.flash = Math.max(0, this.flash - dt);
     this.skin.emissive.set(this.flash > 0 ? '#ffffff' : '#000000');

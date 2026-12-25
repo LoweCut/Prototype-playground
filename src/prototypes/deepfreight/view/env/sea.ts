@@ -31,12 +31,13 @@ export class Sea {
   private shore = new THREE.DataTexture(new Uint8Array(SIZE * SIZE), SIZE, SIZE, THREE.RedFormat);
   /** x, z, radius, charge */
   readonly ring = new THREE.Vector4(0, 0, 0, 0);
+  private blend = new THREE.Color();
 
   constructor() {
     this.shore.magFilter = this.shore.minFilter = THREE.LinearFilter;
     const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uRough: { value: 1 }, uNear: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uFar: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
-      uExtent: { value: 1 }, uEdge: { value: 100 }, uMirror: { value: 0 }, uDusk: { value: 0 }, uEye: { value: new THREE.Vector3() },
+      uExtent: { value: 1 }, uEdge: { value: 100 }, uMirror: { value: 0 }, uFence: { value: 0 }, uGlint: { value: new THREE.Vector3() }, uGlintColor: { value: new THREE.Color() }, uEye: { value: new THREE.Vector3() },
     }]);
     this.mesh = new THREE.Mesh(grid(), new THREE.ShaderMaterial({
       fog: true,
@@ -56,7 +57,7 @@ void main() {
 }`,
       fragmentShader: `
 #include <fog_pars_fragment>
-uniform float uTime, uExtent, uEdge, uMirror, uDusk; uniform vec3 uNear, uMid, uFar, uFoam, uEye; uniform vec4 uRing; uniform sampler2D uShore;
+uniform float uTime, uExtent, uEdge, uMirror, uFence; uniform vec3 uGlint, uGlintColor; uniform vec3 uNear, uMid, uFar, uFoam, uEye; uniform vec4 uRing; uniform sampler2D uShore;
 varying vec3 vPos;
 ${LIGHT_GLSL}
 ${BAYER}
@@ -91,6 +92,26 @@ void main() {
   float drift = noise(p * 0.045 + 7.0), wink = fract(rnd(cell) * 7.0 + t * 0.21);
   float glint = step(abs(q.x), px.x * 1.1) * step(abs(q.y), px.y * 0.6) * step(0.52, drift) * step(wink, mix(0.4, 0.1, smoothstep(30.0, 100.0, d))) * step(26.0 + rnd(cell + 1.0) * 14.0, d) * step(d, 120.0);
   c = mix(c, uFoam, glint * (1.0 - uMirror));
+
+  // A low light lays a broken road of itself across the water, toward whoever's looking.
+  if (uGlint.z > 0.01) {
+    float toward = dot(normalize(p - uEye.xz), uGlint.xy), road = smoothstep(0.955 - 0.03 * uGlint.z, 1.0, toward) * smoothstep(12.0, 45.0, d);
+    float dash = step(0.93 - road * 0.42, noise(vec2(p.x * 0.5 + warp.x * 0.3, p.y * 2.2) + vec2(t * 0.25, t * 0.4)) * 0.7 + noise(p * 1.7 - t * 0.5) * 0.3) * step(0.02, road);
+    float lit = dash * uGlint.z;
+    c = mix(c, uGlintColor, lit);
+    alpha *= 1.0 - lit;
+    fogged *= 1.0 - lit * 0.5;
+  }
+
+  // The edge of the last arena: the border of an airmail envelope, painted on the sea.
+  if (uFence > 0.5) {
+    float out_ = length(p) - uEdge, turn = atan(p.x, p.y) * uEdge / 2.6 + out_ * 0.45;
+    float band = step(abs(out_), max(0.75, length(px) * 1.2)) * step(fract(turn * 2.0), 0.62);
+    vec3 stripe = mod(floor(turn * 2.0), 2.0) < 1.0 ? vec3(0.62, 0.02, 0.07) : vec3(0.85, 0.7, 0.5);
+    c = mix(c, stripe, band);
+    alpha = mix(alpha, 0.35, band);
+    fogged *= 1.0 - band * 0.5;
+  }
 
   // Mirror water: the sky's stars, in the wrong place. They slip with the swell.
   if (uMirror > 0.5) {
@@ -145,8 +166,19 @@ void main() {
       }
     }
     this.shore.needsUpdate = true;
+    u.uFence!.value = 0; u.uGlint!.value.set(0, 0, 0);
     u.uExtent!.value = extent; u.uEdge!.value = radius; u.uMirror!.value = mirror ? 1 : 0;
     (['uNear', 'uMid', 'uFar', 'uFoam'] as const).forEach((name, i) => (u[name]!.value as THREE.Color).set(palette.water[i]!));
+  }
+
+  /** The last arena only: the fence, and the water turning from `night` to `dawn` colours as `k` goes 0-1. */
+  arena(night: readonly string[], dawn: readonly string[], k: number, sunAt: number, clockAt: number): void {
+    const u = this.mesh.material.uniforms;
+    u.uFence!.value = 1;
+    (['uNear', 'uMid', 'uFar', 'uFoam'] as const).forEach((name, i) => (u[name]!.value as THREE.Color).set(night[i]!).lerp(this.blend.set(dawn[i]!), k));
+    const sun = k > 0.35, at = sun ? sunAt : clockAt;
+    (u.uGlint!.value as THREE.Vector3).set(Math.sin(at), Math.cos(at), sun ? THREE.MathUtils.smoothstep(k, 0.35, 1) : 0.45 * (1 - k / 0.35));
+    (u.uGlintColor!.value as THREE.Color).set(sun ? '#ffd45e' : '#d98a9a');
   }
 
   update(time: number, camera: THREE.Camera): void {

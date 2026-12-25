@@ -9,6 +9,10 @@ const JUICE = 1;
 /** Metres. The camera sits about 17 m back, where the short side of a phone sees about 9 m. */
 const KICK = 0.3, SHAKE = 0.24, CAP = 0.3;
 
+/** A strike of the sender's stamp itself, not one of the other things it brings down. */
+export const stamped = (e: Extract<GameEvent, { type: 'strike' }>, view: GameView): boolean =>
+  e.kind === 'sender' && view.enemies.some((m) => m.kind === 'sender' && m.move === 0 && Math.hypot(m.aimX - e.x, m.aimZ - e.z) < 0.5);
+
 export class Feel {
   /** The "Screen shake" toggle, and the system's reduced motion. Either one switches everything here off. */
   shakeOn = true;
@@ -19,6 +23,8 @@ export class Feel {
   readonly offset = { x: 0, y: 0, roll: 0 };
   private shake = 0;
   private stop = 0;
+  /** A slow, deep heave for something enormous giving way. */
+  private shudder = 0;
   private slow = 0;
   /** Seconds before another small kill may stop time, which keeps stops under a tenth of play. */
   private rest = 0;
@@ -48,7 +54,11 @@ export class Feel {
           if (e.crit && e.amount > 0) this.freeze(0.02, true);
           break;
         case 'killed':
-          if (e.boss) {
+          if (e.kind === 'sender') {
+            // Stillness, not a bang: time drags, and no shake.
+            this.freeze(0.35);
+            this.slow = 0.9;
+          } else if (e.boss) {
             this.freeze(0.3);
             this.slow = 0.9;
             this.impact(1);
@@ -60,6 +70,13 @@ export class Feel {
           }
           break;
         case 'strike':
+          // The sender's stamp is felt anywhere in the arena: a heavy, short stop.
+          if (stamped(e, view)) {
+            this.freeze(0.08);
+            this.impact(0.55 + 0.45 * near(e.x, e.z));
+            away(e.x, e.z, 0.4 + 0.6 * near(e.x, e.z));
+            break;
+          }
           this.impact((e.big ? 0.75 : 0.35) * near(e.x, e.z));
           break;
         case 'boat-hit': {
@@ -84,6 +101,10 @@ export class Feel {
           break;
         case 'boost':
           if (e.on) this.kick(-Math.sin(boat.heading), -Math.cos(boat.heading), 0.35);
+          break;
+        case 'boss-phase':
+          this.freeze(0.1);
+          this.shudder = 1;
           break;
         case 'boss':
           this.impact(1);
@@ -118,15 +139,17 @@ export class Feel {
     this.kickX *= settle;
     this.kickY *= settle;
     if (!this.on) {
-      this.stop = this.slow = this.shake = this.kickX = this.kickY = 0;
+      this.stop = this.slow = this.shudder = this.shake = this.kickX = this.kickY = 0;
       this.offset.x = this.offset.y = this.offset.roll = 0;
       return dt;
     }
     const amount = SHAKE * this.shake * this.shake * JUICE;
     const clamp = (v: number) => Math.max(-CAP, Math.min(CAP, v));
-    this.offset.x = clamp(this.kickX * JUICE + amount * Math.sin(this.t * 143));
-    this.offset.y = clamp(this.kickY * JUICE + amount * Math.cos(this.t * 178));
-    this.offset.roll = amount * 0.05 * Math.sin(this.t * 117);
+    this.shudder = Math.max(0, this.shudder - dt / 1.5);
+    const heave = 0.16 * this.shudder * this.shudder * JUICE;
+    this.offset.x = clamp(this.kickX * JUICE + amount * Math.sin(this.t * 143) + heave * 0.6 * Math.sin(this.t * 37));
+    this.offset.y = clamp(this.kickY * JUICE + amount * Math.cos(this.t * 178) + heave * Math.sin(this.t * 53));
+    this.offset.roll = amount * 0.05 * Math.sin(this.t * 117) + heave * 0.06 * Math.sin(this.t * 29);
     if (this.stop > 0) {
       this.stop -= dt;
       // Past a tenth of a second a dead-still frame looks like a stutter, so it creeps.

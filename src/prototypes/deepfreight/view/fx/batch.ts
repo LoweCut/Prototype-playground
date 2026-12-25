@@ -42,6 +42,29 @@ export class Solids {
     this.mesh.dispose();
   }
 }
+/** An envelope lying flat, 1 wide (x) and 0.7 long (z): cream paper on a red backing that shows as a rim, ink flap, wax seal on both faces. */
+function envelope(): THREE.BufferGeometry {
+  const at: number[] = [], color: number[] = [], c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), r = new THREE.Quaternion();
+  const part = (hex: string, from: THREE.BufferGeometry, x: number, y: number, z: number, yaw = 0) => {
+    const g = from.index ? from.toNonIndexed() : from;
+    g.applyMatrix4(m.compose(new THREE.Vector3(x, y, z), r.setFromAxisAngle(up, yaw), new THREE.Vector3(1, 1, 1)));
+    c.set(hex);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) { at.push(p.getX(i), p.getY(i), p.getZ(i)); color.push(c.r, c.g, c.b); }
+    g.dispose(); from.dispose();
+  };
+  part('#ff2a50', new THREE.BoxGeometry(1.2, 0.05, 0.9), 0, 0, 0);
+  part('#ffeed5', new THREE.BoxGeometry(1, 0.11, 0.7), 0, 0, 0);
+  for (const y of [-0.06, 0.06]) {
+    for (const side of [-1, 1]) part(INK, new THREE.BoxGeometry(0.6, 0.012, 0.045), side * 0.25, y, -0.16, side * 0.66);
+    part('#ac0029', new THREE.CylinderGeometry(0.17, 0.17, 0.05, 7), 0, y, 0.03);
+    part('#ff617b', new THREE.CylinderGeometry(0.07, 0.07, 0.07, 5), 0, y, 0.03);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return g;
+}
 const gem = () => new THREE.IcosahedronGeometry(0.5, 0);
 const box = () => new THREE.BoxGeometry(1, 1, 1);
 export const makeSolids = () => ({
@@ -51,6 +74,8 @@ export const makeSolids = () => ({
   /** Inside-out shells that put a rim round whatever sits in them. */
   rimGem: new Solids(gem(), glow('#ffffff', { side: THREE.BackSide }), 90),
   rimBox: new Solids(box(), glow('#ffffff', { side: THREE.BackSide }), 60),
+  /** The sender's post: one draw for a whole curtain of it. */
+  letter: new Solids(envelope(), glow('#ffffff', { vertexColors: true }), 140),
   /** Stuff: tinted by the hour. */
   chunk: new Solids(gem(), flatOwn('#ffffff'), 420),
   plank: new Solids(box(), flatOwn('#ffffff'), 260),

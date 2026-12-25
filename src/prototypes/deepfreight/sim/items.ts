@@ -75,7 +75,7 @@ function beam(sim: Sim, d: Derived, m: Mob, hit: Hit, damage: number): void {
 
 export function onKill(sim: Sim, m: Mob, scrip: number): void {
   const gull = count(sim, 'gull'), seeds = count(sim, 'whalefall');
-  if (gull) {
+  if (gull && scrip) {
     // Past 100% the rest of the chance rolls again.
     const chance = 0.25 + 0.15 * (gull - 1), extra = Math.floor(chance) + (sim.rng() < chance % 1 ? 1 : 0);
     if (extra) {

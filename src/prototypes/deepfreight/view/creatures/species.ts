@@ -28,6 +28,8 @@ export interface Species {
   ride: number;
   /** Radius of the foam or shadow on the water; 0 for none. */
   mark: number;
+  /** Poses its own arrival, hurt and death: no squash or topple, and never culled (parts of it travel far). */
+  own?: boolean;
   build(b: Builder, joints: number): void;
   pose(rig: Rig, e: Enemy, p: Pose): void;
 }

@@ -56,11 +56,21 @@ function float(): string {
   return `url(${p.rect(6, 4, 3, 2, '#ffffff').canvas().toDataURL()})`;
 }
 
+/** A blob of red wax with a stamp pressed in it; `broken` is split down the middle and gone dull. */
+function seal(broken: boolean): string {
+  const rim = broken ? '#4a2c2c' : '#5b1819', wax = broken ? '#7d6460' : '#ac0029';
+  const p = new Pix(9, 9).ellipse(4.5, 4.5, 4.5, 4.5, rim).ellipse(4.5, 4.5, 3.5, 3.5, wax);
+  p.dots([1, 1, 7, 7, 8, 3], rim).rect(3, 3, 3, 3, broken ? '#5f4a48' : '#7d0b1e');
+  if (broken) p.dots([5, 0, 5, 1, 4, 2, 4, 3, 5, 4, 4, 5, 3, 6, 4, 7, 4, 8], null).dots([6, 1, 5, 3, 6, 4, 4, 6, 5, 7], '#101c31');
+  else p.dots([3, 2, 2, 3], '#ff617b');
+  return `url(${p.canvas().toDataURL()})`;
+}
+
 /** Hand the materials to the stylesheet as `--df-*` images, and load the font until `signal` aborts. */
 export function furnish(root: HTMLElement, signal: AbortSignal): void {
   const images = {
     wood: planks('#4f3120', '#3d2417', '#593a27'), plank: planks('#75492a', '#5f3a20', '#815535'), card: card(),
-    disc: disc('#101c31'), 'disc-miss': disc('#5b1819'), rope: rope(), float: float(),
+    disc: disc('#101c31'), 'disc-miss': disc('#5b1819'), rope: rope(), float: float(), seal: seal(false), 'seal-broken': seal(true),
   };
   for (const [name, value] of Object.entries(images)) root.style.setProperty(`--df-${name}`, value);
   // It runs small. One weight stands in for all of them, or browsers smear a fake bold.

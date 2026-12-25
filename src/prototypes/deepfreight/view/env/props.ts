@@ -184,6 +184,7 @@ const floater: Prop = (g, p, s) => {
 export const SCATTER: Record<StageId, readonly (readonly [number, Prop, number, boolean?])[]> = {
   shallows: [[7, blobTree, 2.4], [4, pine, 1.7], [3, mushroom, 1], [2, stump, 1], [1, tent, 2.2], [1.6, container, 2.8], [2.4, parcel, 1, true], [2, lampReed, 1.2, true], [1.4, pitcher, 0.9], [1, sign, 0.8, true], [1.6, boulder, 1.1]],
   stacks: [[5, windPine, 2.2], [3, flutes, 1.2, true], [2.6, boulder, 1.1], [1.2, nest, 1.6], [1.4, container, 2.8], [1.8, parcel, 1, true], [1.4, pitcher, 0.9], [1.5, stump, 1], [1.2, sign, 0.8, true], [0.8, tent, 2.2]],
+  return: [],
   kiln: [[4, burnt, 1.8], [3.4, columns, 1.7], [2.4, crystal, 0.8, true], [2, bellows, 1.1], [2, pipework, 1.8], [1.6, container, 2.8], [1.6, parcel, 1, true], [1, sign, 0.8, true]],
   quiet: [[5, tendril, 2], [3, watcher, 1, true], [3, glowcap, 1.2], [2.4, floater, 1.2], [1.4, container, 2.8], [1.8, parcel, 1, true], [1.4, boulder, 1.1], [0.7, tent, 2.2]],
 };

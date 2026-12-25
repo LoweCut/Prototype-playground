@@ -1,3 +1,4 @@
+import { Mail } from 'lucide';
 import * as THREE from 'three';
 import type { MountContext } from '../../shell/types';
 import { el } from '../../lib/dom';
@@ -12,6 +13,7 @@ import type { CaptainId, GameCommands, GameView } from './types';
 import { Hud } from './ui/hud';
 import { furnish } from './ui/pixels';
 import { Controls } from './ui/input';
+import { button } from './ui/kit';
 import { Menus } from './ui/menus';
 import { Panels } from './ui/panels';
 import { BoatView } from './view/boat';
@@ -26,8 +28,10 @@ import type { ViewPart } from './view/ports';
 import { PixelRenderer } from './view/render';
 import { sea } from './view/waves';
 
-/** How long the wreck stays on screen before the end card. */
-const LAST_LOOK = { sunk: 2.6, won: 1.6 };
+/** How long the wreck, or the ride home, stays on screen before the end card. */
+const LAST_LOOK = { sunk: 2.6, won: 5.5 };
+/** After this long the ride home can be skipped, not before: the press that took the Lift may still be bouncing. */
+const SKIP_AFTER = 1.5;
 
 export function mount(stage: HTMLElement, { signal }: MountContext): () => void {
   useStyles(css, signal);
@@ -110,11 +114,23 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     { captain: saved.captain, sound: saved.sound, shake: saved.shake, best: saved.best },
   );
 
-  function begin(captain: CaptainId): void {
-    game = createGame({ seed: newSeed(), captain });
+  // The ride home is worth watching once; after a moment a press anywhere goes to the letter.
+  const skip = button('Read the letter', { icon: Mail, className: 'deepfreight-skip' });
+  skip.hidden = true;
+  root.append(skip);
+  root.addEventListener('click', () => void (skip.hidden || finish()), { signal });
+  window.addEventListener('keydown', (event) => {
+    if (skip.hidden || event.repeat || event.code !== 'KeyE') return;
+    event.preventDefault();
+    finish();
+  }, { signal });
+
+  function begin(captain: CaptainId, stage = 0): void {
+    game = createGame({ seed: newSeed(), captain, stage });
     shown = game.view;
     sinceOver = 0;
     chase.snap(game.view);
+    skip.hidden = true;
     controls.reset();
   }
   function lobby(): void {
@@ -133,6 +149,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   }
   function finish(): void {
     const { view } = game;
+    // The skip press and the timer can both get here in one frame: the run is scored once.
+    if (menus.current || !view.outcome) return;
     const best: Best = { outcome: view.outcome!, stage: view.world.index, time: view.stats.time, fish: view.stats.fish, kills: view.stats.kills };
     const newBest = beats(best, saved.best);
     if (newBest) {
@@ -140,6 +158,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       menus.setBest(best);
       keep();
     }
+    skip.hidden = true;
     controls.reset();
     menus.show('end', { view, newBest });
   }
@@ -174,6 +193,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     if (view.outcome && !menus.current) {
       sinceOver += dt;
       if (sinceOver > LAST_LOOK[view.outcome]) finish();
+      else if (view.outcome === 'won' && sinceOver > SKIP_AFTER && skip.hidden) {
+        skip.hidden = false;
+        skip.focus({ preventScroll: true });
+      }
     }
 
     // The sea keeps rolling behind menus; only the pause menu holds it.
@@ -212,7 +235,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     { signal },
   );
 
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') Object.assign(window, { deepfreight: { get game() { return game; }, menus, pixel, chase } });
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') Object.assign(window, { deepfreight: { get game() { return game; }, menus, pixel, chase,
+    /** Tests only: straight into place 0-4. */
+    start(index: number) { playing = true; begin(saved.captain, index); menus.hide(); } } });
   chase.snap(game.view);
   menus.show('title');
   frame = requestAnimationFrame(loop);

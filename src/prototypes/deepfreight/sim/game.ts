@@ -15,7 +15,7 @@ const STEP = 1 / 60;
 export interface Game { view: GameView; commands: GameCommands; step(dt: number, input: Input): void; drain(): GameEvent[]; sim: Sim }
 
 export function createGame(options: { seed: number; captain: CaptainId; stage?: number; immortal?: boolean }): Game {
-  const cap = CAPTAIN[options.captain], index = Math.max(0, Math.min(3, options.stage ?? 0));
+  const cap = CAPTAIN[options.captain], index = Math.max(0, Math.min(4, options.stage ?? 0));
   let ids = 1;
   const hold = newHold(() => ids++);
   const run: Run = {
@@ -27,7 +27,7 @@ export function createGame(options: { seed: number; captain: CaptainId; stage?: 
     stats: { time: 0, kills: 0, fish: 0, aberrant: 0, scrip: 0, damage: 0, topFish: null }, outcome: null, killer: null,
     input: { moveX: 0, moveZ: 0, boost: false }, events: [], rng: mulberry(options.seed), nextId: ids, clockDt: 0, bossDead: false, immortal: options.immortal,
     // Starting further in, as if the places before had taken the usual time.
-    line: null, minutes: index * 5, greeted: false, bossPaid: false, dreadTick: 0, phantomIn: 3,
+    line: null, minutes: index * 5, greeted: false, bossPaid: false, dreadTick: 0, phantomIn: 3, arenaTime: 0, deadFor: 0,
   };
   enterStage(run, index);
 
@@ -124,8 +124,8 @@ export function createGame(options: { seed: number; captain: CaptainId; stage?: 
         run.mode = 'fishing';
       } else if (poi?.kind === 'dock') dockAt();
       else if (poi && (poi.kind !== 'ring' || run.ring.phase === 'cold')) openPoi(run, poi);
-      else if (poi && run.world.index < 3) {
-        boat.hull = Math.min(boat.maxHull, boat.hull + boat.maxHull * 0.5);
+      else if (poi && run.stage.id !== 'return') {
+        boat.hull = Math.min(boat.maxHull, boat.hull + boat.maxHull * 0.75);
         changeDread(run, -run.dread / 2);
         enterStage(run, run.world.index + 1);
       } else if (poi) {

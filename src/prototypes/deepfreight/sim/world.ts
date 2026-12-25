@@ -53,7 +53,16 @@ export const solidsOf = (w: World): Circle[] => [...w.rocks, ...w.islands.flatMa
 
 export interface Place { world: World; pois: Poi[] }
 
+/** The last arena: open water, a few pillars to hide behind, and the Lift under the middle. */
+function arena(seed: number, index: number, newId: () => number): Place {
+  // At 30 degrees and every 60 after, give or take 3: never one between where you come in (south) and the middle.
+  const rng = mulberry(seed), rocks: Circle[] = [], turn = Math.PI / 6 + (rng() - 0.5) * 0.1;
+  for (let i = 0; i < 6; i++) { const a = turn + (i / 6) * Math.PI * 2; rocks.push({ x: Math.sin(a) * 33, z: Math.cos(a) * 33, r: 3.2 }); }
+  return { world: { stage: 'return', index, seed, radius: 62, islands: [], rocks, vents: [] }, pois: [{ id: newId(), kind: 'ring', x: 0, z: 0, heading: 0, cost: 0, used: false }] };
+}
+
 export function buildPlace(seed: number, index: number, newId: () => number): Place {
+  if (STAGES[index]!.id === 'return') return arena(seed, index, newId);
   for (let attempt = 0; ; attempt++) {
     const place = tryPlace((seed ^ Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(attempt, 0x85ebca6b)) >>> 0, index, newId);
     if (place) return place;
@@ -170,6 +179,7 @@ export function flood(world: World, fromX: number, fromZ: number): (x: number, z
  * until there are enough. `keep` is the one being fished. Sunk spots are forgotten at the change after.
  */
 export function stockSpots(sim: Sim, keep: Spot | null): void {
+  if (sim.stage.id === 'return') return;
   const night = sim.phase === 'dusk' || sim.phase === 'night', wrong = night ? 'day' : 'night';
   const defs = FISH_LIST.filter((f) => f.stage === sim.stage.id), pool = defs.filter((f) => f.when !== wrong);
   sim.spots = sim.spots.filter((s) => s === keep || (s.up && s.stock > 0));

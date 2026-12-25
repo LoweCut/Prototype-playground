@@ -9,21 +9,24 @@ import { PALETTE } from '../data/world';
 import type { EnemyKind, GameEvent, GameView, ItemId, Shot, ShotKind } from '../types';
 import { BANG, Digits, MINUS, Sprites, makeSolids } from './fx/batch';
 import { Particles, type Bit } from './fx/particles';
-import { Decals, Wake, syncWater, type Decal } from './fx/water';
+import { Flight } from './fx/flight';
+import { Decals, Rings, Wake, syncWater, type Decal } from './fx/water';
+import { stamped } from './feel';
+import { RING } from './env/places';
 import { lights } from './kit';
 import type { ViewPart } from './ports';
 import { waterHeight } from './waves';
 
 const C = {
   cream: new THREE.Color('#ffeed5'), white: new THREE.Color('#ffffff'), ink: new THREE.Color('#101c31'), teal: new THREE.Color('#27b3a4'), mint: new THREE.Color('#8ff0c8'),
-  yellow: new THREE.Color('#ffd45a'), orange: new THREE.Color('#ff8a2a'), red: new THREE.Color('#ff2a50'), pink: new THREE.Color('#ff617b'), violet: new THREE.Color('#8a6fd0'),
-  smoke: new THREE.Color('#4b4a56'), ash: new THREE.Color('#8d8790'), wood: new THREE.Color('#6a4420'), wood2: new THREE.Color('#432904'), drop: new THREE.Color('#cfeee4'), tar: new THREE.Color('#2a1c3c'), rock: new THREE.Color('#a49d9c'),
+  yellow: new THREE.Color('#ffd45a'), stamp: new THREE.Color('#d3123a'), orange: new THREE.Color('#ff8a2a'), red: new THREE.Color('#ff2a50'), pink: new THREE.Color('#ff617b'), violet: new THREE.Color('#8a6fd0'),
+  smoke: new THREE.Color('#4b4a56'), paper: new THREE.Color('#d9b98a'), string: new THREE.Color('#8a5a24'), ash: new THREE.Color('#8d8790'), wood: new THREE.Color('#6a4420'), wood2: new THREE.Color('#432904'), drop: new THREE.Color('#cfeee4'), tar: new THREE.Color('#2a1c3c'), rock: new THREE.Color('#a49d9c'),
 };
 /** What each kind comes apart into. */
 const BITS: Record<EnemyKind, readonly [string, string]> = {
   lampwisp: ['#e2c79a', '#4a2c4a'], buoyling: ['#ac0029', '#ffeed5'], bellmaw: ['#6f9fb0', '#101c31'], slatejaw: ['#6a7a80', '#a49d9c'], stitcher: ['#5d6a94', '#dfe7e4'],
   hullmite: ['#4a2c4a', '#a4756a'], tarpot: ['#432904', '#2a1c3c'], trawler: ['#cfc6dc', '#5a4a94'], hush: ['#2a1b4a', '#8a6fd0'],
-  bellmother: ['#6f9fb0', '#ffd45a'], breakwater: ['#a49d9c', '#6a4420'], kilnworm: ['#8a2a16', '#4a3338'], consignee: ['#c4552d', '#227c75'],
+  bellmother: ['#6f9fb0', '#ffd45a'], breakwater: ['#a49d9c', '#6a4420'], kilnworm: ['#8a2a16', '#4a3338'], consignee: ['#c4552d', '#227c75'], sender: ['#d9b98a', '#ac0029'],
 };
 /** Everything flung about is this much larger than life; phones need it. */
 const BIG = 1.4;
@@ -38,8 +41,15 @@ interface Eyes { x: number; z: number; age: number; seen: number; gap: number }
 export class Fx implements ViewPart {
   readonly group = new THREE.Group();
   private solids = makeSolids();
-  private foam = new Decals(false, 90);
+  private foam = new Decals(false, 200);
   private danger = new Decals(true, 64);
+  private rings = new Rings();
+  /** Red ink on the water: it glows like a warning but lies under them. */
+  private stamps = new Decals(true, 8);
+  private postmarks: { x: number; z: number; r: number; turn: number; age: number }[] = [];
+  private flight = new Flight();
+  /** The Lift coming up in the last arena, water running off it. */
+  private pour: { x: number; z: number; heading: number; age: number } | null = null;
   private wake = new Wake();
   private sprites = new Sprites();
   private digits = new Digits();
@@ -67,7 +77,8 @@ export class Fx implements ViewPart {
 
   constructor() {
     for (const s of Object.values(this.solids)) this.group.add(s.mesh);
-    this.group.add(this.wake.mesh, this.foam.mesh, this.danger.mesh, this.sprites.mesh, this.digits.mesh);
+    this.stamps.mesh.renderOrder = 4;
+    this.group.add(this.wake.mesh, this.foam.mesh, this.stamps.mesh, this.danger.mesh, this.rings.mesh, this.flight.mesh, this.sprites.mesh, this.digits.mesh);
     this.bits.onPlip = (x, z, size) => { if (size > 0.12 && this.marks.length < 60) this.mark('ring', x, z, 0.35 + size * 2.2, 0.45); };
   }
 
@@ -137,7 +148,10 @@ export class Fx implements ViewPart {
         if (e.amount > 0) this.count(e.id, e.x, e.y + 0.6 + Math.min(r, 3) * 1.3, e.z, e.amount, e.crit, false);
         break;
       }
-      case 'killed': this.kill(e.kind, e.x, e.y, e.z, e.r, e.boss); break;
+      case 'killed':
+        if (e.kind === 'sender') this.farewell(e.x, e.z, boat.x, boat.z);
+        else this.kill(e.kind, e.x, e.y, e.z, e.r, e.boss);
+        break;
       case 'phantom':
         // It was never there: scraps of paper and nothing else.
         this.burst(16, e.x, 1.3, e.z, 3.4, 3, { shape: 'bar', color: C.violet, from: 0.34, to: 0.12, life: 1.2, drag: 1.5, gravity: -1.5, rank: 2 });
@@ -151,6 +165,13 @@ export class Fx implements ViewPart {
         break;
       }
       case 'strike': {
+        if (e.kind === 'sender') {
+          // The gulp at the end of a recall reaches the whole arena: it happens at the mouth.
+          if (e.r > 20) { this.splash(e.x, e.z, 5); this.mark('ring', e.x, e.z, 30, 0.7, { color: C.pink, glowing: true }); break; }
+          if (stamped(e, view)) this.stamp(e.x, e.z, e.r);
+          // Final notice lands two dozen at once: each gets a small say.
+          else if (e.r > 8) { this.splash(e.x, e.z, 1.6); this.mark('ring', e.x, e.z, e.r * 1.15, 0.35, { color: C.pink, glowing: true }); break; }
+        }
         const size = Math.min(5, e.r * (e.big ? 0.8 : 0.55));
         this.splash(e.x, e.z, size);
         this.column(e.x, e.z, 6 + size * 1.6, e.r * 0.5, e.big ? 16 : 8);
@@ -220,10 +241,12 @@ export class Fx implements ViewPart {
       }
       case 'poi': if (e.kind === 'shrine') this.mark('ring', e.x, e.z, 7, 1.2, { color: C.violet, glowing: true }); else if (e.kind !== 'dock') this.splash(e.x, e.z, 1.2); break;
       case 'boss': this.arrive(view, e.kind); break;
+      case 'boss-phase': this.tear(e.x, e.z, e.phase); break;
       case 'ring': {
         const ring = view.pois.find((p) => p.kind === 'ring');
         if (!ring || e.phase === 'cold') break;
         const open = e.phase === 'open', r = view.ring.radius || 14;
+        if (open && view.world.stage === 'return') { this.pour = { x: ring.x, z: ring.z, heading: ring.heading, age: 0 }; this.postmarks.length = 0; }
         for (let i = 0; i < 3; i++) this.later.push({ at: this.now + i * 0.22, run: () => this.mark('ring', ring.x, ring.z, r * (open ? 1.3 : 1), 1.5, { color: open ? C.mint : C.yellow, glowing: true }) });
         for (let i = 0; i < (open ? 26 : 12); i++) {
           const a = (i / (open ? 26 : 12)) * 6.283;
@@ -247,6 +270,7 @@ export class Fx implements ViewPart {
   private muzzle(kind: ShotKind, x: number, y: number, z: number, heading: number): void {
     const sx = Math.sin(heading), sz = Math.cos(heading), ours = kind === 'harpoon' || kind === 'crit' || kind === 'buoyshot' || kind === 'flare';
     if (kind === 'spark' || kind === 'beam') return;
+    if (kind === 'letter') { this.bits.add({ shape: 'spark', x, y, z, color: C.cream, from: 0.8, to: 0.15, life: 0.09, rank: 2 }); return; }
     const big = kind === 'slab' || kind === 'rock' || kind === 'crate' ? 1.5 : kind === 'crit' ? 1.3 : kind === 'buoyshot' ? 0.7 : 1;
     this.bits.add({ shape: 'spark', x: x + sx * 0.4, y, z: z + sz * 0.4, color: ours ? C.cream : C.pink, from: big, to: big * 0.4, life: 0.055, rank: 3 });
     this.burst(3, x + sx * 0.5, y, z + sz * 0.5, 1.6, 1, { shape: 'spark', color: ours ? C.yellow : C.red, from: 0.22 * big, to: 0.02, life: 0.14, drag: 4 }, sx * 9, sz * 9);
@@ -259,6 +283,40 @@ export class Fx implements ViewPart {
     if (t) { Object.assign(t, { x, z, amount: t.amount + amount, crit: t.crit || crit, since: 0 }); return; }
     if (this.tallies.length >= 14) this.tallies.shift();
     this.tallies.push({ id, x: x + rand(-0.4, 0.4), y, z, amount, crit, age: 0, since: 0, ours });
+  }
+
+  /** The stamp comes down: a postmark the size of a house, and the sea thrown up round it. */
+  private stamp(x: number, z: number, r: number): void {
+    if (this.postmarks.length >= 8) this.postmarks.shift();
+    this.postmarks.push({ x, z, r, turn: rand(-0.6, 0.6), age: 0 });
+    this.column(x, z, 12, r * 0.55, 30);
+    const y = waterHeight(x, z, this.time);
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * 6.283;
+      this.bits.add({ shape: 'chunk', x: x + Math.sin(a) * r * 0.9, y: y + 0.3, z: z + Math.cos(a) * r * 0.9, vx: Math.sin(a) * 4, vy: rand(5, 10), vz: Math.cos(a) * 4, color: i % 4 ? C.drop : C.red, from: rand(0.45, 0.8), to: 0.1, life: 1.1, gravity: 15, water: 'plip', rank: 2 });
+    }
+    this.mark('ring', x, z, r * 1.7, 0.9);
+  }
+  /** The sender tears open: paper everywhere and its strings letting go. No flash. */
+  private tear(x: number, z: number, phase: number): void {
+    for (let i = 0; i < 3; i++) this.later.push({ at: this.now + i * 0.35, run: () => {
+      for (let k = 0; k < 40; k++) {
+        const a = Math.random() * 6.283, d = rand(2, 7), v = rand(3, 11);
+        this.bits.add({ shape: k % 3 ? 'plank' : 'letter', x: x + Math.sin(a) * d, y: rand(4, 15), z: z + Math.cos(a) * d, vx: Math.sin(a) * v, vy: rand(1, 7), vz: Math.cos(a) * v, color: k % 3 === 0 ? C.white : k % 5 === 0 ? C.cream : C.paper, from: rand(0.8, 1.7), life: rand(2.5, 4.5), gravity: 4, drag: 1.1, spin: rand(-8, 8), water: 'float', rank: 2 });
+      }
+      for (let k = 0; k < 7 + phase * 2; k++) {
+        const a = Math.random() * 6.283;
+        this.bits.add({ shape: 'bar', x: x + Math.sin(a) * 6, y: rand(5, 14), z: z + Math.cos(a) * 6, vx: Math.sin(a) * rand(14, 24), vy: rand(-2, 8), vz: Math.cos(a) * rand(14, 24), color: C.string, from: 0.16, to: 0.08, stretch: 22, life: rand(0.6, 1), drag: 2.5, gravity: 9, rank: 3 });
+      }
+      this.mark('ring', x, z, 16 + i * 8, 1.5);
+    } });
+    this.mark('shade', x, z, 15, 3, { color: C.ink, alpha: 0.8 });
+  }
+
+  /** The sender doesn't go up like the others: stillness, then all that post leaving at once, past the boat. */
+  private farewell(x: number, z: number, boatX: number, boatZ: number): void {
+    this.flight.start(x, 0, z, boatX, boatZ);
+    for (let i = 0; i < 6; i++) this.later.push({ at: this.now + 1.4 + i * 1.1, run: () => this.mark('ring', x, z, 18 + i * 3, 2.6, { alpha: 0.7 }) });
   }
 
   private kill(kind: EnemyKind, x: number, y: number, z: number, r: number, boss: boolean): void {
@@ -350,7 +408,7 @@ export class Fx implements ViewPart {
     syncWater(view.time);
     const solids = Object.values(this.solids);
     for (const s of solids) s.begin();
-    this.foam.begin(); this.danger.begin(); this.sprites.begin(); this.digits.begin();
+    this.foam.begin(); this.danger.begin(); this.rings.begin(); this.stamps.begin(); this.sprites.begin(); this.digits.begin();
 
     for (let i = this.later.length - 1; i >= 0; i--) {
       const l = this.later[i]!;
@@ -364,13 +422,16 @@ export class Fx implements ViewPart {
     this.drawBoat(view, dt);
     this.drawMood(view, dt, camera);
     this.drawMarks(dt);
+    this.drawStamps(dt);
+    this.drawPour(dt);
+    this.flight.update(dt);
     this.drawBolts(dt);
     this.drawCoins(view, dt);
     this.drawTallies(dt);
     this.bits.draw(this.solids, dt, view.time, camera.position);
 
     for (const s of solids) s.end();
-    this.foam.end(); this.danger.end(); this.sprites.end(); this.digits.end();
+    this.foam.end(); this.danger.end(); this.rings.end(); this.stamps.end(); this.sprites.end(); this.digits.end();
   }
 
   private drawZones(view: GameView, dt: number, camera: THREE.Camera): void {
@@ -378,7 +439,17 @@ export class Fx implements ViewPart {
     // Slicks first, warnings over them.
     const order = (k: string) => (k === 'oil' || k === 'bloom' ? 0 : k === 'fire' || k === 'inhale' ? 1 : 2);
     const near = (z: { x: number; z: number; r: number }) => Math.hypot(z.x - camera.position.x, z.z - camera.position.z) - z.r < 110;
-    for (const z of [...view.zones].sort((a, b) => order(a.kind) - order(b.kind))) {
+    // Among warnings, whatever lands soonest goes on top.
+    for (const z of [...view.zones].sort((a, b) => order(a.kind) - order(b.kind) || a.t / a.dur - b.t / b.dur)) {
+      if (z.kind === 'wave' || z.kind === 'edge') {
+        this.rings.zone(z);
+        // Whatever the storm has picked up goes round with it, near enough to see.
+        if (z.kind === 'edge' && this.every(dt, 60)) {
+          const a = Math.atan2(view.boat.x - z.x, view.boat.z - z.z) + rand(-1.1, 1.1), d = z.r + rand(0.3, 4), v = rand(9, 15);
+          this.bits.add({ shape: Math.random() < 0.6 ? 'letter' : 'plank', x: z.x + Math.sin(a) * d, y: rand(0.5, 7), z: z.z + Math.cos(a) * d, vx: Math.cos(a) * v, vy: rand(-0.5, 2), vz: -Math.sin(a) * v, color: Math.random() < 0.7 ? C.white : C.paper, from: rand(0.55, 1.2), to: 0.3, life: rand(0.9, 1.6), spin: rand(-12, 12) });
+        }
+        continue;
+      }
       if (z.kind !== 'line' && z.kind !== 'laser' && !near(z)) continue;
       this.danger.zone(z, C.white, this.scratch, shelter);
       const y = waterHeight(z.x, z.z, view.time);
@@ -387,6 +458,13 @@ export class Fx implements ViewPart {
         this.solids.bar.add((z.x + z.x2) / 2, 1.1, (z.z + z.z2) / 2, dx, 0, dz, wide * 0.7, wide * 0.7, len, this.now * 3, C.cream);
         this.solids.rimBox.add((z.x + z.x2) / 2, 1.1, (z.z + z.z2) / 2, dx, 0, dz, wide * 1.5, wide * 1.5, len, this.now * 3, C.red);
         if (this.every(dt, 28)) this.burst(3, z.x + dx * Math.random(), 0.3, z.z + dz * Math.random(), 2, 5, { shape: 'chunk', color: C.drop, from: 0.24, to: 0.4, life: 0.5, gravity: 6 });
+        // The sender's eyes boil the sea where they touch it: spray and steam running along the beam, most at the far end.
+        if (view.enemies.some((m) => m.kind === 'sender') && this.every(dt, 30)) {
+          const f = 1 - Math.random() ** 2 * 0.8, x = z.x + dx * f, at = z.z + dz * f;
+          this.burst(4, x, y + 0.3, at, 4, 9, { shape: 'chunk', color: C.drop, from: 0.45, to: 0.1, life: 0.8, gravity: 16, water: 'plip' });
+          this.bits.add({ shape: 'chunk', x, y: y + 0.6, z: at, vy: rand(2, 4), color: C.cream, from: 0.5, to: 1.4, life: 0.9, drag: 1, rank: 0.6 });
+          this.bits.add({ shape: 'spark', x, y: y + 0.5, z: at, vx: rand(-5, 5), vy: rand(3, 8), vz: rand(-5, 5), color: C.pink, from: 0.4, to: 0.05, life: 0.4, gravity: 12 });
+        }
       } else if (z.kind === 'fire') {
         lights.add(z.x, z.z, z.r * 2.4, 0.8);
         if (this.every(dt, 7 + z.r * 4)) {
@@ -491,6 +569,13 @@ export class Fx implements ViewPart {
           (g ? chunk : plank).add(x, y, z, Math.sin(a), Math.cos(a * 0.8), Math.cos(a), r, r, r, a, g ? C.rock : C.wood);
           (g ? rimGem : rimBox).add(x, y, z, Math.sin(a), Math.cos(a * 0.8), Math.cos(a), r + 0.32, r + 0.32, r + 0.32, a, C.pink);
           if (!g) bar.add(x, y, z, Math.sin(a), Math.cos(a * 0.8), Math.cos(a), r * 1.02, r * 0.2, r * 1.02, a, C.cream);
+          break;
+        }
+        case 'letter': {
+          // Spinning flat, tipped a little so it catches the eye edge-on and face-on in turn.
+          const a = t * 8 + s.id * 2.4, w = Math.max(2, s.r * 3.8);
+          this.solids.letter.add(x, y, z, Math.sin(a), 0, Math.cos(a), w, w, w, Math.sin(t * 5 + s.id) * 0.35, C.white);
+          tail(2, 1, 0.3, C.red, C.pink);
           break;
         }
         case 'note': {
@@ -623,6 +708,31 @@ export class Fx implements ViewPart {
     });
   }
 
+  private drawStamps(dt: number): void {
+    this.postmarks = this.postmarks.filter((p) => {
+      const k = p.age / 9;
+      if (k >= 1) return false;
+      this.stamps.add('postmark', p.x, p.z, p.r * 1.45, p.r * 1.45, p.turn, k, p.age, C.stamp, 0.95 * Math.min(1, (1 - k) * 2.5));
+      p.age += dt;
+      return true;
+    });
+  }
+
+  private drawPour(dt: number): void {
+    const p = this.pour;
+    if (!p) return;
+    p.age += dt;
+    if (p.age > 6) { this.pour = null; return; }
+    // Off the arch it comes in sheets, thinning as it drains. It climbs with the arch.
+    const up = Math.min(1, p.age / 2.5), flow = Math.min(1, (6 - p.age) / 4), s = Math.sin(p.heading), c = Math.cos(p.heading);
+    for (let n = dt * 130 * flow + Math.random(); n >= 1; n--) {
+      const a = Math.random() * 6.283, along = -Math.sin(a) * RING.radius, y = (RING.height - Math.cos(a) * RING.radius) * up;
+      if (y < 0.5) continue;
+      this.bits.add({ shape: 'chunk', x: p.x + along * c + rand(-0.4, 0.4), y, z: p.z - along * s + rand(-0.6, 0.6), vy: rand(-2, 0), color: Math.random() < 0.3 ? C.cream : C.drop, from: rand(0.2, 0.42), to: 0.12, stretch: 1, life: 1.6, gravity: 11, water: 'plip', rank: 1.6 });
+    }
+    if (this.every(dt, 9 * flow)) this.mark('ring', p.x + rand(-9, 9) * c, p.z - rand(-9, 9) * s, rand(2, 5), 1.2);
+  }
+
   private drawBolts(dt: number): void {
     const { bar, spark } = this.solids;
     this.bolts = this.bolts.filter((b) => {
@@ -689,11 +799,13 @@ export class Fx implements ViewPart {
     this.shots.clear();
     this.vents.clear();
     this.marks = []; this.tallies = []; this.bolts = []; this.coins = []; this.later = []; this.eyes = [];
-    this.star = null;
+    this.postmarks.length = 0;
+    this.flight.stop();
+    this.star = this.pour = null;
     this.spurt = this.ram = 0;
   }
   dispose(): void {
     for (const s of Object.values(this.solids)) s.dispose();
-    for (const p of [this.foam, this.danger, this.wake, this.sprites, this.digits]) p.dispose();
+    for (const p of [this.foam, this.danger, this.rings, this.stamps, this.flight, this.wake, this.sprites, this.digits]) p.dispose();
   }
 }

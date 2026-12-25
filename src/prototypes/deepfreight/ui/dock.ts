@@ -28,9 +28,16 @@ const HELLO = [
 const PLACE: Record<StageId, string[]> = {
   shallows: ['Good fishing in the Shallows. Good fish, even. Some of them.', 'If you hear a bell, that’s dinner. Not ours.', 'It rained parcels for a week. We don’t talk about the big one.'],
   stacks: ['The birds left in spring. The nests didn’t.', 'Fog’s only sea that got ideas.', 'That big rock wasn’t there yesterday. Don’t tell it I noticed.'],
+  // No dock down there.
+  return: [],
   kiln: ['Warm, isn’t it? The engine’s still running. There’s no engine.', 'I boil my tea over the side now. Very handy.', 'Night shift’s due up soon. They’ve been due up for years.'],
   quiet: ['Shh. No, you’re fine. I wasn’t talking to you.', 'I’m not sure I’m at this dock. You carry on.', 'It knows your address now. It’s ever so pleased.'],
 };
+/** What's under the fourth place. The first of these is the first thing she says there. */
+const BELOW = [
+  'The Lift here only goes down. Somebody posted all this, love. I’d take a coat.',
+  'Return address? Oh, there is one. It’s underneath us.',
+];
 const DREAD = ['You’ve gone a funny colour. It suits you.', 'Don’t look behind you. I will. Oh. Hm. Don’t.', 'Have a sit down. The chair won’t mind this time.', 'Whatever followed you in, it can wait outside.'];
 const HURT = ['That’s not a boat, that’s a list of holes.', 'You’re letting the sea in. It’ll want feeding.', 'I’ve a hammer and I’ve seen it done.'];
 const EMPTY = ['No fish? They’ve been asking after you.', 'Nothing to sell. We can just stand here, then. Nice.', 'An empty hold. Very tidy. Very sad.'];
@@ -188,13 +195,14 @@ export class Dock {
     else if (view.dark > 0.6) this.say(NIGHT);
     else if (!best && roll < 0.5) this.say(EMPTY);
     else if (best && roll < 0.35) this.speak(`Ooh, ${FISH[best.fish!].name}. My mother was one. Was married to one. One of those.`);
+    else if (view.stage.id === 'quiet' && (!this.said.has(BELOW) || roll > 0.85)) this.say(BELOW);
     else if (view.day > 3 && roll < 0.55) this.say(LATE);
     else this.say(roll < 0.8 ? PLACE[view.stage.id] : HELLO);
   }
   /** One of a list, never the same twice running. */
   private say(list: readonly string[]): void {
     const last = this.said.get(list) ?? -1;
-    let i = Math.floor(Math.random() * list.length);
+    let i = list === BELOW && last < 0 ? 0 : Math.floor(Math.random() * list.length);
     if (i === last) i = (i + 1) % list.length;
     this.said.set(list, i);
     this.speak(list[i]!.replace('$', String(this.view?.day ?? 1)));

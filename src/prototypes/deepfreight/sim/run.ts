@@ -24,6 +24,9 @@ export interface Run extends Sim {
   /** Seconds at full dread, and until the next phantom rock. */
   dreadTick: number;
   phantomIn: number;
+  /** The last arena: seconds in it, and since the sender died. */
+  arenaTime: number;
+  deadFor: number;
 }
 
 // ---------- Clock ----------
@@ -33,9 +36,20 @@ const DAY = 90, DUSK = 15, CYCLE = 150, DAWN = 6;
 const price = (run: Run, base: number): number => Math.ceil(base * run.threat ** 1.1);
 const threatAt = (run: Run) => (1 + 0.08 * run.minutes) * 1.15 ** run.world.index;
 
+/** In the last arena it is always the same late hour, until the sender is dead: then the night runs out in seconds. */
+function arenaHour(run: Run, seconds: number): void {
+  if (!run.bossDead) Object.assign(run, { hour: 22, dark: 0.8, phase: 'night' });
+  else if (run.phase === 'night' || run.hour >= 22 || run.hour < 8) {
+    run.hour = Math.min(run.hour >= 22 ? 99 : 8, run.hour + seconds * 1.25) % 24;
+    run.dark = Math.max(0, run.dark - seconds * 0.12);
+    if (run.phase === 'night' && run.hour > 4 && run.hour < 12) { run.phase = 'dawn'; emit(run, { type: 'phase', phase: 'dawn' }); }
+  }
+}
+
 /** Let `seconds` of clock pass: hour, light, threat, and fish going off. */
 export function passClock(run: Run, d: Derived, seconds: number): void {
   run.clock += seconds;
+  if (run.stage.id === 'return') return arenaHour(run, seconds);
   run.minutes += (seconds * d.threat) / 60;
   for (const p of run.hold.pieces) if (p.kind === 'fish') p.fresh = Math.max(0, p.fresh! - seconds / (CYCLE * 3));
   const t = run.clock % CYCLE;
@@ -58,7 +72,7 @@ export const secondsToMorning = (run: Run): number => CYCLE - (run.clock % CYCLE
 /** Drifting with nothing going on costs almost no time, so you can look around. */
 export function clockRate(run: Run): number {
   const { boat } = run;
-  run.clockRunning = run.mode === 'fishing' || run.ring.phase === 'charging' || throttle(run) > 0.05 || Math.hypot(boat.vx, boat.vz) > 2
+  run.clockRunning = run.stage.id === 'return' || run.mode === 'fishing' || run.ring.phase === 'charging' || throttle(run) > 0.05 || Math.hypot(boat.vx, boat.vz) > 2
     || run.enemies.some((e) => !e.phantom && ['chase', 'windup', 'attack', 'attached'].includes(e.state) && Math.hypot(e.x - boat.x, e.z - boat.z) < 35);
   return run.clockRunning ? 1 : 0.12;
 }
@@ -76,9 +90,11 @@ export function changeDread(run: Run, by: number): void {
   if (now !== before) emit(run, { type: 'dread', band: now, up: now > before });
 }
 export function stepDread(run: Run, d: Derived, dt: number): void {
-  const { boat, world } = run, dock = run.pois[0]!, tier = d.lamp < 14 ? 0 : d.lamp < 20 ? 1 : d.lamp < 27 ? 2 : 3;
-  if (Math.hypot(boat.x, boat.z) > world.radius) changeDread(run, 9 * d.dread * dt);
-  else if (run.ring.phase !== 'charging' && Math.hypot(dock.x - boat.x, dock.z - boat.z) < 13) changeDread(run, -12 * dt);
+  const { boat, world } = run, dock = run.pois.find((p) => p.kind === 'dock'), tier = d.lamp < 14 ? 0 : d.lamp < 20 ? 1 : d.lamp < 27 ? 2 : 3;
+  // Nothing to dread in the last arena: you can see what it is.
+  if (world.stage === 'return') changeDread(run, -run.dread);
+  else if (Math.hypot(boat.x, boat.z) > world.radius) changeDread(run, 9 * d.dread * dt);
+  else if (dock && run.ring.phase !== 'charging' && Math.hypot(dock.x - boat.x, dock.z - boat.z) < 13) changeDread(run, -12 * dt);
   else if (run.dark > 0.3) changeDread(run, 1.6 * run.dark * LAMP_DREAD[tier] * (1 + 0.1 * world.index) * d.dread * run.clockDt);
   else changeDread(run, -3 * dt);
   run.dreadTick = run.dread >= 100 ? run.dreadTick + dt : 0;
@@ -146,7 +162,7 @@ export function earn(run: Run, scrip: number): void {
   run.stats.scrip += scrip;
 }
 /** The fish themselves get dearer place by place, faster than pods do; this keeps the two in step. */
-const STAGE_PRICE = [0.75, 0.55, 0.45, 0.38] as const;
+const STAGE_PRICE = [0.75, 0.55, 0.45, 0.38, 0.38] as const;
 export const salePrice = (run: Run, d: Derived, p: Catch): number => (p.kind === 'fish' ? Math.max(1, Math.round(worth(p) * d.sell * STAGE_PRICE[run.world.index]!)) : 0);
 
 export function giveItem(run: Run, item: ItemId): void {
@@ -217,7 +233,7 @@ function findPrompt(run: Run): GameView['prompt'] {
     else if (p.kind === 'wreck') at(() => 'Search the wreck');
     else if (p.kind === 'shrine') at(() => `Give ${Math.round(boat.hull / 4)} hull for a cursed parcel`);
     else if (ring.phase === 'cold') at(() => `Feed the Lift a fish (${ring.fed} of ${ring.need})`, !!cheapest(run));
-    else if (ring.phase === 'open') at(() => (run.world.index < 3 ? 'Take the Lift' : 'Take the Lift home'));
+    else if (ring.phase === 'open') at(() => (run.world.stage === 'return' ? 'Take the Lift home' : run.world.stage === 'quiet' ? 'Take the Lift down' : 'Take the Lift'));
   }
   return best;
 }
@@ -255,13 +271,36 @@ export function lootWreck(run: Run, poi: Poi): void {
   earn(run, value);
 }
 
+/** The last arena: a breath, then the sender. When it's dead, dawn, and the Lift comes up. */
+function stepArena(run: Run, dt: number): void {
+  const before = run.arenaTime;
+  run.arenaTime += dt;
+  if (before < 3.5 && run.arenaTime >= 3.5) {
+    startBoss(run);
+    // Something that size takes its time.
+    run.enemies.at(-1)!.dur = 3;
+  }
+  // As it rises it shoulders the boat out of the way, rather than all at once when it's up.
+  const up = run.enemies.find((e) => e.kind === 'sender' && e.state === 'arrive'), { boat } = run;
+  if (up) {
+    const far = Math.hypot(boat.x - up.x, boat.z - up.z), ux = far ? (boat.x - up.x) / far : 0, uz = far ? (boat.z - up.z) / far : -1;
+    if (far < up.r + 1) { boat.x += ux * 14 * dt; boat.z += uz * 14 * dt; }
+  }
+  if (!run.bossDead) { run.deadFor = 0; return; }
+  run.deadFor += dt;
+  if (run.deadFor < 7) return;
+  run.ring.phase = 'open';
+  emit(run, { type: 'ring', phase: 'open' });
+}
+
 export function stepRing(run: Run, dt: number): void {
-  const { ring, boat } = run, poi = run.pois[1]!;
+  const { ring, boat } = run, poi = run.pois.find((p) => p.kind === 'ring')!;
+  if (ring.phase === 'sunk') return stepArena(run, dt);
   if (ring.phase !== 'charging') return;
   if (Math.hypot(poi.x - boat.x, poi.z - boat.z) < ring.radius) ring.charge = Math.min(1, ring.charge + dt / 45);
   if (run.bossDead && !run.bossPaid) {
     run.bossPaid = true;
-    run.pickups.push({ id: run.nextId++, kind: 'item', x: poi.x, z: poi.z, value: 0, left: 600, item: ofRarity(run, run.rng() < 0.2 ? 'rare' : 'uncommon') });
+    run.pickups.push({ id: run.nextId++, kind: 'item', x: poi.x, z: poi.z, value: 0, left: 600, item: ofRarity(run, run.rng() < 0.2 + 0.2 * run.world.index ? 'rare' : 'uncommon') });
   }
   if (ring.charge < 1 || !run.bossDead) return;
   ring.phase = 'open';
@@ -270,13 +309,20 @@ export function stepRing(run: Run, dt: number): void {
 
 /** Build stage `index` and put the boat at its dock. */
 export function enterStage(run: Run, index: number): void {
-  const { world, pois } = buildPlace(run.seed, index, () => run.nextId++), dock = pois[0]!;
+  const { world, pois } = buildPlace(run.seed, index, () => run.nextId++), dock = pois.find((p) => p.kind === 'dock') ?? { x: 0, z: -46, heading: 0 };
   Object.assign(run, { world, pois, stage: STAGES[index]!, spots: [], pickups: [], phantomRocks: [], line: null, minigame: null, greeted: false, bossPaid: false, phantomIn: 3, mode: 'sail' });
   run.ring = { phase: 'cold', fed: 0, need: 8 + index, charge: 0, radius: 26 };
   Object.assign(run.boat, { x: dock.x + Math.sin(dock.heading) * 4, z: dock.z + Math.cos(dock.heading) * 4, vx: 0, vz: 0, heading: dock.heading, turn: 0, speed: 0, heat: 0, overheated: false, boosting: false, docked: false, boarders: 0 });
+  if (world.stage === 'return') Object.assign(run, { ring: { phase: 'sunk', fed: 0, need: 0, charge: 0, radius: 26 }, arenaTime: 0, deadFor: 0 });
   run.threat = threatAt(run);
   stockSpots(run, null);
   resetCombat(run);
   emit(run, { type: 'stage', stage: world.stage, index });
+  refresh(run, derive(run));
+  if (world.stage !== 'return') return;
+  // The way down mends everything: what's below is fought whole.
+  run.boat.hull = run.boat.maxHull;
+  run.hold.cells = run.hold.cells.map((c) => (c === 'broken' ? 'open' : c));
+  run.dread = 0;
   refresh(run, derive(run));
 }

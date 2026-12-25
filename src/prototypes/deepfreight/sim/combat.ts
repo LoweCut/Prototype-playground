@@ -51,6 +51,8 @@ export interface Area extends Zone {
   /** What stays behind after the strike. */
   leaves: 'oil' | 'fire' | null;
   done: boolean;
+  /** A wave that has already had its go at the boat; an edge's seconds until it bites again. */
+  struck?: boolean; bite?: number;
 }
 export interface Hit { coef?: number; chain?: ItemId[]; crit?: boolean; dx: number; dz: number }
 
@@ -133,12 +135,13 @@ export function sheltered(sim: Sim): boolean {
 // ---------- Hurting the boat ----------
 
 /**
- * The only way hull goes down. `dx, dz` is the way the blow travels. 'fire' and 'dread' are ticks: they
- * can't be blocked, break nothing and don't make you invulnerable. True if it landed.
+ * The only way hull goes down. `dx, dz` is the way the blow travels. 'fire', 'dread' and anything passed as a
+ * `tick` can't be blocked, break nothing and don't make you invulnerable. True if it landed.
  */
-export function hurtBoat(sim: Sim, amount: number, source: HurtSource, dx: number, dz: number): boolean {
-  const { boat } = sim, tick = source === 'fire' || source === 'dread';
-  if (sim.outcome || boat.invuln > 0 || !(amount > 0)) return false;
+export function hurtBoat(sim: Sim, amount: number, source: HurtSource, dx: number, dz: number, tick = source === 'fire' || source === 'dread'): boolean {
+  const { boat } = sim;
+  // Once the sender is dead, nothing in its arena can touch you.
+  if (sim.outcome || boat.invuln > 0 || !(amount > 0) || (sim.bossDead && sim.stage.id === 'return')) return false;
   if (!tick) {
     boat.invuln = 0.7;
     const cork = count(sim, 'cork');
@@ -193,12 +196,22 @@ export function strikeBoat(sim: Sim, m: Mob, scale: number, dx: number, dz: numb
 
 // ---------- Hurting them ----------
 
+/** The sender can't be hurt while it rises or breaks into its next phase. */
+const shielded = (m: Mob): boolean => m.kind === 'sender' && (m.state === 'arrive' || (m.state === 'recover' && m.move === 9));
 /** Can be hit at all. */
-export const targetable = (m: Mob): boolean => !m.phantom && m.hp > 0 && m.state !== 'dying' && m.state !== 'attached';
+export const targetable = (m: Mob): boolean => !m.phantom && m.hp > 0 && m.state !== 'dying' && m.state !== 'attached' && !shielded(m);
+/** Seconds of the last fight after which the sender starts to give way, so a weak build still gets there. */
+const TEARS_AT = 130;
 
 export function hurtEnemy(sim: Sim, d: Derived, m: Mob, amount: number, hit: Hit): void {
   if (m.phantom || m.hp <= 0 || m.state === 'dying') return;
   if (distTo(m, sim.boat.x, sim.boat.z) < 10 + m.r) amount *= 1 + 0.2 * count(sim, 'gaff');
+  if (m.kind === 'sender') {
+    // Down to the next phase's threshold and no further.
+    const floor = (m.maxHp * (2 - (m.phase ?? 0))) / 3;
+    amount = shielded(m) ? 0 : Math.min(amount * (1 + Math.max(0, m.trick - TEARS_AT) / 50), m.hp - floor);
+    if (amount <= 0) return;
+  }
   sim.stats.damage += Math.min(amount, m.hp);
   m.hp -= amount;
   m.sinceHurt = 0;
@@ -210,7 +223,7 @@ export function hurtEnemy(sim: Sim, d: Derived, m: Mob, amount: number, hit: Hit
   m.hp = 0;
   sim.stats.kills++;
   emit(sim, { type: 'killed', id: m.id, kind: m.kind, x: m.x, y: m.y + middle(m), z: m.z, r: m.r, boss: m.boss });
-  const drops = m.boss ? 6 : 1;
+  const drops = !m.scrip ? 0 : m.boss ? 6 : 1;
   for (let i = 0; i < drops; i++) {
     const a = sim.rng() * 6.283, r = m.boss ? 2 + sim.rng() * 4 : 0;
     sim.pickups.push({ id: sim.nextId++, kind: 'scrip', x: m.x + Math.sin(a) * r, z: m.z + Math.cos(a) * r, value: m.scrip, left: 25 });
@@ -474,6 +487,8 @@ function stepZones(sim: Sim, d: Derived, dt: number): void {
     if (z.done) continue;
     z.t += dt;
     const far = distTo(z, boat.x, boat.z);
+    if (z.kind === 'wave') wash(sim, z);
+    else if (z.kind === 'edge') storm(sim, z, dt);
     if (z.kind === 'implode' && far < z.r + 3) {
       boat.x += ((z.x - boat.x) / (far || 1)) * 2.5 * dt; boat.z += ((z.z - boat.z) / (far || 1)) * 2.5 * dt;
     } else if (z.kind === 'oil') {
@@ -504,6 +519,27 @@ function stepZones(sim: Sim, d: Derived, dt: number): void {
   st.chill -= dt;
   const slow = Math.min(0.7, (oily ? 0.45 : 0) + (st.chill > 0 ? 0.35 : 0) + 0.06 * boat.boarders);
   if (st.ram <= 0) drag(boat, slow, dt);
+}
+/** Half the thickness of a wave. */
+const WAVE_HALF = 1.1;
+/** A ring of water hits once as it passes, unless the boat is in one of its gaps. Rock doesn't stop it. */
+function wash(sim: Sim, z: Area): void {
+  const { boat } = sim, far = distTo(z, boat.x, boat.z);
+  if (z.struck || Math.abs(far - z.r) > WAVE_HALF) return;
+  const step = (Math.PI * 2) / (z.gaps || 1), off = Math.atan2(boat.x - z.x, boat.z - z.z) - z.x2;
+  if (z.gaps && Math.abs(off - Math.round(off / step) * step) < z.z2) return;
+  z.struck = true;
+  hurtBoat(sim, z.damage, z.source, (boat.x - z.x) / (far || 1), (boat.z - z.z) / (far || 1));
+}
+/** The arena closing: outside it the storm bites every 0.6 s and shoves you back in. */
+function storm(sim: Sim, z: Area, dt: number): void {
+  const { boat } = sim, far = distTo(z, boat.x, boat.z);
+  z.bite = Math.max(0, (z.bite ?? 0) - dt);
+  if (far <= z.r) return;
+  const ux = (z.x - boat.x) / far, uz = (z.z - boat.z) / far;
+  boat.vx += ux * 14 * dt; boat.vz += uz * 14 * dt;
+  boat.x += ux * 3 * dt; boat.z += uz * 3 * dt;
+  if (!z.bite && hurtBoat(sim, z.damage, z.source, ux, uz, true)) z.bite = 0.6;
 }
 /** Slows the boat by taking back part of the step, whatever its engine does. */
 function drag(boat: Boat, share: number, dt: number): void {
