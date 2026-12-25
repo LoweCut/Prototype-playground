@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PAL, part } from '../kit';
 import { blob, box, legs, limb, out, smooth, step, tube, type Look, type RigBuilder, type V3 } from '../shapes';
+import { fold } from '../smooth';
 
 const snuffer: RigBuilder = (body, t) => {
   body.scale.setScalar(1.22);
@@ -95,7 +96,7 @@ function arch(z: number, r: number, len: number, colour: number): THREE.BufferGe
     const k = (Math.abs(d) < 0.01 ? 1.09 : 0.91) + 0.17 * Math.sin(x * 17 + z * 23) * Math.cos(y * 13 + d * 31 + z * 7);
     p.setXYZ(i, x * k, y * k, d);
   }
-  return part(g, colour, { at: [0, 0, z], scale: [1, 0.9, 1] }, 0.3);
+  return part(fold(g, 62), colour, { at: [0, 0, z], scale: [1, 0.9, 1] }, 0.3);
 }
 
 const PLATES: [number, number][] = [[-0.47, 0.4], [-0.24, 0.53], [0.01, 0.58], [0.26, 0.5]]; // z, radius

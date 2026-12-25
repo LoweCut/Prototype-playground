@@ -149,7 +149,7 @@ export class HubView {
   private readonly fires: THREE.MeshBasicMaterial[] = [];
 
   constructor(stations: Station[]) {
-    const lit = matte(), flame = glow(), eyesOnly = glow();
+    const lit = matte(), skin = matte({ smooth: true }), flame = glow(), eyesOnly = glow();
     this.fires.push(flame);
     stations.forEach((station, i) => {
       const made = BUILD[station.id]();
@@ -163,7 +163,7 @@ export class HubView {
       keeper.position.set(...made.stand);
       // Everyone turns a cheek to the camera.
       keeper.rotation.y = Math.PI / 4 - root.rotation.y;
-      if (made.keeper.length) keeper.add(build(made.keeper, lit), build(made.keeperLit, eyesOnly));
+      if (made.keeper.length) keeper.add(build(made.keeper, skin), build(made.keeperLit, eyesOnly));
       root.add(keeper);
       const size = station.half ? Math.max(station.half.x, station.half.z) + 0.7 : 2.35;
       const place: Placement = { turn: [-Math.PI / 2, 0, 0] };
