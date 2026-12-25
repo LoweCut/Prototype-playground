@@ -331,8 +331,12 @@ export function drawGame(ctx: Ctx, game: Game, terrain: HTMLCanvasElement, view:
   if (game.weather === 'on') drawWeather(ctx, game, view, wash);
 
   ctx.setTransform(ratio * camera.scale, 0, 0, ratio * camera.scale, ratio * camera.x, ratio * camera.y);
-  for (const building of game.buildings.values()) drawQueue(ctx, building, view);
-  drawNames(ctx, game, view);
+  const queues: Box[] = [];
+  for (const building of game.buildings.values()) {
+    const box = drawQueue(ctx, building, view);
+    if (box) queues.push(box);
+  }
+  drawNames(ctx, game, view, queues);
 }
 
 function drawGrid(ctx: Ctx, game: Game): void {
@@ -694,65 +698,124 @@ function drawPatience(ctx: Ctx, building: Building, view: View): void {
   }
 }
 
+/** Map units, from the middle. */
+interface Box extends Point {
+  w: number;
+  h: number;
+}
+const overlap = (a: Box, b: Box) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+
+/** Slide something `w` wide sideways so the screen's edge doesn't cut it off, if it belongs on screen. */
+function keepOn(view: View, x: number, w: number): number {
+  const edge = (px: number) => (px - view.camera.x) / view.camera.scale;
+  if (x < edge(0) || x > edge(view.width) || w > view.width / view.camera.scale) return x;
+  return Math.min(Math.max(x, edge(3) + w / 2), edge(view.width - 3) - w / 2);
+}
+
+/** Below this many pixels per map unit, there's only room for the essentials. */
+const ROOMY = 26;
+const SMALL = 17;
+
 /**
  * Jobs piled up at a place, in rows of five. Solid ones still need somebody;
- * outlined ones have a car on the way. Drawn above the light to stay readable.
+ * outlined ones have a car on the way. Zoomed out, a long queue becomes one of
+ * each with a number. Drawn above the light to stay readable.
  */
-function drawQueue(ctx: Ctx, building: Building, view: View): void {
+function drawQueue(ctx: Ctx, building: Building, view: View): Box | null {
   const { queue, serves } = building;
-  if (queue.length === 0) return;
+  if (queue.length === 0) return null;
+  const { scale } = view.camera;
   const { x, y } = cellCentre(building.cell);
-  const r = Math.max(0.2, 4 / view.camera.scale);
+  const r = Math.max(0.2, 4 / scale);
   const step = r * 2.7;
+  const bottom = y - 1.12;
+  const chip = (cx: number, cy: number, taken: boolean) => {
+    kindShape(ctx, serves, cx, cy, taken ? r * 0.8 : r);
+    if (taken) ctx.stroke();
+    else ctx.fill();
+  };
+  const plaque = (w: number, h: number): Box => {
+    const box = { x: keepOn(view, x, w), y: bottom + r * 1.7 - h / 2, w, h };
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath();
+    ctx.roundRect(box.x - w / 2, box.y - h / 2, w, h, r * 1.7);
+    ctx.fill();
+    ctx.fillStyle = ctx.strokeStyle = KIND_COLORS[serves];
+    ctx.lineWidth = r * 0.45;
+    return box;
+  };
+
+  if (scale < ROOMY && queue.length > 3) {
+    const taken = queue.filter((job) => job.taken).length;
+    const groups = [[queue.length - taken, false], [taken, true]] as const;
+    const shown = groups.filter(([count]) => count > 0);
+    const cell = r * 5.4;
+    const box = plaque(shown.length * cell + r, r * 3.7);
+    shown.forEach(([count, isTaken], i) => {
+      const left = box.x + (i - shown.length / 2) * cell;
+      chip(left + r * 1.5, box.y, isTaken);
+      ctx.save();
+      ctx.translate(left + r * 3, box.y);
+      ctx.scale(1 / scale, 1 / scale);
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = INK;
+      ctx.fillText(String(count), 0, 0.5);
+      ctx.restore();
+    });
+    return box;
+  }
+
   const rows = Math.ceil(queue.length / 5);
   const cols = Math.min(5, queue.length);
-  const bottom = y - 1.12;
-  const left = x - ((cols - 1) * step) / 2;
-  ctx.fillStyle = '#fffaf0';
-  ctx.beginPath();
-  ctx.roundRect(left - r * 1.7, bottom - (rows - 1) * step - r * 1.7, (cols - 1) * step + r * 3.4, (rows - 1) * step + r * 3.4, r * 1.7);
-  ctx.fill();
-  ctx.fillStyle = ctx.strokeStyle = KIND_COLORS[serves];
-  ctx.lineWidth = r * 0.45;
-  [...queue].sort((a, b) => Number(a.taken) - Number(b.taken)).forEach((job, i) => {
-    kindShape(ctx, serves, left + (i % 5) * step, bottom - Math.floor(i / 5) * step, job.taken ? r * 0.8 : r);
-    if (job.taken) ctx.stroke();
-    else ctx.fill();
-  });
+  const box = plaque((cols - 1) * step + r * 3.4, (rows - 1) * step + r * 3.4);
+  const left = box.x - ((cols - 1) * step) / 2;
+  [...queue]
+    .sort((a, b) => Number(a.taken) - Number(b.taken))
+    .forEach((job, i) => chip(left + (i % 5) * step, bottom - Math.floor(i / 5) * step, job.taken));
+  return box;
 }
 
 /**
- * Names under buildings. Places go first, least patient first, and a name that
- * would cover another is left out until there's room (zooming in makes some).
+ * Names under buildings. The one pointed at always shows, then places in
+ * trouble and anything new. The rest show only where they cover nothing, and
+ * zoomed out that leaves homes to their colours.
  */
-function drawNames(ctx: Ctx, game: Game, view: View): void {
+function drawNames(ctx: Ctx, game: Game, view: View, queues: Box[]): void {
   const { scale } = view.camera;
-  const rank = (b: Building) => (b.kind === 'suburb' ? 200 : b.patience);
-  const taken: { x: number; y: number; w: number }[] = [];
+  const pointed = (b: Building) => b.cell === view.cursor && !view.drawing;
+  const troubled = (b: Building) => b.kind !== 'suburb' && b.patience < 50;
+  const rank = (b: Building) => (pointed(b) ? -200 : troubled(b) ? b.patience - 100 : game.isNew(b) ? 0 : b.kind === 'suburb' ? 200 : b.patience);
+  const buildings = [...game.buildings.values()].sort((a, b) => rank(a) - rank(b));
+  const plates = buildings.map((b) => ({ ...cellCentre(b.cell), w: 1.5, h: 1.5 }));
+  const names: Box[] = [];
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const building of [...game.buildings.values()].sort((a, b) => rank(a) - rank(b))) {
+  buildings.forEach((building, i) => {
     const { name, patience, kind, cell } = building;
-    // On small screens names would cover the map, so only places in trouble get one.
-    if (scale < 17 && (kind === 'suburb' || patience >= 40)) continue;
+    const matters = pointed(building) || troubled(building) || game.isNew(building);
+    if (!matters && (scale < SMALL || (scale < ROOMY && kind === 'suburb'))) return;
     const text = kind !== 'suburb' && patience < 99.5 ? `${name} ${Math.ceil(patience)}%` : name;
     const at = cellCentre(cell);
-    const x = at.x * scale;
-    const y = (at.y + 1.02) * scale;
-    const w = ctx.measureText(text).width + 10;
-    if (taken.some((t) => Math.abs(t.x - x) < (t.w + w) / 2 && Math.abs(t.y - y) < 16)) continue;
-    taken.push({ x, y, w });
+    const box = { x: at.x, y: at.y + 1.02, w: (ctx.measureText(text).width + 10) / scale, h: 16 / scale };
+    box.x = keepOn(view, box.x, box.w);
+    if (names.some((other) => overlap(box, other))) return;
+    if (!matters && (queues.some((q) => overlap(box, q)) || plates.some((p, j) => j !== i && overlap(box, p)))) return;
+    names.push(box);
     ctx.save();
+    ctx.translate(box.x, box.y);
     ctx.scale(1 / scale, 1 / scale);
+    const w = box.w * scale;
     ctx.fillStyle = 'rgb(255 250 240 / 92%)';
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 8, w, 16, 8);
+    ctx.roundRect(-w / 2, -8, w, 16, 8);
     ctx.fill();
     ctx.fillStyle = INK;
-    ctx.fillText(text, x, y + 0.5);
+    ctx.fillText(text, 0, 0.5);
     ctx.restore();
-  }
+  });
 }
 
 function drawWeather(ctx: Ctx, game: Game, view: View, wash: (color: string, alpha: number) => void): void {
