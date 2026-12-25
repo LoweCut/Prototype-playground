@@ -32,7 +32,7 @@
   height: 100%;
   image-rendering: pixelated;
   touch-action: none;
-  cursor: var(--skin-aim) 15 15, crosshair;
+  cursor: var(--skin-aim) 23 23, crosshair;
 }
 
 /* The layer lets the world through; only real controls catch the pointer. */
