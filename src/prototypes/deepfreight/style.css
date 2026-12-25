@@ -1,0 +1,1354 @@
+/* ---------- Tokens: the shell's own names, repainted, so .btn and friends just work ---------- */
+
+.deepfreight {
+  color-scheme: light;
+  --df-cream: #ffeed5;
+  --df-tan: #ecd3a6;
+  --df-sand: #d5aa73;
+  --df-navy: #101c31;
+  --df-sage: #4d6850;
+  --df-sage-hover: #5a765d;
+  --df-sage-press: #3b523e;
+  --df-teal: #006d6b;
+  --df-danger: #b3122d;
+  --df-hot: #ff617b;
+  --df-gold: #f2b63c;
+  /* Under text that sits on the sea */
+  --df-chip: rgb(16 28 49 / 0.86);
+  --df-radius: 22px;
+  --df-font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold', 'Nunito', 'Quicksand', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  /* For numbers: big, narrow and heavy */
+  --df-number: 'Avenir Next Condensed', 'Roboto Condensed', sans-serif-condensed, 'Bahnschrift', 'Arial Narrow', 'Liberation Sans Narrow', system-ui, sans-serif;
+
+  --surface: var(--df-cream);
+  --surface-hover: #fff6e6;
+  --surface-press: var(--df-tan);
+  --text: var(--df-navy);
+  --text-muted: #4d4a4a;
+  --line: var(--df-sand);
+  --control-line: #7d6440;
+  --accent: var(--df-teal);
+  --accent-hover: #00807d;
+  --accent-press: #00514f;
+  --on-accent: var(--df-cream);
+  --focus: #1757d6;
+  --radius-control: 12px;
+  --radius-card: var(--df-radius);
+  --edge: 12px;
+  --edge-top: calc(var(--edge) + env(safe-area-inset-top));
+  --edge-left: calc(var(--edge) + env(safe-area-inset-left));
+  --edge-right: calc(var(--edge) + env(safe-area-inset-right));
+  --edge-bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--df-teal);
+  color: var(--text);
+  font-family: var(--df-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.deepfreight-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* A ring that shows on cream, on teal and on the sea. */
+.deepfreight :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--df-cream), 0 0 0 7px var(--df-cream);
+}
+
+/* ---------- Kit ---------- */
+
+.deepfreight-panel {
+  padding: 16px;
+  border-radius: var(--df-radius);
+  background: var(--df-cream);
+  color: var(--df-navy);
+}
+
+.deepfreight .btn {
+  border-color: transparent;
+  background: var(--df-sage);
+  color: var(--df-cream);
+  font-weight: 700;
+}
+.deepfreight .btn--primary {
+  background: var(--accent);
+}
+.deepfreight .btn--danger {
+  background: var(--df-danger);
+}
+.deepfreight .btn--quiet {
+  background: transparent;
+  color: var(--df-navy);
+}
+.deepfreight a.btn {
+  background: transparent;
+  color: var(--df-navy);
+}
+@media (hover: hover) {
+  .deepfreight .btn:hover {
+    background: var(--df-sage-hover);
+  }
+  .deepfreight .btn--primary:hover {
+    background: var(--accent-hover);
+  }
+  .deepfreight .btn--danger:hover {
+    background: #cc1c39;
+  }
+  .deepfreight .btn--quiet:hover,
+  .deepfreight a.btn:hover {
+    background: var(--df-tan);
+  }
+}
+.deepfreight .btn:active {
+  background: var(--df-sage-press);
+}
+.deepfreight .btn--primary:active {
+  background: var(--accent-press);
+}
+.deepfreight .btn--danger:active {
+  background: #8c0d22;
+}
+.deepfreight .btn--quiet:active,
+.deepfreight a.btn:active {
+  background: var(--df-sand);
+}
+
+/* Off is plain tan with an outline; on is filled and says so. */
+.deepfreight .deepfreight-toggle {
+  border-color: var(--control-line);
+  background: transparent;
+  color: var(--df-navy);
+}
+.deepfreight .deepfreight-toggle[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--df-cream);
+}
+@media (hover: hover) {
+  .deepfreight .deepfreight-toggle:hover {
+    background: var(--df-tan);
+  }
+  .deepfreight .deepfreight-toggle[aria-pressed='true']:hover {
+    background: var(--accent-hover);
+  }
+}
+.deepfreight .deepfreight-toggle:active {
+  background: var(--df-sand);
+}
+.deepfreight .deepfreight-toggle[aria-pressed='true']:active {
+  background: var(--accent-press);
+}
+.deepfreight-toggle__state {
+  min-width: 1.8em;
+  text-align: right;
+}
+
+.deepfreight-number,
+.deepfreight-price {
+  font-family: var(--df-number);
+  font-weight: 800;
+  font-stretch: condensed;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.deepfreight-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.deepfreight-price.is-short {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.deepfreight-panel .deepfreight-price.is-short {
+  color: var(--df-danger);
+}
+
+.deepfreight-key {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgb(255 238 213 / 0.22);
+  font: 700 0.75rem/1.5 var(--df-number);
+}
+@media (hover: none) {
+  .deepfreight-key {
+    display: none;
+  }
+}
+
+.deepfreight-sprite {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.deepfreight-lettering {
+  display: block;
+  overflow: visible;
+}
+.deepfreight-lettering path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.deepfreight-lettering__drop,
+.deepfreight-lettering__line {
+  stroke: var(--df-navy);
+  stroke-width: 6.2;
+}
+.deepfreight-lettering__drop {
+  transform: translateY(1.3px);
+}
+.deepfreight-lettering__fill {
+  stroke: var(--df-cream);
+  stroke-width: 3.1;
+}
+
+/* ---------- HUD ---------- */
+
+.deepfreight-hud,
+.deepfreight-marker,
+.deepfreight-arrow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.deepfreight-hud {
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.deepfreight-hud.is-away,
+.deepfreight[data-menu] .deepfreight-hud {
+  opacity: 0;
+  visibility: hidden;
+}
+.deepfreight-hud button {
+  pointer-events: auto;
+}
+.deepfreight [hidden] {
+  display: none !important;
+}
+
+.deepfreight-chip {
+  border-radius: 14px;
+  background: var(--df-chip);
+  color: var(--df-cream);
+}
+
+.deepfreight-bar {
+  position: relative;
+  overflow: hidden;
+  height: 10px;
+  border-radius: 99px;
+  background: rgb(255 238 213 / 0.22);
+}
+.deepfreight-bar > * {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+}
+.deepfreight-bar > i {
+  border-radius: 0 99px 99px 0;
+  background: var(--fill, var(--df-cream));
+}
+.deepfreight-bar > b {
+  background: rgb(255 238 213 / 0.55);
+  transition: transform var(--dur-4) var(--ease-in-out) var(--dur-3);
+}
+
+/* Portrait: clock, eye and chart across the top, then the news in a column. */
+.deepfreight-hud__top {
+  display: grid;
+  grid-template: 'left eye right' auto 'news news news' auto 'toasts toasts toasts' auto / auto 1fr auto;
+  gap: 8px;
+}
+.deepfreight-hud__left {
+  grid-area: left;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  align-content: start;
+}
+.deepfreight-hud__right {
+  grid-area: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.deepfreight-hud__news {
+  grid-area: news;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  align-content: start;
+}
+
+.deepfreight-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  line-height: 1.2;
+}
+.deepfreight-clock > div {
+  display: grid;
+  min-width: 5.6em;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.deepfreight-clock .deepfreight-number {
+  font-size: 1.0625rem;
+}
+.deepfreight-clock .is-late {
+  color: var(--df-gold);
+}
+.deepfreight-dial {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  fill: none;
+}
+.deepfreight-dial path {
+  stroke-width: 8;
+}
+.deepfreight-dial__night {
+  stroke: #5f6db5;
+}
+.deepfreight-dial__day {
+  stroke: #ffd98f;
+}
+.deepfreight-dial__dusk {
+  stroke: #ff8a4c;
+}
+.deepfreight-dial .deepfreight-dial__mark {
+  stroke: var(--df-cream);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.deepfreight-dial__sun,
+.deepfreight-dial__moon {
+  opacity: 0.35;
+}
+.deepfreight-dial__sun {
+  fill: #ffd98f;
+}
+.deepfreight-dial__moon {
+  fill: #a9b7ea;
+}
+.deepfreight-dial:is([data-phase='day'], [data-phase='dawn'], [data-phase='dusk']) .deepfreight-dial__sun,
+.deepfreight-dial[data-phase='night'] .deepfreight-dial__moon {
+  opacity: 1;
+}
+.deepfreight-dial__dot {
+  fill: var(--df-cream);
+  stroke: var(--df-navy);
+  stroke-width: 3;
+}
+.deepfreight-dial.is-slow .deepfreight-dial__dot {
+  fill: #9fc9c4;
+  stroke-dasharray: 3 3;
+}
+
+.deepfreight-threat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 6px 8px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+.deepfreight-threat > div {
+  display: grid;
+  gap: 2px;
+  min-width: 104px;
+}
+.deepfreight-bar--threat {
+  height: 5px;
+  --fill: #8fd0b0;
+}
+.deepfreight-threat:is([data-level='1'], [data-level='2']) {
+  --threat: #ffd98f;
+}
+.deepfreight-threat:is([data-level='1'], [data-level='2']) .deepfreight-bar {
+  --fill: #ffd98f;
+}
+.deepfreight-threat:is([data-level='3'], [data-level='4']) .deepfreight-bar {
+  --fill: #ff8a4c;
+}
+.deepfreight-threat:is([data-level='5'], [data-level='6']) .deepfreight-bar {
+  --fill: var(--df-hot);
+}
+
+.deepfreight-dread {
+  grid-area: eye;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.deepfreight-eye {
+  width: 76px;
+  overflow: visible;
+}
+.deepfreight-eye__lid {
+  fill: var(--df-cream);
+  stroke: var(--df-navy);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.deepfreight-eye__skin {
+  fill: var(--df-sand);
+  stroke: var(--df-navy);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.deepfreight-eye__lash {
+  stroke: var(--df-navy);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.deepfreight-eye__iris {
+  fill: #2b8f87;
+}
+.deepfreight-eye[data-band='1'] .deepfreight-eye__iris {
+  fill: #c98a12;
+}
+.deepfreight-eye[data-band='2'] .deepfreight-eye__iris {
+  fill: #d9552b;
+}
+.deepfreight-eye[data-band='3'] .deepfreight-eye__iris {
+  fill: var(--df-hot);
+}
+.deepfreight-eye__pupil,
+.deepfreight-eye .is-dot {
+  fill: #050b15;
+}
+.deepfreight-eye__glint {
+  fill: var(--df-cream);
+}
+.deepfreight-eye[data-band='3'] .deepfreight-eye__glint {
+  display: none;
+}
+.deepfreight-eye__extra {
+  fill: var(--df-cream);
+  stroke: var(--df-navy);
+  stroke-width: 3;
+  opacity: 0;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+.deepfreight-eye__extra .is-dot {
+  stroke: none;
+}
+.deepfreight-eye[data-band='3'] .deepfreight-eye__extra {
+  opacity: 1;
+}
+.deepfreight-dread__text {
+  margin-top: -2px;
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: var(--df-chip);
+  color: var(--df-cream);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.deepfreight .deepfreight-pause {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.deepfreight-pause .icon {
+  fill: currentColor;
+}
+.deepfreight-chart {
+  width: 104px;
+  height: 104px;
+}
+
+.deepfreight-boss {
+  display: grid;
+  gap: 4px;
+  width: min(420px, 100%);
+  color: var(--df-cream);
+}
+.deepfreight-boss > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 12px;
+  border-radius: 10px;
+  background: var(--df-chip);
+}
+.deepfreight-boss span {
+  font-size: 0.8125rem;
+}
+.deepfreight-bar--boss {
+  height: 14px;
+  border: 3px solid var(--df-navy);
+  background: var(--df-navy);
+  --fill: var(--df-hot);
+}
+.deepfreight-ring {
+  display: grid;
+  gap: 4px;
+  width: min(280px, 100%);
+  padding: 6px 12px 8px;
+  font-size: 0.9375rem;
+}
+.deepfreight-ring > div:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+.deepfreight-bar--ring {
+  --fill: var(--df-gold);
+}
+.deepfreight-ring.is-out {
+  background: var(--df-danger);
+}
+
+.deepfreight-title {
+  text-align: center;
+}
+.deepfreight-title .deepfreight-lettering {
+  width: min(86vw, 460px);
+}
+.deepfreight-title p,
+.deepfreight-say {
+  padding: 6px 16px;
+  border-radius: 14px;
+  background: var(--df-chip);
+  color: var(--df-cream);
+}
+.deepfreight-title p {
+  display: inline-block;
+  margin-top: 6px;
+}
+.deepfreight-say {
+  display: grid;
+  text-align: center;
+  line-height: 1.35;
+}
+.deepfreight-say strong {
+  font-size: 1.25rem;
+}
+.deepfreight-say.is-dusk strong {
+  color: var(--df-gold);
+}
+.deepfreight-say.is-night strong {
+  color: #b9c6ff;
+}
+.deepfreight-say.is-danger {
+  background: var(--df-danger);
+}
+.deepfreight-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: var(--df-cream);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.deepfreight-toasts {
+  grid-area: toasts;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  align-content: start;
+}
+.deepfreight-toast {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: min(300px, 78vw);
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--df-cream);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.deepfreight-toast.is-danger {
+  background: var(--df-danger);
+  color: var(--df-cream);
+}
+.deepfreight-freight {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 2px dotted var(--df-sand);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+.deepfreight-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--df-navy);
+  color: var(--rarity);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* Bottom left: what you have. */
+.deepfreight-hud__status {
+  position: absolute;
+  bottom: var(--edge-bottom);
+  left: var(--edge-left);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.deepfreight-hud__pocket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deepfreight-scrip {
+  padding: 4px 12px;
+  font-size: 1.125rem;
+}
+.deepfreight-hull,
+.deepfreight-heat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+}
+.deepfreight-hull .deepfreight-bar {
+  width: 130px;
+  height: 14px;
+  --fill: #8fd0a0;
+}
+.deepfreight-hull .deepfreight-number {
+  min-width: 3.4em;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  text-align: right;
+}
+.deepfreight-hull .icon {
+  fill: currentColor;
+}
+.deepfreight-hull.is-low {
+  background: var(--df-danger);
+}
+.deepfreight-hull.is-low .deepfreight-bar {
+  --fill: var(--df-cream);
+}
+.deepfreight-heat {
+  padding-block: 5px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.deepfreight-heat.is-on {
+  opacity: 1;
+}
+.deepfreight-heat .deepfreight-bar {
+  width: 80px;
+  height: 8px;
+  --fill: var(--df-gold);
+}
+.deepfreight-heat.is-hot {
+  background: #a33c12;
+}
+
+.deepfreight .deepfreight-traytoggle {
+  padding: 4px 10px;
+}
+.deepfreight-chevron {
+  transform: rotate(180deg);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+[aria-expanded='true'] .deepfreight-chevron {
+  transform: none;
+}
+.deepfreight-traywrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-3) var(--ease-out);
+}
+.deepfreight-traywrap.is-open {
+  grid-template-rows: 1fr;
+}
+.deepfreight-traywrap > .deepfreight-tray {
+  overflow: hidden;
+  min-height: 0;
+}
+.deepfreight-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deepfreight-hud .deepfreight-tray {
+  max-width: 316px;
+}
+.deepfreight-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 3px solid transparent;
+  border-bottom-color: var(--rarity);
+  border-radius: 12px;
+  background: var(--df-chip);
+  background-clip: border-box;
+  color: var(--df-cream);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.deepfreight-item .deepfreight-number {
+  position: absolute;
+  right: 1px;
+  bottom: -2px;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: var(--df-navy);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.deepfreight-item .deepfreight-number:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .deepfreight-item:hover {
+    background: #2b3c5c;
+  }
+}
+.deepfreight-item:active {
+  transform: scale(0.94);
+}
+.deepfreight-item[aria-pressed='true'] {
+  border-color: var(--df-cream);
+}
+.deepfreight-card {
+  width: min(300px, 74vw);
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+/* Bottom right: what you can do. */
+.deepfreight-hud__actions {
+  position: absolute;
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.deepfreight-hud__buttons {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.deepfreight .deepfreight-round {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 24px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  touch-action: none;
+}
+.deepfreight-round .deepfreight-key {
+  position: absolute;
+  top: -8px;
+  right: -4px;
+  background: var(--df-navy);
+}
+.deepfreight-holdbutton .deepfreight-number {
+  font-size: 0.9375rem;
+}
+.deepfreight .deepfreight-holdbutton.is-full {
+  background: #9a4a12;
+}
+.deepfreight .deepfreight-ability {
+  background: var(--accent);
+}
+.deepfreight-ability::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(from calc(1turn - var(--sweep, 0turn)), rgb(16 28 49 / 0.72) var(--sweep, 0turn), transparent 0);
+  content: '';
+}
+.deepfreight-ability > * {
+  position: relative;
+}
+.deepfreight-ability .deepfreight-ability__left {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  font-size: 1.625rem;
+  line-height: 1;
+  text-align: center;
+}
+.deepfreight-ability[aria-disabled='true'] .icon {
+  opacity: 0;
+}
+.deepfreight-ability .deepfreight-ability__charges {
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--df-gold);
+  color: var(--df-navy);
+}
+.deepfreight-ability__charges:empty {
+  display: none;
+}
+.deepfreight-ability .deepfreight-key {
+  position: absolute;
+}
+
+.deepfreight .deepfreight-prompt {
+  min-height: 56px;
+  padding: 6px 20px;
+  border-radius: 20px;
+  font-size: 1.0625rem;
+}
+.deepfreight .deepfreight-prompt[aria-disabled='true'] {
+  background: #5d4a49;
+}
+.deepfreight-prompt .deepfreight-price {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--df-navy);
+}
+.deepfreight-prompt .is-short {
+  background: var(--df-danger);
+}
+
+.deepfreight-boost {
+  position: absolute !important;
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
+}
+.deepfreight:not(.is-touch) .deepfreight-boost,
+.deepfreight:is([data-mode='fishing'], [data-mode='stow'], [data-mode='dock'], [data-mode='choice'], [data-mode='over'], [data-menu]) .deepfreight-boost {
+  display: none;
+}
+.deepfreight .deepfreight-boost.is-held {
+  background: #a5650a;
+  transform: scale(0.96);
+}
+.deepfreight.is-touch .deepfreight-key {
+  display: none;
+}
+
+.deepfreight-hud[data-mode='fishing'] :is(.deepfreight-hud__actions, .deepfreight-hud__pocket, .deepfreight-traywrap, .deepfreight-heat, .deepfreight-hint) {
+  display: none;
+}
+
+.deepfreight-marker {
+  inset: 0 auto auto 0;
+  color: var(--df-cream);
+}
+.deepfreight-marker .icon {
+  margin: -30px 0 0 -14px;
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--df-teal);
+  stroke-width: 3;
+  animation: deepfreight-bob 900ms var(--ease-in-out) infinite alternate;
+}
+@keyframes deepfreight-bob {
+  to {
+    transform: translateY(-6px);
+  }
+}
+.deepfreight-arrow {
+  inset: 0 auto auto 0;
+  display: grid;
+  justify-content: center;
+  justify-items: center;
+  width: 0;
+  color: var(--df-cream);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.deepfreight-arrow .icon {
+  width: 40px;
+  height: 40px;
+  margin-top: -20px;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--df-danger);
+  fill: currentColor;
+}
+.deepfreight-arrow span {
+  margin-top: 2px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--df-chip);
+}
+
+.deepfreight-stick {
+  position: absolute;
+  top: -60px;
+  left: -60px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgb(16 28 49 / 0.35);
+  box-shadow: inset 0 0 0 4px rgb(255 238 213 / 0.6);
+  pointer-events: none;
+}
+.deepfreight-stick__knob {
+  position: absolute;
+  inset: 32px;
+  border-radius: 50%;
+  background: var(--df-cream);
+}
+
+/* Touch: thumbs. Hold sits over Boost, so the left thumb keeps its side. */
+.deepfreight.is-touch .deepfreight-hud__buttons {
+  display: grid;
+  grid-template: '. hold' 'ability boost' 72px / 72px 72px;
+}
+.deepfreight.is-touch .deepfreight-holdbutton {
+  grid-area: hold;
+  height: 60px;
+}
+.deepfreight.is-touch .deepfreight-ability {
+  grid-area: ability;
+}
+.deepfreight.is-touch .deepfreight-hull .deepfreight-bar {
+  width: clamp(20px, calc(100vw - 314px), 130px);
+}
+
+/* An open tray needs the room; a tap anywhere else shuts it. */
+@media (max-width: 640px) {
+  .deepfreight-hud__status:has(.is-open) + .deepfreight-hud__actions .deepfreight-prompt {
+    visibility: hidden;
+  }
+  .deepfreight-eye {
+    width: 64px;
+  }
+  .deepfreight-chart {
+    width: 96px;
+    height: 96px;
+  }
+}
+@media (max-width: 379px) {
+  .deepfreight-hud__top {
+    column-gap: 4px;
+  }
+  .deepfreight-clock {
+    gap: 6px;
+    padding-right: 8px;
+  }
+  /* The eye still says it. */
+  .deepfreight-dread__text {
+    display: none;
+  }
+  .deepfreight-heat .deepfreight-bar {
+    width: 36px;
+  }
+  .deepfreight-dial {
+    width: 40px;
+    height: 40px;
+  }
+  .deepfreight-chart {
+    width: 84px;
+    height: 84px;
+  }
+  .deepfreight-eye {
+    width: 48px;
+  }
+  .deepfreight-traytoggle .deepfreight-chevron {
+    display: none;
+  }
+  .deepfreight.is-touch .deepfreight-hull {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
+
+/* Wide: news under the eye, toasts under the clock. */
+@media (min-width: 900px) {
+  .deepfreight-hud__top {
+    grid-template: 'left eye right' auto 'left news right' auto 'toasts news right' 1fr / minmax(0, 1fr) minmax(0, 460px) minmax(0, 1fr);
+  }
+}
+@media (min-width: 641px) and (min-height: 501px) {
+  .deepfreight-hud {
+    --edge: 20px;
+  }
+  .deepfreight-traytoggle {
+    display: none !important;
+  }
+  .deepfreight-traywrap {
+    grid-template-rows: 1fr;
+  }
+  .deepfreight-eye {
+    width: 96px;
+  }
+  .deepfreight-chart {
+    width: 144px;
+    height: 144px;
+  }
+  .deepfreight-hull .deepfreight-bar,
+  .deepfreight.is-touch .deepfreight-hull .deepfreight-bar {
+    width: 180px;
+  }
+}
+/* A mouse and a wide screen: the prompt goes under the boat. */
+@media (min-width: 900px) {
+  .deepfreight:not(.is-touch) .deepfreight-prompt {
+    position: fixed;
+    bottom: calc(var(--edge-bottom) + 56px);
+    left: 50%;
+    translate: -50%;
+  }
+}
+/* A phone on its side: the eye moves over beside the clock and the news starts at the top. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .deepfreight-hud__top {
+    grid-template: 'left eye news right' auto 'toasts toasts news right' 1fr / auto auto 1fr auto;
+  }
+  .deepfreight-toast .deepfreight-freight {
+    display: none;
+  }
+  .deepfreight-toast {
+    max-width: 250px;
+  }
+}
+@media (max-height: 500px) {
+  .deepfreight.is-touch .deepfreight-hud__buttons {
+    grid-template: 'hold ability boost' 72px / 72px 72px 72px;
+  }
+  .deepfreight.is-touch .deepfreight-holdbutton {
+    height: 72px;
+  }
+  .deepfreight-title .deepfreight-lettering {
+    width: 300px;
+  }
+  .deepfreight-hud .deepfreight-title p {
+    margin-top: 0;
+  }
+}
+
+/* ---------- Menus ---------- */
+
+.deepfreight-menu {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+}
+.deepfreight-menu:is([data-screen='pause'], [data-screen='help'], [data-screen='end']) {
+  background: rgb(16 28 49 / 0.62);
+}
+.deepfreight-menu h2,
+.deepfreight-menu h1 {
+  line-height: 1;
+}
+.deepfreight-loading {
+  place-self: center;
+}
+.deepfreight-loading p {
+  padding: 10px 20px;
+}
+
+.deepfreight-start {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.deepfreight-start__head {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+.deepfreight-logo {
+  width: min(78vw, 340px);
+}
+.deepfreight-start__head .deepfreight-chip,
+.deepfreight-best {
+  padding: 5px 16px;
+}
+.deepfreight-start__foot {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.deepfreight-start__foot .deepfreight-panel {
+  width: min(100%, 360px);
+}
+.deepfreight-stack {
+  display: grid;
+  gap: 8px;
+}
+.deepfreight-row {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 8px;
+}
+.deepfreight .deepfreight-big {
+  min-height: 56px;
+  font-size: 1.25rem;
+}
+
+.deepfreight-start--captains {
+  justify-content: flex-end;
+}
+.deepfreight-captain {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 400px);
+  margin-inline: auto;
+  line-height: 1.4;
+}
+.deepfreight-captain__who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.deepfreight-captain h2 .deepfreight-lettering {
+  width: auto;
+  height: 52px;
+}
+.deepfreight-boat {
+  color: var(--text-muted);
+}
+.deepfreight .segmented {
+  border-color: transparent;
+  background: var(--df-tan);
+}
+.deepfreight .segmented label {
+  flex: 1;
+  font-weight: 700;
+}
+.deepfreight-stat {
+  display: grid;
+  grid-template-columns: 3.4em 1fr 3em;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9375rem;
+}
+.deepfreight-stat .deepfreight-number {
+  text-align: right;
+}
+.deepfreight-stat .deepfreight-bar {
+  background: var(--df-tan);
+  --fill: var(--df-sage);
+}
+.deepfreight-stat .deepfreight-bar i {
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.deepfreight-well {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--df-tan);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.deepfreight-dialog {
+  display: grid;
+  gap: 14px;
+  place-self: center;
+  width: min(100%, 440px);
+}
+.deepfreight-dialog__head {
+  text-align: center;
+}
+.deepfreight-dialog__head .deepfreight-lettering {
+  width: auto;
+  max-width: 100%;
+  height: 64px;
+  margin: 0 auto 2px;
+}
+.deepfreight-dialog h3 {
+  margin: 0 0 6px;
+  font-size: 0.9375rem;
+}
+.deepfreight-freightwords {
+  min-height: 7.4em;
+  margin-top: 8px;
+}
+.deepfreight-help {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  line-height: 1.4;
+}
+.deepfreight-help dt {
+  font-weight: 800;
+}
+.deepfreight-help dd {
+  margin: 0 0 6px;
+}
+.deepfreight-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deepfreight-keys .deepfreight-key {
+  background: var(--df-navy);
+  color: var(--df-cream);
+}
+.deepfreight.is-touch .deepfreight-keys,
+.deepfreight:not(.is-touch) .deepfreight-touchhelp {
+  display: none;
+}
+.deepfreight-touchhelp,
+.deepfreight-newbest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deepfreight-newbest {
+  width: fit-content;
+  margin: 8px auto 0;
+  padding: 4px 14px;
+  border-radius: 99px;
+  background: var(--df-gold);
+  font-weight: 800;
+}
+.deepfreight-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 8px;
+  margin: 0;
+  text-align: center;
+}
+.deepfreight-stats dt {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+.deepfreight-stats dd {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.deepfreight-topfish {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.deepfreight-topfish > div {
+  display: grid;
+  justify-items: start;
+}
+
+@media (min-width: 641px) {
+  .deepfreight-start {
+    justify-content: center;
+    width: 340px;
+    margin-left: clamp(0px, 5vw, 80px);
+  }
+  .deepfreight-start--captains {
+    width: 380px;
+  }
+}
+/* Sideways phones: title and buttons side by side. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .deepfreight-start:not(.deepfreight-start--captains) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: auto;
+    margin: 0;
+  }
+  .deepfreight-logo {
+    width: 260px;
+  }
+  .deepfreight-start__foot {
+    width: 300px;
+  }
+  .deepfreight-start--captains {
+    margin: 0;
+  }
+  .deepfreight-captain {
+    gap: 6px;
+    padding: 10px 14px;
+  }
+  .deepfreight-captain h2 .deepfreight-lettering {
+    height: 38px;
+  }
+  .deepfreight-captain .deepfreight-stat,
+  .deepfreight-captain .deepfreight-well {
+    padding-block: 0;
+    line-height: 1.3;
+  }
+  .deepfreight-captain .deepfreight-well {
+    padding-block: 6px;
+  }
+}
+/* Dialogs in two columns: reading on one side, doing on the other. */
+@media (min-width: 641px) {
+  .deepfreight-dialog {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    width: min(100%, 760px);
+  }
+  .deepfreight-dialog__head {
+    grid-column: 1 / -1;
+  }
+  .deepfreight-dialog > .deepfreight-aboard {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+  }
+  .deepfreight-dialog > .deepfreight-help {
+    grid-row: 2 / span 3;
+  }
+}
+
+/* Too short to stack: what's next beats what was. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .deepfreight-menu[data-screen='end'] .deepfreight-dialog > .deepfreight-stack {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+  }
+  .deepfreight-menu[data-screen='end'] .deepfreight-dialog > .deepfreight-aboard {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deepfreight-marker .icon,
+  .deepfreight .enter {
+    animation: none;
+  }
+}
