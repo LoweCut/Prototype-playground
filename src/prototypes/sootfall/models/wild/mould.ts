@@ -80,6 +80,19 @@ const puffcap: RigBuilder = (body, t) => {
       spores.visible = w > 0.3 || pop > 0;
       spores.scale.setScalar(0.85 + w * 0.2 + pop * 0.35);
       spores.rotation.y = p.calm ? 0 : p.time * 1.5;
+      if (p.move === 'pods') {
+        // Rears back and pecks twice, a pod each time.
+        const peck = p.state === 'attack' ? Math.abs(Math.sin(p.k * Math.PI * 2)) : 0;
+        bug.rotation.x = -w * 0.45 + peck * 0.6;
+        cap.scale.set(0.86 - w * 0.2, 0.9 + w * 0.5 - peck * 0.3, 0.86 - w * 0.2);
+        cap.rotation.x = -0.42 - w * 0.4 + peck * 0.8;
+      } else if (p.move === 'halo') {
+        // Whirls up flat and wide, shaking the ring off.
+        const open = Math.max(w, pop);
+        bug.position.y += open * 0.3;
+        cap.scale.set(0.86 + open * 0.55, 0.9 - open * 0.45, 0.86 + open * 0.55);
+        cap.rotation.set(-0.42 * (1 - open), p.calm ? 0 : w * w * 12 + pop * 4, 0);
+      } else cap.rotation.y = 0;
     },
   };
 };
@@ -123,7 +136,20 @@ const yeastling: RigBuilder = (body, t) => {
       // Waddling bounce.
       y += Math.abs(Math.sin(p.walk)) * 0.14 * p.gait;
       sy += Math.cos(p.walk * 2) * 0.06 * p.gait;
-      if (s === 'windup') {
+      if (p.move === 'rise' && s !== 'stagger' && s !== 'dying') {
+        // Proves up to twice its size, then goes flat all at once.
+        const c = s === 'windup' ? smooth(p.k * 1.2) : 0;
+        const flat = s === 'attack' ? 1 : s === 'recover' ? 1 - smooth((p.k - 0.5) * 2) : 0;
+        sy += c * 0.45 - flat * 0.5;
+        arms = c * 1.2 + flat * 0.4;
+        tilt = -c * 0.1;
+      } else if (p.move === 'rebound' && s === 'attack') {
+        // The twist lifts it; here it only squashes at each touch-down.
+        const hop = Math.abs(Math.sin((p.foe.time / 0.45) * Math.PI));
+        sy = 0.7 + hop * 0.55;
+        tilt = 0.15;
+        arms = hop * 1.1;
+      } else if (s === 'windup') {
         const c = smooth(p.k * 1.5);
         sy -= c * 0.34;
         tilt = c * 0.12;
@@ -138,7 +164,8 @@ const yeastling: RigBuilder = (body, t) => {
         sy = 1 - flat * 0.52 + (p.calm ? 0 : Math.sin(p.k * 26) * 0.08 * clamp01(1 - p.k * 2.5));
         arms = flat * 0.35;
       }
-      const wide = 1 / Math.sqrt(sy);
+      // Swelling goes out as well as up; everything else keeps its volume.
+      const wide = p.move === 'rise' && sy > 1 ? 1 + (sy - 1) * 0.8 : 1 / Math.sqrt(sy);
       hop.position.set(!p.calm && s === 'windup' ? Math.sin(p.time * 34) * 0.025 * p.k : 0, y, 0);
       dough.scale.set(wide, sy, wide);
       dough.position.y = 0.28 - clamp01(1 - sy) * 0.3;
@@ -308,6 +335,21 @@ const loaf: RigBuilder = (body, t) => {
         squash = 1 + swell * 0.16;
         x = s === 'windup' ? shake(0.09 * k) : 0;
         nod = -swell * 0.35; brow = swell;
+      } else if (move === 'prove') {
+        // Swells and swells, then drops his whole weight; the second rise pushes back up.
+        const c = s === 'windup' ? up : 0;
+        const drop = s === 'attack' ? 1 - smooth(k * 3) : 0;
+        squash = 1 + c * 0.3 - drop * 0.3;
+        y = c * 0.35; x = s === 'windup' ? shake(0.05 * k) : 0;
+        nod = -c * 0.4 + drop * 0.4; brow = c; flap = -c * 0.35 + drop * 0.5;
+        if (s === 'attack' && p.foe.phase >= 3 && k > 0.6) squash += Math.sin(Math.PI * clamp01((k - 0.6) / 0.4)) * 0.3;
+      } else if (move === 'sourdough') {
+        // Stamps on the spot, each foot in turn, while the floor answers.
+        const c = s === 'windup' ? up : s === 'attack' ? 1 : s === 'recover' ? 1 - smooth(k * 2) : 0;
+        const beat = s === 'attack' ? Math.abs(Math.sin((p.foe.time / 0.5) * Math.PI)) : 0;
+        roll += s === 'attack' && !p.calm ? Math.sin((p.foe.time / 0.5) * Math.PI) * 0.14 : 0;
+        squash = 1 - c * 0.14 + beat * 0.16;
+        nod = c * 0.35; brow = c; wag = beat * 0.4;
       } else if (move === 'call') {
         const c = s === 'windup' ? up : s === 'attack' ? 1 : s === 'recover' ? 1 - smooth(k * 2) : 0;
         nod = -c * 0.6; ny += c * 0.5;

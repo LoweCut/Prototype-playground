@@ -61,7 +61,7 @@ const skimmer: RigBuilder = (body, t) => {
   return {
     height: 0.95, radius: 0.7,
     pose(p) {
-      const busy = p.move === 'pass';
+      const busy = p.move === 'pass' || p.move === 'zigzag';
       const coil = busy && p.state === 'windup' ? smooth(p.k * 1.6) : 0;
       const dash = busy && p.state === 'attack' ? 1 : 0;
       const coast = busy && p.state === 'recover' ? 1 - smooth(p.k) : 0;
@@ -69,7 +69,9 @@ const skimmer: RigBuilder = (body, t) => {
       const stroke = Math.sin(p.time * 4 + p.foe.uid) * p.gait;
       const wobble = p.calm ? 0 : Math.sin(p.time * 14) * coast * 0.12;
       torso.position.set(0, 0.55 - coil * 0.24 - dash * 0.12 - coast * 0.14 + Math.sin(p.time * 2.5) * 0.02, -coil * 0.22 + dash * 0.18);
-      torso.rotation.set(coil * 0.25 + dash * 0.18 - coast * 0.2, stroke * 0.12, wobble + stroke * 0.06);
+      // The double pass winds up rocking side to side and leans hard into each leg.
+      const lean = p.move === 'zigzag' ? (p.state === 'windup' ? Math.sin(p.k * Math.PI * 3) * 0.5 : dash * ((p.foe.mem.n ?? 0) ? -0.55 : 0.55)) : 0;
+      torso.rotation.set(coil * 0.25 + dash * 0.18 - coast * 0.2, stroke * 0.12 + lean * 0.4, wobble + stroke * 0.06 + lean);
       for (const [leg, s] of [[l, 1], [r, -1]] as const) {
         const push = Math.max(0, stroke * s);
         leg.position.set(s * (push * 0.08 + coil * 0.06), 0, -push * 0.12 - coil * 0.1 - dash * 0.28 + coast * 0.12);
@@ -158,6 +160,23 @@ const brolly: RigBuilder = (body, t) => {
       const wide = 1 - shut * 0.62 + burst * 0.55;
       canopy.scale.set(wide, wide, 1 + shut * 2.4 - burst * 0.4);
       canopy.rotation.z = burst * 0.4;
+
+      const on = p.state === 'windup' ? smooth(k * 2) : p.state === 'attack' ? 1 : p.state === 'recover' ? 1 - smooth(k * 2) : 0;
+      if (p.move === 'jet') {
+        // Furls the brolly into a nozzle and levels it down the line.
+        const kick = p.state === 'attack' && !p.calm ? Math.abs(Math.sin(p.foe.time * (Math.PI / 0.3))) : 0;
+        hold.position.set(0, 0.6 + bob + on * 0.05, 0.36 + on * 0.25 - kick * 0.2);
+        hold.rotation.set(-0.85 * (1 - on), 0, 0);
+        canopy.scale.set(1 - on * 0.65, 1 - on * 0.65, 1 + on * 2.2);
+        head.rotation.x = on * 0.25;
+      } else if (p.move === 'shower') {
+        // Holds it up overhead and pumps it.
+        const pump = p.state === 'windup' && !p.calm ? Math.abs(Math.sin(k * Math.PI * 3)) * 0.22 : 0;
+        hold.position.set(0, 0.6 + bob + on * 0.55 + pump, 0.36 - on * 0.3);
+        hold.rotation.set(-0.85 - on * 0.72, 0, 0);
+        canopy.scale.set(1 + on * 0.3, 1 + on * 0.3, 1 - on * 0.3);
+        canopy.rotation.z = p.calm ? 0 : p.time * 5 * on;
+      }
     },
   };
 };
@@ -355,6 +374,26 @@ const hairclog: RigBuilder = (body, t) => {
           squash += state === 'windup' ? -smooth(k) * 0.22 : hit * 0.25;
           lift += -up * 1.5; spread = up * 0.2; headTip = -up * 0.35;
           break;
+        case 'flood': {
+          // Gathers the water up behind her in both arms, then bowls it down the hall.
+          const gather = state === 'windup' ? smooth(k * 1.3) : 0;
+          const throwIt = state === 'attack' ? 1 : state === 'recover' ? hit : 0;
+          pitch = -gather * 0.38 + throwIt * 0.35;
+          z = -gather * 0.6 + throwIt * 0.8;
+          lift += gather * 0.6 - throwIt * 0.9; spread = gather * 1.0 + throwIt * 0.5;
+          squash += gather * 0.18 - throwIt * 0.25;
+          headTip = -gather * 0.25 + throwIt * 0.3;
+          break;
+        }
+        case 'crossjets': {
+          // Arms flung straight out like a tap head, turning an eighth for the second set.
+          const out_ = state === 'windup' ? smooth(k * 1.5) : state === 'attack' ? 1 : state === 'recover' ? hit : 0;
+          spread = out_ * 1.45; lift += -out_ * 0.6; flare = 1 + out_ * 0.35;
+          squash += state === 'windup' ? -smooth(k) * 0.12 : state === 'attack' ? 0.18 : 0;
+          twirl = state === 'attack' ? smooth((p.foe.time - 0.45) / 0.3) * (Math.PI / 4) : 0;
+          headTip = -out_ * 0.2;
+          break;
+        }
         case 'spin': {
           const wound = state === 'windup' ? smooth(k) : 0;
           twirl = state === 'attack' ? (p.calm ? k * 2 : out(k) * 4) * Math.PI * 2 : -wound * 1.2;

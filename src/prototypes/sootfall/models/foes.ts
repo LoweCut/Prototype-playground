@@ -582,6 +582,8 @@ export function createFoe(id: FoeId, elite: EliteMod | null): FoeModel {
   const ward = extra('shield', () => [blob([0, 0, 0], [1, 1, 1], PAL.wax, 1, 0.05, 0.6)], { transparent: true, opacity: 0.3 });
   ward.material.depthWrite = false;
   const stars = extra('stars', () => [0, 1, 2].map((i) => blob([Math.sin(i * 2.09) * 0.32, 0, Math.cos(i * 2.09) * 0.32], [0.09, 0.09, 0.09], PAL.flame, 0, 0, 0)));
+  // What a common bug hangs by when it goes up out of reach; those that always do it bring their own.
+  const thread = extra('thread', () => [box([0, 5, 0], [0.05, 10, 0.05], PAL.ash)]);
   const mound = extra('mound', () => {
     const rand = rng(7);
     const g: THREE.BufferGeometry[] = [];
@@ -623,6 +625,15 @@ export function createFoe(id: FoeId, elite: EliteMod | null): FoeModel {
       pivot.quaternion.identity();
       pivot.scale.setScalar(1);
       body.position.set(0, -half, 0);
+
+      // Leaps and spins that a move draws for itself.
+      if (state === 'windup' || state === 'attack') {
+        pivot.position.y += foe.mem.y ?? 0;
+        if (!calm) pivot.rotation.y = foe.mem.yaw ?? 0;
+      }
+
+      thread.visible = !!foe.mem.away && (foe.mem.y ?? 0) > 0.2 && state === 'attack';
+      thread.position.y = (foe.mem.y ?? 0) + rig.height * 0.8;
 
       let dark = 1;
       mound.visible = state === 'spawn';

@@ -4,6 +4,8 @@ import {
   aim, along, angleTo, approach, brood, circle, deg, dist, go, halt, inSight, loiter, may, open, rest, set, stalled, summon, turn,
   type Brain, type Species,
 } from '../brain';
+import { foeHealth } from '../progression';
+import { vary, type Habits, type Twist } from '../twist';
 import { makeBoss } from '../bosskit';
 
 const tongsman: FoeDef = { id: 'tongsman', name: 'Tongsman', hp: 52, damage: 14, speed: 2.6, radius: 0.5, height: 1.15, xp: 10, heavy: 0.5, cost: 3, material: 'tin', voice: 'snip', drop: 0.14 };
@@ -19,6 +21,138 @@ function mark(foe: Foe): void {
   foe.mem.oz = foe.at.z;
 }
 const origin = (foe: Foe): Vec => ({ x: foe.mem.ox ?? foe.at.x, z: foe.mem.oz ?? foe.at.z });
+
+// ---------- Shared by the twists ----------
+
+const disc = (at: Vec, size: number) => ({ at: { ...at }, shape: 'circle' as const, facing: 0, size, width: 0 });
+
+/** How far a lane runs before a wall. */
+function lane(foe: Foe, arena: Arena, max: number): number {
+  let len = 0;
+  while (len < max && arena.clearLine(foe.at, along(foe.at, foe.facing, len + foe.radius + 0.5))) len += 0.5;
+  return len;
+}
+
+/** Warn a dash from here and remember it. */
+function warnLane(foe: Foe, arena: Arena, max: number, half: number, left: number): void {
+  mark(foe);
+  foe.mem.len = lane(foe, arena, max);
+  arena.warn(foe, { at: origin(foe), shape: 'line', facing: foe.facing, size: foe.mem.len + half, width: half * 2, time: left });
+}
+
+/** Run the warned lane, hitting once. True when it has arrived or met a wall. */
+function runLane(foe: Foe, arena: Arena, dt: number, speed: number, half: number, damage: number): boolean {
+  const left = (foe.mem.len ?? 0) - dist(origin(foe), foe.at);
+  const stuck = stalled(foe, dt);
+  if (!foe.mem.done && arena.strike(foe, disc(foe.at, half), damage, 5)) foe.mem.done = 1;
+  if (left <= 0.02 || (stuck && foe.time > 0.1)) { halt(foe); return true; }
+  go(foe, foe.facing, Math.min(speed, left / dt));
+  return false;
+}
+
+// ---------- What the common bugs do with sugar ----------
+
+/** Rolls through, leaving a sticky dab where it stops. */
+const gumroll: Twist = {
+  name: 'gumroll', near: 1.2, far: 3.2, odds: 0.15, windup: 0.5, active: 0.5, recover: 0.6, commit: 0.4,
+  lock: (foe, arena, left) => warnLane(foe, arena, Math.min(4, dist(foe.at, arena.hero.at) + 1), 0.45, left),
+  hit: (foe) => { foe.mem.want = 0; },
+  during(foe, arena, dt) {
+    if (!runLane(foe, arena, dt, 9, 0.45, 7) && foe.time < foe.span) return;
+    arena.zone('treacle', { ...foe.at }, 0.7, 2.2);
+    return true;
+  },
+};
+
+const TOFFEE = 1.7;
+/** A softer bang that leaves toffee, so the way you backed off matters. */
+const toffee: Twist = {
+  name: 'toffee', far: 2.1, odds: 0.5, windup: 0.85, active: 0.15, recover: 0.7,
+  start: (foe, arena) => arena.warn(foe, { ...disc(foe.at, TOFFEE), time: foe.span }),
+  hit(foe, arena) {
+    arena.strike(foe, disc(foe.at, TOFFEE), 16, 8);
+    arena.emit({ type: 'blast', at: { ...foe.at }, radius: TOFFEE, tone: 'sugar' });
+    arena.zone('treacle', { ...foe.at }, 0.9, 2.5);
+    for (const other of arena.foes) {
+      if (other === foe || other.state === 'spawn' || other.state === 'dying' || dist(other.at, foe.at) > TOFFEE + other.radius) continue;
+      other.hp -= Math.round(18 * foeHealth(arena.level.threat));
+      other.hurt = 0.15;
+    }
+    foe.mem.boom = 1;
+    foe.hp = 0;
+  },
+};
+
+const GEODE = 1.9;
+/** The pot cracks open: a slam, then six shards. Back off and stand between two. */
+const geode: Twist = {
+  name: 'geode', far: 4.2, odds: 0.45, windup: 1, active: 0.3, recover: 1.3,
+  start(foe, arena) {
+    // The hero starts in a gap between shards.
+    foe.facing = angleTo(foe.at, arena.hero.at);
+    mark(foe);
+    arena.warn(foe, { ...disc(foe.at, GEODE), time: foe.span });
+  },
+  hit(foe, arena) {
+    arena.strike(foe, disc(origin(foe), GEODE), 22, 9);
+    arena.emit({ type: 'blast', at: origin(foe), radius: GEODE, tone: 'sugar' });
+    for (let i = 0; i < 6; i++) arena.shoot(foe, { kind: 'sugar', facing: foe.facing + deg(30 + i * 60), speed: 5, damage: 10, radius: 0.22, range: 7 });
+  },
+};
+
+const SEAM = { from: 1.8, step: 0.95, count: 6, radius: 0.55, gap: 0.09, split: 0.55 };
+const seamAt = (foe: Foe, side: number, i: number): Vec => along(origin(foe), foe.facing + side * SEAM.split, SEAM.from + i * SEAM.step);
+/** Two crystal seams fork past the hero: the way through is up the middle. */
+const seam: Twist = {
+  name: 'seam', near: 0.9, far: 7.5, odds: 0.3, windup: 0.95, active: SEAM.count * SEAM.gap + 0.05, recover: 1.3, commit: 0.65,
+  lock(foe, arena, left) {
+    mark(foe);
+    for (const [key, side] of [['smA', 1], ['smB', -1]] as const) {
+      let n = 0;
+      for (; n < SEAM.count; n++) {
+        const at = seamAt(foe, side, n);
+        if (!arena.clearLine(foe.at, at)) break;
+        arena.warn(foe, { ...disc(at, SEAM.radius), time: left + n * SEAM.gap });
+      }
+      foe.mem[key] = n;
+    }
+    foe.mem.smHit = 0;
+  },
+  hit: () => {},
+  during(foe, arena) {
+    for (let i = foe.mem.n ?? 0; i < SEAM.count && foe.time >= i * SEAM.gap; i++) {
+      for (const [key, side] of [['smA', 1], ['smB', -1]] as const) {
+        if (i >= (foe.mem[key] ?? 0)) continue;
+        const at = seamAt(foe, side, i);
+        if (!foe.mem.smHit && arena.strike(foe, disc(at, SEAM.radius), 22, 7)) foe.mem.smHit = 1;
+        arena.emit({ type: 'blast', at, radius: SEAM.radius, tone: 'sugar' });
+      }
+      foe.mem.n = i + 1;
+    }
+  },
+};
+
+const SET = { throw: 0.8, after: 0.75, radius: 1.2 };
+/** A glob of treacle holds the spot, then it sets hard and shatters. Get out of it. */
+const setting: Twist = {
+  name: 'setting', near: 0.9, far: 6.5, odds: 0.2, windup: SET.throw, active: SET.after + 0.1, recover: 1.2,
+  start(foe, arena) {
+    const to = { ...arena.hero.at };
+    foe.facing = angleTo(foe.at, to);
+    foe.mem.stX = to.x;
+    foe.mem.stZ = to.z;
+    arena.lob(foe, { kind: 'sugar', to, time: SET.throw, blast: SET.radius, damage: 8, leaves: { kind: 'treacle', radius: SET.radius, seconds: 2.5 } });
+    arena.warn(foe, { ...disc(to, SET.radius), time: SET.throw + SET.after });
+  },
+  hit: () => {},
+  during(foe, arena) {
+    if (foe.mem.done || foe.time < SET.after) return;
+    foe.mem.done = 1;
+    const at = { x: foe.mem.stX ?? foe.at.x, z: foe.mem.stZ ?? foe.at.z };
+    arena.strike(foe, disc(at, SET.radius), 22, 8);
+    arena.emit({ type: 'blast', at, radius: SET.radius, tone: 'sugar' });
+  },
+};
 
 // ---------- Tongsman ----------
 
@@ -48,6 +182,32 @@ const tongs: Brain = (foe, arena, dt) => {
     if (foe.move === 'snap' && foe.mem.missed && arena.random() < 0.8) set(foe, 'windup', 'snap2', 0.6);
     else set(foe, 'recover', foe.move, 0.9);
   } else rest(foe, 0.3 + arena.random() * 0.4);
+};
+
+/** Flings treacle at your feet and follows it in down a straight lane. */
+const dip: Twist = {
+  name: 'dip', near: 2.5, far: 6, odds: 0.3, windup: 0.95, active: 0.65, recover: 1.1, commit: 0.7,
+  lock(foe, arena, left) {
+    warnLane(foe, arena, Math.min(6.5, dist(foe.at, arena.hero.at) + 1), 0.55, left);
+    arena.lob(foe, { kind: 'sugar', to: { ...arena.hero.at }, time: left, blast: 1, damage: 4, leaves: { kind: 'treacle', radius: 1, seconds: 2.5 } });
+  },
+  hit: (foe) => { foe.mem.want = 0; },
+  during: (foe, arena, dt) => runLane(foe, arena, dt, 11, 0.55, 14),
+};
+
+const SPLINTER = { shape: 'cone' as const, size: 2.2, width: deg(60) };
+/** Crushes a lump in the tongs: the snap, then three shards going on. Step well aside. */
+const splinter: Twist = {
+  name: 'splinter', far: 3.2, odds: 0.25, windup: 0.8, active: 0.25, recover: 1, commit: 0.5,
+  lock(foe, arena, left) {
+    mark(foe);
+    arena.warn(foe, { ...SPLINTER, at: origin(foe), facing: foe.facing, time: left });
+  },
+  hit(foe, arena) {
+    arena.strike(foe, { ...SPLINTER, at: origin(foe), facing: foe.facing }, 13, 6);
+    arena.emit({ type: 'blast', at: along(origin(foe), foe.facing, 1.7), radius: 0.7, tone: 'sugar' });
+    for (const off of [-0.45, 0, 0.45]) arena.shoot(foe, { kind: 'sugar', facing: foe.facing + off, speed: 6, damage: 7, radius: 0.22, range: 8 });
+  },
 };
 
 // ---------- Prism Mite ----------
@@ -96,6 +256,59 @@ const prism: Brain = (foe, arena, dt) => {
     }
     if (foe.time >= foe.span && (foe.move !== 'stamp' || (foe.mem.n ?? 0) >= (foe.mem.spikes ?? 0))) set(foe, 'recover', foe.move, 0.8);
   } else rest(foe, 0.5 + arena.random() * 0.7);
+};
+
+const BLOOM = { out: 1.7, radius: 0.8, after: 0.65 };
+const petal = (foe: Foe, i: number): Vec => along({ x: foe.mem.blX ?? foe.at.x, z: foe.mem.blZ ?? foe.at.z }, foe.facing + deg(45) + (i * Math.PI) / 2, BLOOM.out);
+/** A crystal under you, then four round it: step out, then back onto the spent one. */
+const bloom: Twist = {
+  name: 'bloom', near: 2, far: 7.5, odds: 0.3, windup: 0.85, active: BLOOM.after + 0.1, recover: 1,
+  start(foe, arena) {
+    foe.facing = angleTo(foe.at, arena.hero.at);
+    foe.mem.blX = arena.hero.at.x;
+    foe.mem.blZ = arena.hero.at.z;
+    arena.warn(foe, { ...disc(arena.hero.at, BLOOM.radius), time: foe.span });
+    for (let i = 0; i < 4; i++) arena.warn(foe, { ...disc(petal(foe, i), BLOOM.radius), time: foe.span + BLOOM.after });
+  },
+  hit(foe, arena) {
+    const at = { x: foe.mem.blX ?? foe.at.x, z: foe.mem.blZ ?? foe.at.z };
+    arena.strike(foe, disc(at, BLOOM.radius), 13, 4);
+    arena.emit({ type: 'blast', at, radius: BLOOM.radius, tone: 'sugar' });
+  },
+  during(foe, arena) {
+    if (foe.mem.done || foe.time < BLOOM.after) return;
+    foe.mem.done = 1;
+    let hit = false;
+    for (let i = 0; i < 4; i++) {
+      const at = petal(foe, i);
+      if (!hit) hit = arena.strike(foe, disc(at, BLOOM.radius), 13, 4);
+      arena.emit({ type: 'blast', at, radius: BLOOM.radius, tone: 'sugar' });
+    }
+  },
+};
+
+const SHIVER = 1.5;
+function shards(foe: Foe, arena: Arena, turned: number): void {
+  for (let i = 0; i < 8; i++) arena.shoot(foe, { kind: 'sugar', facing: foe.facing + turned + (i / 8) * Math.PI * 2, speed: 4.5, damage: 7, radius: 0.2, range: 6 });
+}
+/** Shakes off its back in two rings, the second filling the first one's gaps. */
+const shiver: Twist = {
+  name: 'shiver', far: 4, odds: 0.3, windup: 0.85, active: 0.6, recover: 1.2,
+  start(foe, arena) {
+    foe.facing = angleTo(foe.at, arena.hero.at);
+    mark(foe);
+    arena.warn(foe, { ...disc(foe.at, SHIVER), time: foe.span });
+  },
+  hit(foe, arena) {
+    arena.strike(foe, disc(origin(foe), SHIVER), 12, 7);
+    arena.emit({ type: 'blast', at: origin(foe), radius: SHIVER, tone: 'sugar' });
+    shards(foe, arena, deg(22.5));
+  },
+  during(foe, arena) {
+    if (foe.mem.done || foe.time < 0.5) return;
+    foe.mem.done = 1;
+    shards(foe, arena, 0);
+  },
 };
 
 // ---------- Queen Treacle ----------
@@ -157,15 +370,44 @@ function cubes(foe: Foe, arena: Arena): void {
   arena.lob(foe, { kind: 'sugar', to: hero, time: 1.8, blast: 1.7, damage: treacle.damage });
 }
 
-type Move = 'ladle' | 'spikes' | 'pour' | 'court' | 'spin' | 'cubes' | 'star';
+/** A sugar floor that cracks like a chequerboard: step onto what has just broken. */
+const BRITTLE = { step: 2.3, radius: 1.05, after: 0.85 };
+
+const tile = (foe: Foe, i: number): Vec => ({
+  x: (foe.mem.tx ?? foe.at.x) + ((i % 5) - 2) * BRITTLE.step,
+  z: (foe.mem.tz ?? foe.at.z) + (Math.floor(i / 5) - 2) * BRITTLE.step,
+});
+
+function crack(foe: Foe, arena: Arena, odd: number): void {
+  let hit = false;
+  for (let i = odd; i < 25; i += 2) {
+    if (!((foe.mem.tiles ?? 0) & (1 << i))) continue;
+    const at = tile(foe, i);
+    if (!hit) hit = arena.strike(foe, { at, shape: 'circle', facing: 0, size: BRITTLE.radius, width: 0 }, treacle.damage * 0.85, 6);
+    arena.emit({ type: 'blast', at, radius: BRITTLE.radius, tone: 'sugar' });
+  }
+}
+
+/** Three fans of slow glass, each set in the last one's gaps: stand well back to find room. */
+const GLASS = { waves: 3, gap: 0.6, count: 9, arc: deg(150) };
+
+function fan(foe: Foe, arena: Arena, wave: number): void {
+  const step = GLASS.arc / (GLASS.count - 1);
+  const count = GLASS.count - (wave % 2);
+  for (let i = 0; i < count; i++) {
+    arena.shoot(foe, { kind: 'sugar', facing: foe.facing + (i - (count - 1) / 2) * step, speed: 5.2, damage: treacle.damage * 0.5, radius: 0.25, range: 13 });
+  }
+}
+
+type Move = 'ladle' | 'spikes' | 'pour' | 'court' | 'spin' | 'cubes' | 'star' | 'brittle' | 'glass';
 
 const queen = makeBoss<Move>({
   def: treacle,
   hold: 3.4,
   rotation: [
     ['ladle', 'spikes', 'ladle', 'pour'],
-    ['spikes', 'court', 'ladle', 'spin', 'pour', 'ladle', 'cubes'],
-    ['star', 'ladle', 'spin', 'cubes', 'court', 'ladle', 'spikes', 'pour', 'star', 'ladle'],
+    ['spikes', 'court', 'brittle', 'ladle', 'spin', 'pour', 'ladle', 'cubes'],
+    ['star', 'brittle', 'ladle', 'glass', 'spin', 'cubes', 'court', 'ladle', 'spikes', 'pour', 'glass', 'star', 'ladle'],
   ],
   moves: {
     ladle: {
@@ -255,11 +497,51 @@ const queen = makeBoss<Move>({
       windup: 0.9, active: 0.4, recover: 1.7,
       hit: cubes,
     },
+    brittle: {
+      windup: 1.2, active: BRITTLE.after + 0.15, recover: 1.5,
+      start(foe, arena) {
+        foe.mem.tx = arena.hero.at.x;
+        foe.mem.tz = arena.hero.at.z;
+        let mask = 0;
+        // Even tiles first (one of them underfoot), odd ones a beat later.
+        for (let i = 0; i < 25; i++) {
+          const at = tile(foe, i);
+          if (!arena.clearLine(arena.hero.at, at)) continue;
+          mask |= 1 << i;
+          arena.warn(foe, { at, shape: 'circle', facing: 0, size: BRITTLE.radius, width: 0, time: foe.span + (i % 2) * BRITTLE.after });
+        }
+        foe.mem.tiles = mask;
+      },
+      hit: (foe, arena) => crack(foe, arena, 0),
+      during(foe, arena) {
+        if (foe.mem.done || foe.time < BRITTLE.after) return;
+        foe.mem.done = 1;
+        crack(foe, arena, 1);
+      },
+    },
+    glass: {
+      windup: 1.1, active: (GLASS.waves - 1) * GLASS.gap + 0.2, recover: 1.7, commit: 0.4,
+      hit(foe, arena) { fan(foe, arena, 0); },
+      during(foe, arena) {
+        const next = (foe.mem.n ?? 0) + 1;
+        if (next >= GLASS.waves || foe.time < next * GLASS.gap) return;
+        foe.mem.n = next;
+        fan(foe, arena, next);
+      },
+    },
   },
 });
 
 export const sugar = {
-  tongsman: { def: tongsman, think: tongs },
-  prismite: { def: prismite, think: prism },
+  tongsman: { def: tongsman, think: vary(tongs, [dip, splinter]) },
+  prismite: { def: prismite, think: vary(prism, [bloom, shiver]) },
   treacle: { def: treacle, think: queen },
 } satisfies Record<string, Species>;
+
+/** What the common bugs have picked up here. */
+export const sugarHabits: Habits = {
+  ashlouse: [gumroll],
+  matchmite: [toffee],
+  crockback: [geode],
+  staghorn: [seam, setting],
+};

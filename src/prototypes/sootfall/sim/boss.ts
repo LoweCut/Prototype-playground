@@ -10,22 +10,27 @@ const DEF: FoeDef = {
   material: 'brass', voice: 'boil', boss: { wakes: 'Old Samovar wakes', turns: 'Old Samovar boils over' },
 };
 
-type Move = 'pinch' | 'slam' | 'steam' | 'pour' | 'brood' | 'spin' | 'whistle';
+type Move = 'pinch' | 'slam' | 'steam' | 'pour' | 'brood' | 'spin' | 'whistle' | 'crown' | 'backdraft';
 
 const ROTATION: Move[][] = [
-  ['pinch', 'steam', 'pinch', 'slam'],
-  ['pour', 'pinch', 'brood', 'slam', 'steam', 'pinch'],
-  ['spin', 'pinch', 'whistle', 'pour', 'slam', 'brood', 'spin', 'steam'],
+  ['pinch', 'steam', 'crown', 'pinch', 'slam'],
+  ['pour', 'pinch', 'brood', 'crown', 'slam', 'steam', 'pinch'],
+  ['spin', 'pinch', 'backdraft', 'whistle', 'pour', 'slam', 'brood', 'crown', 'spin', 'steam', 'backdraft'],
 ];
-const WINDUP: Record<Move, number> = { pinch: 0.85, slam: 1.05, steam: 0.85, pour: 0.9, brood: 0.8, spin: 1.1, whistle: 1 };
-const ACTIVE: Record<Move, number> = { pinch: 0.25, slam: 0.3, steam: 1.8, pour: 0.4, brood: 0.4, spin: 3, whistle: 0.8 };
-const RECOVER: Record<Move, number> = { pinch: 1.5, slam: 1.9, steam: 1.6, pour: 1.4, brood: 1.2, spin: 2.3, whistle: 1.6 };
+const WINDUP: Record<Move, number> = { pinch: 0.85, slam: 1.05, steam: 0.85, pour: 0.9, brood: 0.8, spin: 1.1, whistle: 1, crown: 1, backdraft: 1.4 };
+const ACTIVE: Record<Move, number> = { pinch: 0.25, slam: 0.3, steam: 1.8, pour: 0.4, brood: 0.4, spin: 3, whistle: 0.8, crown: 0.8, backdraft: 0.4 };
+const RECOVER: Record<Move, number> = { pinch: 1.5, slam: 1.9, steam: 1.6, pour: 1.4, brood: 1.2, spin: 2.3, whistle: 1.6, crown: 1.5, backdraft: 1.8 };
 
 const PINCH = { shape: 'cone' as const, size: 4.4, width: (110 * Math.PI) / 180 };
 const SLAM = 4.2;
 const SWEEP = (150 * Math.PI) / 180;
 const SHOTS = 19;
 const SPIN_SPEED = 9.5;
+/** Coals land in a ring this far out; hugging the urn is safe. */
+const CROWN = { count: 10, ring: 5.4, radius: 1.6 };
+/** Fire out of every side but its face. */
+const DRAFT = { size: 7.5, width: (260 * Math.PI) / 180 };
+const draft = (foe: Foe) => ({ at: foe.at, shape: 'cone' as const, facing: (foe.mem.face ?? 0) + Math.PI, ...DRAFT });
 
 const tempo = (foe: Foe): number => (foe.phase >= 3 ? 0.82 : 1);
 
@@ -38,6 +43,11 @@ function begin(foe: Foe, arena: Arena, move: Move): void {
   // Circles centred on itself don't depend on aim, so warn for the whole wind-up.
   if (move === 'slam') arena.warn(foe, { at: { ...foe.at }, shape: 'circle', facing: 0, size: SLAM, width: 0, time: foe.span });
   if (move === 'whistle') arena.warn(foe, { at: { ...foe.at }, shape: 'circle', facing: 0, size: 2.8, width: 0, time: foe.span });
+  if (move === 'backdraft') {
+    // It turns its face away from you, so the safe side has to be run to.
+    foe.mem.face = angleTo(foe.at, arena.hero.at) + (foe.mem.sweep ?? 1) * 1.9;
+    arena.warn(foe, { ...draft(foe), time: foe.span });
+  }
 }
 
 /** Warning strip for a roll leg: as far as the wall. */
@@ -83,6 +93,18 @@ function release(foe: Foe, arena: Arena, move: Move): void {
     }
   } else if (move === 'spin') {
     foe.mem.want = 0;
+  } else if (move === 'crown') {
+    for (let i = 0; i < CROWN.count; i++) {
+      const to = along(foe.at, foe.facing + (i / CROWN.count) * Math.PI * 2, CROWN.ring);
+      arena.lob(foe, { kind: 'ember', to, time: 0.8, blast: CROWN.radius, damage: dmg * 0.8, leaves: i % 3 ? undefined : { kind: 'fire', radius: 1, seconds: 2.5 } });
+    }
+  } else if (move === 'backdraft') {
+    arena.strike(foe, draft(foe), dmg, 12);
+    for (const a of [-1.9, 0, 1.9]) {
+      const at = along(foe.at, draft(foe).facing + a, 4.6);
+      arena.emit({ type: 'blast', at, radius: 2, tone: 'fire' });
+      arena.zone('fire', at, 1.1, 2);
+    }
   } else {
     arena.strike(foe, { at: foe.at, shape: 'circle', facing: 0, size: 2.8, width: 0 }, dmg * 0.5, 10);
     ring(foe, arena);
@@ -102,6 +124,9 @@ function windup(foe: Foe, arena: Arena, dt: number): void {
     if (foe.mem.bounces === 3) {
       if (aim(foe, arena, dt, 0.8, 4)) warnRoll(foe, arena);
     } else halt(foe);
+  } else if (move === 'backdraft') {
+    halt(foe);
+    turn(foe, foe.mem.face ?? foe.facing, 8, dt);
   } else halt(foe);
   if (foe.time >= foe.span) release(foe, arena, move);
 }
@@ -183,7 +208,7 @@ function thinkSamovar(foe: Foe, arena: Arena, dt: number): void {
     const rotation = ROTATION[foe.phase - 1] ?? [];
     const move = rotation[(foe.mem.step ?? 0) % rotation.length] ?? 'slam';
     const d = dist(foe.at, arena.hero.at);
-    const reach = move === 'pinch' ? PINCH.size - 0.6 : move === 'slam' ? SLAM - 0.4 : Infinity;
+    const reach = move === 'pinch' ? PINCH.size - 0.6 : move === 'slam' ? SLAM - 0.4 : move === 'crown' ? 8 : move === 'backdraft' ? 6 : Infinity;
     if ((foe.mem.cd ?? 0) <= 0 && d < reach) {
       foe.mem.step = (foe.mem.step ?? 0) + 1;
       begin(foe, arena, move);

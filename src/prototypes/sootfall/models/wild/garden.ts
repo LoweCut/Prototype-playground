@@ -88,6 +88,12 @@ const trowelback: RigBuilder = (body, t) => {
           // Both shovels drawn wide and high, then clapped across the front.
           spread = wind * 1.0 - hit * 0.45; raise = wind * 0.7; reach = hit * 0.35 - wind * 0.1;
           z = -wind * 0.2 + hit * 0.3; pitch = -wind * 0.22 + hit * 0.18;
+        } else if (move === 'furrow') {
+          // Nose to the soil like a plough, shovels out ahead.
+          const low = state === 'windup' ? smooth(k * 1.5) : state === 'attack' ? 1 : hit;
+          pitch = low * 0.42; sunk = low * 0.3; reach = low * 0.5; raise = -low * 0.15;
+          z = state === 'windup' ? -low * 0.25 : 0;
+          if (state !== 'recover' && !p.calm) paddle = Math.sin(p.time * 24) * 0.35 * low;
         } else if (move === 'dig' && state === 'windup') {
           pitch = smooth(k * 2) * 0.55;
           sunk = smooth((k - 0.3) / 0.7);
@@ -170,6 +176,17 @@ const pipspitter: RigBuilder = (body, t) => {
       head.rotation.set(-swell * 0.6 + (state === 'attack' ? hit * 0.15 : state === 'recover' ? hit * 0.35 : 0), Math.sin(p.time * 1.4) * 0.18 * (1 - wind), 0);
       pip.visible = state === 'windup' && p.k > 0.25;
       pip.scale.setScalar(0.4 + swell * 1.1);
+      if (p.move === 'hedgerow' && state === 'windup') {
+        // Rears to lob high, three swallows.
+        pod.rotation.x = -wind * 0.55;
+        head.rotation.x = -wind * 0.9 + Math.sin(p.k * Math.PI * 6) * 0.25;
+      } else if (p.move === 'dewsquirt' && (state === 'windup' || state === 'attack')) {
+        // Squats wide and nose-down.
+        aphid.scale.set(1 + wind * 0.45, 1 - wind * 0.12, 1);
+        head.rotation.x = wind * 0.45;
+        pod.rotation.x = wind * 0.2;
+        pip.visible = false;
+      }
     },
   };
 };
@@ -379,6 +396,27 @@ const rosewaterRig: RigBuilder = (body, t) => {
           neckPitch = -up * 0.35 + (state === 'attack' ? 0.5 : state === 'recover' ? hit * 0.5 : 0);
           bushUp = 1 + up * 0.55;
           spoutPitch = -up * 0.45;
+          break;
+        }
+        case 'posy': {
+          // Stretches tall, roses bristling, then nods as the middle blooms.
+          const up = state === 'windup' ? smooth(k) : state === 'attack' ? 1 - smooth((k - 0.7) / 0.3) : 0;
+          neckScale = 1 + up * 0.25;
+          neckPitch = -up * 0.4 + (state === 'recover' ? hit * 0.35 : 0);
+          bushUp = 1 + up * 0.7;
+          shellY += up * 0.2;
+          swell = 1 + up * 0.25;
+          break;
+        }
+        case 'prune': {
+          // Leans and aims the spout at the side about to be cut, then swings over for the other.
+          const side = p.foe.mem.side ?? 1;
+          const lean = state === 'windup' ? smooth(k * 1.6) : state === 'attack' ? 1 - 2 * smooth((k - 0.2) / 0.7) : -hit;
+          shellYaw = side * lean * 0.85;
+          shellRoll = -side * lean * 0.3;
+          neckPitch = -wind * 0.2;
+          spoutPitch = state === 'windup' ? -wind * 0.6 : 0.35 * (state === 'attack' ? 1 : hit);
+          swell = 1 + wind * 0.3;
           break;
         }
         case 'roar':

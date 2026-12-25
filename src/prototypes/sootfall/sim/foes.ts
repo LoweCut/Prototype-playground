@@ -3,21 +3,21 @@
  * handles stun/knockback/death and hands out attack tokens (foe.mem.token).
  */
 import { foeHealth } from './progression';
-import type { Arena, Foe, FoeDef, FoeId, Vec } from '../types';
+import { vary, type CommonId, type Habits } from './twist';
+import type { Arena, BiomeId, Foe, FoeDef, FoeId, Vec } from '../types';
 import { samovar } from './boss';
 import {
   aim, along, angleTo, approach, circle, deg, dirOf, dist, go, halt, inSight, loiter, may, open, rest, set, stalled, summon, turn,
   type Brain, type Species,
 } from './brain';
-import { garden } from './wild/garden';
-import { gutter } from './wild/gutter';
-import { mould } from './wild/mould';
-import { sugar } from './wild/sugar';
-import { town } from './wild/town';
-import { web } from './wild/web';
+import { garden, gardenHabits } from './wild/garden';
+import { gutter, gutterHabits } from './wild/gutter';
+import { mould, mouldHabits } from './wild/mould';
+import { sugar, sugarHabits } from './wild/sugar';
+import { town, townHabits } from './wild/town';
+import { web, webHabits } from './wild/web';
 
 const WILD: Record<Exclude<FoeId, CommonId>, Species> = { samovar, ...town, ...garden, ...mould, ...gutter, ...sugar, ...web };
-type CommonId = 'ashlouse' | 'thimbler' | 'dustmoth' | 'matchmite' | 'crockback' | 'tallowgrub' | 'bobbin' | 'staghorn';
 
 const COMMON: Record<CommonId, FoeDef> = {
   ashlouse: { id: 'ashlouse', name: 'Ashlouse', hp: 22, damage: 7, speed: 3.6, radius: 0.35, height: 0.45, xp: 3, heavy: 0, cost: 1, material: 'shell', role: 'chaff', drop: 0.07 },
@@ -263,7 +263,13 @@ const staghorn: Brain = (foe, arena, dt) => {
   } else rest(foe, 0.7);
 };
 
-const BRAINS: Record<CommonId, Brain> = { ashlouse, thimbler, dustmoth, matchmite, crockback, tallowgrub, bobbin, staghorn };
+const USUAL: Record<CommonId, Brain> = { ashlouse, thimbler, dustmoth, matchmite, crockback, tallowgrub, bobbin, staghorn };
+const HABITS: Record<BiomeId, Habits> = { town: townHabits, garden: gardenHabits, mould: mouldHabits, gutter: gutterHabits, sugar: sugarHabits, web: webHabits };
+
+/** The common creatures as they fight in each place. */
+const BRAINS = Object.fromEntries(Object.entries(HABITS).map(([biome, habits]) => [biome, Object.fromEntries(
+  (Object.keys(USUAL) as CommonId[]).map((id) => [id, vary(USUAL[id], habits[id] ?? [], COMMON[id].role === 'bomb')]),
+)])) as Record<BiomeId, Record<CommonId, Brain>>;
 
 export function think(foe: Foe, arena: Arena, dt: number): void {
   if (foe.stunned > 0) { halt(foe); return; }
@@ -275,7 +281,7 @@ export function think(foe: Foe, arena: Arena, dt: number): void {
     if (foe.time >= foe.span) set(foe, 'chase', foe.move);
     return;
   }
-  (foe.id in BRAINS ? BRAINS[foe.id as CommonId] : WILD[foe.id as keyof typeof WILD].think)(foe, arena, dt);
+  (foe.id in USUAL ? BRAINS[arena.level.biome][foe.id as CommonId] : WILD[foe.id as keyof typeof WILD].think)(foe, arena, dt);
 }
 
 /** Thimbler's shield stops anything from the front ±65° unless it's swinging or reeling. */
