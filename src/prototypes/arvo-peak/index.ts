@@ -508,7 +508,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     show(
       panel(
         'Pick a city',
-        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at every place until someone from a matching home drives over. Solid markers still need someone; outlined ones have someone on the way. The more orders come in, the further the city spreads. Leave them too long and that place loses patience. If any place runs out, the game’s over.'),
+        el('p', {}, 'Join each home to a place with the same colour and shape. Jobs pile up at each place: solid markers need someone, outlined ones have someone on the way. Leave jobs too long and the place loses patience. If any place runs out, the game’s over.'),
         legend(),
         cards,
         ...(PLANNED.length > 0 ? [el('p', { className: 'arvo-peak__note' }, `On the drawing board: ${PLANNED.join(', ')}.`)] : []),
