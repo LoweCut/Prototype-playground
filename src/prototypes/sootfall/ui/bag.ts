@@ -2,10 +2,19 @@ import { ArrowDown, ArrowUp, Check, ChevronUp, Coins, Flame, Minus, Shirt, Spark
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { meltValue } from '../sim/economy';
+import { enchantOf } from '../sim/enchant';
 import { itemMods, ITEMS, modLines, TEMPERS } from '../sim/items';
-import type { DefId, GameView, Item } from '../types';
+import { powerScale, shownPower } from '../sim/progression';
+import type { DefId, GameView, Item, Mods } from '../types';
 import { meltText } from './shop';
-import { button, div, gap, itemName, KIND, num, RARITY, span } from './dom';
+import { button, div, gap, itemName, KIND, num, RARITY, span, statText, whole } from './dom';
+import { enchantedText, familyTag, familyTags, glowing } from './enchant';
+
+/** An item's mods, with the one flat amount among them (dodge damage) as strong as the item makes it. */
+function scaledMods(item: Item): Mods {
+  const mods = itemMods(item);
+  return { ...mods, dodgeBlast: (mods.dodgeBlast ?? 0) * powerScale(item.power) };
+}
 
 export interface BagActions {
   thumb(def: DefId): HTMLImageElement;
@@ -35,6 +44,8 @@ export class Bag {
   /** Narrow screens show the detail as a sheet, only once something is picked. */
   private open = false;
   private arming = false;
+  /** The item just tempered, whose glow flares on the next render. */
+  private flare: number | null = null;
 
   constructor(private readonly act: BagActions) {
     this.closeButton = button('Close', X, '', () => act.close());
@@ -109,6 +120,7 @@ export class Bag {
     );
 
     this.renderDetail();
+    this.flare = null;
     this.root.classList.toggle('sootfall__bag--sheet', this.open);
     if (focused) this.root.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
   }
@@ -117,11 +129,11 @@ export class Bag {
     const b = el('button', { type: 'button', className: `sootfall__tile sootfall__rarity--${item.rarity}` });
     b.append(
       ...(place ? [span('tile-label', place)] : []),
-      span('tile-picture', this.act.thumb(item.def), span('tile-power', num(item.power))),
+      span('tile-picture', this.picture(item), span('tile-power', num(item.power))),
       span('tile-name', itemName(item)),
       ...(item.fresh && !place ? [span('new', 'New')] : []),
     );
-    b.setAttribute('aria-label', `${place ? `${place}: ` : ''}${itemName(item)}, ${RARITY[item.rarity]}, power ${num(item.power)}`);
+    b.setAttribute('aria-label', `${place ? `${place}: ` : ''}${itemName(item)}, ${RARITY[item.rarity]}, power ${num(item.power)}${enchantedText(item)}`);
     b.setAttribute('aria-pressed', `${item.uid === this.selected}`);
     b.addEventListener('click', () => {
       this.selected = item.uid;
@@ -135,6 +147,10 @@ export class Bag {
     return keyed(b, `item${item.uid}`);
   }
 
+  private picture(item: Item): HTMLElement {
+    return glowing(item, this.act.thumb(item.def), this.flare === item.uid);
+  }
+
   private renderDetail(): void {
     const all = this.all();
     const found = all.find((e) => e.item.uid === this.selected) ?? all[0];
@@ -142,27 +158,28 @@ export class Bag {
     const { item, worn } = found;
     const view = this.view!;
     const def = ITEMS[item.def];
+    const stat = statText(item);
 
     const head = div(
       `detail-head sootfall__rarity--${item.rarity}`,
-      this.act.thumb(item.def),
+      span('portrait', this.picture(item)),
       div(
         'detail-title',
         span(`tag sootfall__rarity--${item.rarity}`, `${RARITY[item.rarity]} ${KIND[item.kind].toLowerCase()}`),
         el('h3', {}, def.name),
         span('power', `Power ${num(item.power)}`),
+        ...familyTags(item),
       ),
       keyed(button('Back', X, 'sootfall__sheet-close', () => this.shut()), 'sheet-close'),
     );
 
-    const lines = modLines(itemMods(item));
-    if (def.kind === 'armour' && def.hp) lines.unshift(`+${def.hp} health`);
+    const lines = modLines(scaledMods(item));
     if (def.kind === 'keepsake') {
       lines.push(`Recovers in ${def.cooldown} seconds`);
       if (def.glow) lines.push(`Costs ${def.glow} glow`);
     }
 
-    const body: Node[] = [el('p', { className: 'sootfall__blurb' }, def.blurb), el('p', { className: 'sootfall__trait' }, def.trait)];
+    const body: Node[] = [...(stat ? [el('strong', {}, stat)] : []), el('p', { className: 'sootfall__blurb' }, def.blurb), el('p', { className: 'sootfall__trait' }, def.trait)];
     if (!worn) body.push(this.compare(item));
     if (lines.length) body.push(el('ul', { className: 'sootfall__mods' }, ...lines.map((l) => el('li', {}, l))));
     body.push(...item.slots.map((_, i) => this.slot(item, i)));
@@ -195,9 +212,15 @@ export class Bag {
     if (!worn) return el('p', {}, 'Keepsakes are chosen for what they do more than for power.');
     const diff = gap(item.power, worn.power);
     const p = el('p', { className: `sootfall__compare sootfall__compare--${diff > 0 ? 'up' : diff < 0 ? 'down' : 'same'}` });
+    const sign = diff > 0 ? '+' : '-';
+    const percent = whole(Math.abs(diff / shownPower(worn.power)) * 100);
+    const theirs = statText(worn);
     p.append(
       icon(diff > 0 ? ArrowUp : diff < 0 ? ArrowDown : Minus, 16),
-      diff === 0 ? `Same power as your ${itemName(worn)}` : `${num(Math.abs(diff))} power ${diff > 0 ? 'more' : 'less'} than your ${itemName(worn)} (${num(worn.power)})`,
+      span('compare-text',
+        diff === 0 ? `Same power as your ${itemName(worn)}` : `${sign}${whole(Math.abs(diff))} power (${sign}${percent}%) against your ${itemName(worn)}`,
+        ...(theirs ? [span('compare-theirs', `Yours: power ${num(worn.power)}, ${theirs.toLowerCase()}`)] : []),
+      ),
     );
     return p;
   }
@@ -206,7 +229,11 @@ export class Bag {
     const slot = item.slots[index]!;
     const { points } = this.view!.hero;
     const box = el('fieldset', { className: 'sootfall__temper' });
-    const fill = (id: string, tier: number) => TEMPERS[id]!.text.replace('{n}', TEMPERS[id]!.values[tier]!);
+    const fill = (id: string, tier: number) => {
+      const { text, values, tiers } = TEMPERS[id]!;
+      const blast = tiers[tier as 0 | 1 | 2].dodgeBlast;
+      return text.replace('{n}', blast ? whole(blast * powerScale(item.power)) : values[tier]!);
+    };
     const cost = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
     const choice = (option: number, label: string, name: string, text: string, price: number, up = false) => {
@@ -215,10 +242,12 @@ export class Bag {
         el('strong', {}, ...(up ? [icon(ChevronUp, 16)] : []), label),
         span('choice-text', text),
         span('choice-cost', price > points ? `Needs ${cost(price)}` : cost(price)),
+        ...(up ? [] : [familyTag(enchantOf(slot.options[option]!))]),
       );
       b.disabled = price > points;
       b.addEventListener('click', () => {
         const ok = this.act.temper(item.uid, index, option);
+        if (ok) this.flare = item.uid;
         this.message.textContent = ok ? `Tempered: ${name}` : 'That temper didn’t take. Check your points.';
         this.render();
       });
@@ -237,7 +266,7 @@ export class Bag {
     const pips = span('tiers', ...[0, 1, 2].map((i) => span(i < slot.tier ? 'pip sootfall__pip--on' : 'pip')));
     pips.setAttribute('aria-label', `Tier ${slot.tier} of 3`);
     pips.setAttribute('role', 'img');
-    box.append(el('legend', {}, `${def.name} `, pips), el('p', {}, fill(slot.chosen, Math.max(0, slot.tier - 1))));
+    box.append(el('legend', {}, `${def.name} `, pips, familyTag(enchantOf(slot.chosen))), el('p', {}, fill(slot.chosen, Math.max(0, slot.tier - 1))));
     if (slot.tier < 3) {
       const next = slot.tier as 0 | 1 | 2; // index of the tier being bought
       box.append(choice(slot.options.indexOf(slot.chosen), 'Upgrade', def.name, fill(slot.chosen, next), def.cost[next]!, true));

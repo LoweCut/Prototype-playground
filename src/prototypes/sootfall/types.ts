@@ -78,7 +78,7 @@ export interface Mods {
   attackSpeed?: number; moveSpeed?: number; maxHp?: number;
   /** Fraction of damage ignored. */ guard?: number;
   crit?: number; /** Fraction of melee damage healed. */ leech?: number;
-  /** Extra glow per kill, fraction. */ glow?: number;
+  /** Extra glow per hit, fraction. */ glow?: number;
   /** Keepsake cooldown reduction. */ haste?: number;
   /** Dodge cooldown reduction. */ dodge?: number;
   /** Extra dodge charges. */ dodgeCharges?: number;
@@ -239,6 +239,7 @@ export interface Zone { uid: number; at: Vec; radius: number; left: number; time
 export interface Pickup {
   uid: number; at: Vec; vel: Vec; y: number; age: number;
   kind: 'cinder' | 'darts' | 'crumb' /* heals */ | 'item'; amount: number; item?: Item;
+  /** Seconds before it can be pulled in, if longer than usual. */ wait?: number;
 }
 /** Fighting on the hero's side for a while. */
 export interface Ally { uid: number; at: Vec; facing: number; left: number; time: number; kind: 'beetle'; swing: number }
@@ -275,6 +276,7 @@ export type GameEvent =
   | { type: 'boss'; what: 'arrive' | 'phase' | 'dead'; phase: number }
   | { type: 'death'; lives: number }
   | { type: 'respawn'; at: Vec }
+  | { type: 'way-out'; at: Vec }
   | { type: 'end'; won: boolean };
 
 /** One frame's controls, already turned into world space. */
@@ -295,6 +297,8 @@ export interface GameView {
   /** Levels bought at the hub, and what its stall has left (null = sold). */
   upgrades: Record<UpgradeId, number>; stock: (Item | null)[];
   boss: Foe | null; kills: number; threat: number; over: 'won' | 'lost' | null;
+  /** The boss is dead: what's left is gathering and leaving. `over` waits for the way out. */ won: boolean;
+  /** Where to leave from, once it has opened. */ wayOut: Vec | null;
   /** Combined stats of everything worn. */ mods: Required<Mods>;
   /** Average item power. */ power: number;
 }

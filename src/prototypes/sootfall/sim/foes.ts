@@ -2,6 +2,7 @@
  * Foe stats and AI. Think only steers and attacks: the game integrates vel, advances foe.time,
  * handles stun/knockback/death and hands out attack tokens (foe.mem.token).
  */
+import { foeHealth } from './progression';
 import type { Arena, Foe, FoeDef, FoeId, Vec } from '../types';
 import { samovar } from './boss';
 import {
@@ -112,7 +113,7 @@ const matchmite: Brain = (foe, arena, dt) => {
     for (const other of arena.foes) {
       if (other === foe || other.state === 'spawn' || other.state === 'dying') continue;
       if (dist(other.at, foe.at) > BLAST + other.radius) continue;
-      other.hp -= def.damage;
+      other.hp -= Math.round(def.damage * foeHealth(arena.level.threat));
       other.hurt = 0.15;
     }
     // The game sees hp 0 (and boom) and kills it like any other foe.

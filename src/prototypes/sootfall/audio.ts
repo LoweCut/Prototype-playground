@@ -469,6 +469,11 @@ export class Sound {
         this.noise(0, 0.7, 0.16, 200, { type: 'bandpass', to: 1400, attack: 0.3 });
         this.box(note(5), 0.3, 0.12);
         break;
+      case 'way-out':
+        // a grate lifting: a scrape, then two warm notes
+        this.noise(0, 0.5, 0.18, 300, { to: 1600, attack: 0.2, priority: true });
+        [5, 8].forEach((d, i) => this.box(note(d), 0.3 + i * 0.16, 0.13, undefined, true));
+        break;
       case 'end':
         (e.won ? [0, 3, 5, 7, 8, 10] : [5, 4, 2, 0]).forEach((d, i) => this.box(note(d), i * 0.3, 0.14, undefined, true));
         break;

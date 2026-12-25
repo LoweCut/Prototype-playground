@@ -6,12 +6,13 @@ import * as THREE from 'three';
 import { LOOKS } from './models/foes';
 import { FOES } from './sim/foes';
 import { PAL, dispose } from './models/kit';
+import { enchantsOn } from './sim/enchant';
 import { Batch } from './models/effects/batch';
 import { Flats, Shape } from './models/effects/flat';
 import { Numbers } from './models/effects/numbers';
 import { Bits, Kind } from './models/effects/bits';
 import type { Weather } from './models/biomes';
-import type { GameEvent, GameView, MeleeId, Rarity, Shot, Vec } from './types';
+import type { GameEvent, GameView, Item, MeleeId, Rarity, Shot, Vec } from './types';
 
 const CREAM = 0xfff0cc;
 const WHITE = 0xf2ece4;
@@ -36,6 +37,14 @@ interface Effect {
   type: 'swing' | 'thrust' | 'slam' | 'spin' | 'star' | 'ring' | 'blast' | 'arc' | 'column' | 'wave' | 'cracks' | 'beam' | 'crystals';
   x: number; y: number; z: number; facing: number; size: number; arc: number; side: number;
   colour: number; age: number; life: number; delay: number; x2: number; z2: number; seed: number;
+}
+
+/** A lying item's enchant colours; nothing tempers it down there, so look once. */
+const lying = new WeakMap<Item, number[]>();
+function coloursOf(item: Item): number[] {
+  let found = lying.get(item);
+  if (!found) lying.set(item, (found = enchantsOn(item).map((e) => e.colour)));
+  return found;
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -197,7 +206,8 @@ export class Fx {
   private event(e: GameEvent, view: GameView): void {
     switch (e.type) {
       case 'swing': {
-        const tint = TINT[e.weapon];
+        // a tempered blade swings in its strongest colour
+        const tint = enchantsOn(view.loadout.melee)[0]?.colour ?? TINT[e.weapon];
         const fx = Math.sin(e.facing), fz = Math.cos(e.facing);
         const type = e.shape === 'arc' ? 'swing' : e.shape;
         const slam = e.shape === 'slam';
@@ -722,6 +732,7 @@ export class Fx {
         this.beams.add(colour, x, 0.1, z, w * 0.4, tall * 1.25, w * 0.4, -t);
         const r = 0.62 + Math.sin(t * 2.5 + p.uid) * 0.05;
         g.add(Shape.ring, colour, 0.85, x, 0.04, z, r, r, 0, 0.82);
+        if (p.item) this.drawEnchanted(coloursOf(p.item), x, y + bob, z, p.uid);
       }
     }
 
@@ -729,6 +740,18 @@ export class Fx {
 
     this.drawStatus(view, dt);
     this.drawBuffs(view, dt);
+  }
+
+  /** Over the rarity beam: an inner ring in the strongest colour and flecks rising in all of them. */
+  private drawEnchanted(colours: number[], x: number, y: number, z: number, uid: number): void {
+    if (!colours.length) return;
+    const t = this.quiet < 1 ? 0 : this.clock;
+    this.ground.add(Shape.ring, colours[0]!, 0.9, x, 0.045, z, 0.46, 0.46, 0, 0.7);
+    for (let i = 0; i < 6; i++) {
+      const up = (t * 0.6 + i / 6) % 1;
+      const a = i * 2.4 + uid + t * 1.5;
+      this.glows.add(colours[i % colours.length]!, x + Math.sin(a) * 0.38, y + 0.2 + up * 0.8, z + Math.cos(a) * 0.38, 0.13 * (1 - up * 0.5));
+    }
   }
 
   private drawBeetle(x: number, z: number, facing: number, swing: number, s: number): void {

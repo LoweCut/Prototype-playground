@@ -2,6 +2,7 @@ import type { IconNode } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { ITEMS } from '../sim/items';
+import { BASE_HP, powerScale, shownPower } from '../sim/progression';
 import type { DefId, Item, ItemKind, Rarity } from '../types';
 
 /** A button that reuses the shell's `.btn` states; the game only re-colours its tokens. */
@@ -18,10 +19,24 @@ export const div = (name: string, ...children: (Node | string)[]): HTMLDivElemen
 export const span = (name: string, ...children: (Node | string)[]): HTMLSpanElement =>
   el('span', { className: `sootfall__${name}` }, ...children);
 
-/** Item power is fractional; show one decimal at most, without float noise. */
-export const num = (n: number): string => `${Math.round(n * 10) / 10}`;
-/** `a - b` as it will be shown, so anything that would print as nothing counts as the same. */
-export const gap = (a: number, b: number): number => Math.round((a - b) * 10) / 10;
+/** A number that's already in shown terms (a stat, or a difference in power). */
+export const whole = (n: number): string => Math.round(n).toLocaleString('en-GB');
+/** An item's stored power, as players see it. Never pass it a difference: that's `gap` with `whole`. */
+export const num = (power: number): string => whole(shownPower(power));
+/** How far power `a` is above power `b`, in shown terms, so equal-looking ones count as the same. */
+export const gap = (a: number, b: number): number => shownPower(a) - shownPower(b);
+
+/** What an item really gives at its power, before tempers and upgrades; keepsakes have no such number. */
+export function statText(item: Item): string | null {
+  const def = ITEMS[item.def];
+  const scale = powerScale(item.power);
+  if (def.kind === 'melee') return `Hits for ${whole(def.damage * scale)}`;
+  if (def.kind === 'ranged') {
+    const hit = whole(def.damage * scale);
+    return def.count > 1 ? `${def.count} shots, each hits for ${hit}` : `Shots hit for ${hit}`;
+  }
+  return def.kind === 'armour' ? `${whole((BASE_HP + def.hp) * scale)} health` : null;
+}
 
 export const RARITY: Record<Rarity, string> = { common: 'Common', rare: 'Rare', unique: 'Unique' };
 export const KIND: Record<ItemKind, string> = { melee: 'Weapon', armour: 'Outfit', ranged: 'Thrower', keepsake: 'Keepsake' };
