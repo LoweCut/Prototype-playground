@@ -13,8 +13,8 @@ export const ROWS = 19;
 
 export type Kind = 'work' | 'beach' | 'shops' | 'footy';
 export const KINDS: Kind[] = ['work', 'beach', 'shops', 'footy'];
-export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor';
-export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass';
+export type Weather = 'heat' | 'shower' | 'flood' | 'wind' | 'surf' | 'fog' | 'cyclone' | 'blizzard' | 'doctor' | 'sitting';
+export type Glyph = Kind | 'flag' | 'mountain' | 'mug' | 'glass' | 'tree';
 export type Site = [name: string, col: number, row: number];
 
 export interface City {
@@ -27,6 +27,8 @@ export interface City {
   island?: boolean;
   /** Roads to start with. 26 if left out. */
   roads?: number;
+  /** Roundabouts to start with. 1 if left out. */
+  roundabouts?: number;
   /** How many of `suburbs` always open before the rest. 3 if left out. */
   majors?: number;
   /** What to call the places people live. "suburb" if left out. */
@@ -49,7 +51,7 @@ export const extraName = (kind: Kind, city: City): string => city.kinds?.[kind]?
 export const homeName = (city: City): string => city.home ?? 'suburb';
 
 /** Shown in the menu as what's coming. Move one into CITIES when its map is drawn. */
-export const PLANNED = ['Canberra', 'Darwin'];
+export const PLANNED = ['Darwin'];
 
 export const CITIES: City[] = [
   {
@@ -359,6 +361,52 @@ export const CITIES: City[] = [
       beach: [['Cottesloe', 2, 9], ['Scarborough', 2, 5], ['Hillarys', 2, 2], ['Coogee Beach', 2, 13]],
       shops: [['Fremantle Markets', 2, 11], ['Karrinyup', 4, 4], ['Booragoon', 5, 11]],
       footy: [['Perth Stadium', 10, 7], ['Leederville Oval', 6, 6], ['Fremantle Oval', 3, 12]],
+    },
+  },
+  {
+    id: 'canberra',
+    name: 'Canberra',
+    blurb: 'Towns in the bush around a lake. When Parliament sits, everyone heads to work.',
+    weather: 'sitting',
+    bridges: 5,
+    roundabouts: 4,
+    kinds: { beach: { name: 'Park', glyph: 'tree' } },
+    colors: {
+      land: '#e3d9a8', land2: '#dacd96', bush: '#a3ad7c', tree: '#b0653a',
+      sand: '#f6f0d6', shallow: '#7fb0b4', water: '#4b8296',
+    },
+    map: [
+      '^^....^^.....^^^',
+      '^.........^..^^^',
+      '^............^^.',
+      '...........^.^^.',
+      '..~~.......^^^..',
+      '..~~~......^^^..',
+      '.......^...^^...',
+      '^.....^^....^...',
+      '^....~..~~......',
+      '^^..~~~~~~~~....',
+      '^^.~..~~..~.....',
+      '^.~.............',
+      '^~......^.....^^',
+      '~^.....^^.....^.',
+      '^^..........^...',
+      '^^^...~.........',
+      '^^^..~~......^^.',
+      '^^^^.~......^^^^',
+      '^^^^.......^^^^^',
+    ],
+    suburbs: [
+      ['Yarralumla', 6, 11], ['Braddon', 10, 5], ['Kingston', 11, 11], ['Belconnen', 4, 2],
+      ['Gungahlin', 8, 1], ['Dickson', 9, 3], ['Woden', 5, 13], ['Weston Creek', 3, 12],
+      ['Kambah', 3, 14], ['Tuggeranong', 4, 17], ['Theodore', 8, 18], ['Mawson', 7, 14],
+      ['Narrabundah', 12, 13], ['Queanbeyan', 14, 11], ['Jerrabomberra', 12, 15], ['Watson', 11, 2],
+    ],
+    places: {
+      work: [['Parliament', 8, 11], ['Russell Offices', 12, 8], ['The Airport', 14, 7]],
+      beach: [['Commonwealth Park', 9, 7], ['The Arboretum', 3, 7], ['Weston Park', 4, 11], ['John Knight Park', 1, 4]],
+      shops: [['Bus Depot Markets', 13, 9], ['Belconnen Markets', 5, 3], ['Fyshwick Markets', 13, 12]],
+      footy: [['Manuka Oval', 10, 13], ['Canberra Stadium', 7, 5], ['Viking Park', 8, 15]],
     },
   },
   {

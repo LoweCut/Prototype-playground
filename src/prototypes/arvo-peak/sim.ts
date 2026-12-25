@@ -1,4 +1,4 @@
-import { COLS, KINDS, ROWS, extraName, type City, type Kind, type Site } from './cities';
+import { COLS, KINDS, ROWS, extraName, type City, type Kind, type Site, type Weather } from './cities';
 
 export const DAY = 110; // seconds from 6 am to 10 pm
 const GAP = 0.34; // cells between cars
@@ -175,7 +175,7 @@ export class Game {
     readonly city: City,
     private random: () => number = Math.random,
   ) {
-    this.stock = { roads: city.roads ?? 26, bridges: city.bridges, roundabouts: 1, freeways: 0 };
+    this.stock = { roads: city.roads ?? 26, bridges: city.bridges, roundabouts: city.roundabouts ?? 1, freeways: 0 };
     const majors = city.majors ?? 3;
     this.suburbs = [
       ...city.suburbs.slice(0, 3),
@@ -488,7 +488,7 @@ export class Game {
   }
 
   private planWeather(): void {
-    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, blizzard: 9 + this.random() * 5 }[this.city.weather];
+    const start = { heat: 10, shower: 9 + this.random() * 7, flood: 15, wind: 17.5, surf: 7, fog: 7.5, cyclone: 12, doctor: 13, sitting: 7.5, blizzard: 9 + this.random() * 5 }[this.city.weather];
     const comes = this.day > 1 && (this.city.weather === 'shower' || this.day % 2 === 0);
     this.weatherAt = comes ? ((start - 6) / 16) * DAY : Infinity;
   }
@@ -500,7 +500,7 @@ export class Game {
     } else if (this.time >= this.weatherAt) {
       this.weatherAt = Infinity;
       this.weather = 'on';
-      this.weatherLeft = { heat: 24, surf: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
+      this.weatherLeft = { heat: 24, surf: 24, sitting: 24, cyclone: CYCLONE_TIME }[this.city.weather as string] ?? 14;
       this.track = [1 + this.random() * 3, 3 + this.random() * 6, 2 + this.random() * 7];
       this.events.push({ type: 'weather' });
     } else if (this.weather === 'clear' && this.time >= this.weatherAt - 6) {
@@ -527,17 +527,18 @@ export class Game {
     return this.weather === 'on' && this.city.weather === 'doctor';
   }
 
-  /** Heat or good surf is sending everyone to the beach. */
-  get beachRush(): boolean {
-    return this.weather === 'on' && (this.city.weather === 'heat' || this.city.weather === 'surf');
+  /** The kind of place the weather, or Parliament, is sending everyone to. */
+  get rush(): Kind | null {
+    if (this.weather !== 'on') return null;
+    return ({ heat: 'beach', surf: 'beach', sitting: 'work' } as Partial<Record<Weather, Kind>>)[this.city.weather] ?? null;
   }
 
-  /** How busy a kind of place is at the moment, around 0.4 to 1.5. */
+  /** How busy a kind of place is at the moment, around 0.4 to 1.5, or 2 in a rush. */
   private bustle(kind: Kind): number {
-    if (kind !== 'beach') return 0.4 + demand(kind, this.hour) * 0.6;
+    const rushed = this.rush === kind;
     // Surfers don't wait for midday.
-    const early = this.beachRush && this.city.weather === 'surf' ? 0.4 : 0;
-    const love = (this.city.beachLove ?? 1) * (this.beachRush ? 2 : 1);
+    const early = rushed && this.city.weather === 'surf' ? 0.4 : 0;
+    const love = (kind === 'beach' ? (this.city.beachLove ?? 1) : 1) * (rushed ? (kind === 'work' ? 1.7 : 2) : 1);
     return 0.4 + (demand(kind, this.hour) + early) * 0.6 * love;
   }
 
