@@ -243,8 +243,6 @@
     grid-template-columns: 1fr 1fr;
   }
   .deepfreight-menu[data-screen='pause'] .deepfreight-dialog__head p { display: none; }
-  /* Clear of the reel's hint. */
-  .deepfreight > .deepfreight-catch { left: 31%; }
 }
 
 /* Focus is the edge turned blue with cream round it, so it shows on card, planks and sea. */
@@ -254,5 +252,3 @@
   outline-offset: 3px;
   box-shadow: 0 0 0 3px var(--focus);
 }
-
-.deepfreight .deepfreight-fishing__line { margin-bottom: 7px; }

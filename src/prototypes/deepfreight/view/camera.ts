@@ -12,7 +12,7 @@ export class ChaseCamera {
   private x = 0;
   private z = 0;
   private zoom = 1;
-  /** 0-1: look down, so the boat clears a panel along the bottom of a tall screen. */
+  /** 0-1: turn aside, so the boat shows past the reeling game in the middle of the screen. */
   private lift = 0;
   private sinceLook = 9;
   private look = new THREE.Vector3();
@@ -64,8 +64,10 @@ export class ChaseCamera {
     const ahead = 6.5;
     this.look.set(this.x + sx * ahead, 2.2, this.z + sz * ahead);
     camera.lookAt(this.look);
-    this.lift += ((portrait && view.mode === 'fishing' ? 1 : 0) - this.lift) * ease(dt, 0.4);
-    camera.rotateX(-0.22 * this.lift);
+    this.lift += ((view.mode === 'fishing' ? 1 : 0) - this.lift) * ease(dt, 0.4);
+    // Below it on a tall screen, to its left on a wide one.
+    if (portrait) camera.rotateX(0.16 * this.lift);
+    else camera.rotateY(-0.5 * this.lift);
     camera.rotateZ(offset.roll);
   }
 

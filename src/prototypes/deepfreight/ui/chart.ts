@@ -4,8 +4,8 @@ import { el } from '../../../lib/dom';
 import type { GameView, PoiKind } from '../types';
 import { small, snap } from './pixels';
 
-/** Two CSS pixels to each of its own. */
-const SIZE = 104, DPR = 0.5, RANGE = 80, SIGHT = 48;
+/** Two units to each real pixel. SIZE is the small chart; shown past BIG CSS pixels it gets more pixels, each FAT wide. */
+const SIZE = 104, DPR = 0.5, RANGE = 80, SIGHT = 48, BIG = 160, FAT = 2.5;
 const INK = '#101c31', CREAM = '#ffeed5';
 const PALETTE = [INK, CREAM, '#2b7f78', '#737c12', '#a49d9c', '#ffb0f0', '#f2b63c', '#d5aa73', '#b9c6ff', '#ff617b', '#75492a'];
 
@@ -16,14 +16,26 @@ export class Chart {
   private seen = new Set<number>();
   private seed = '';
   private ahead = new THREE.Vector3();
+  /** Real pixels across, to suit the size on screen. */
+  private pixels = SIZE * DPR;
 
   constructor() {
     this.root.setAttribute('role', 'img');
     this.root.setAttribute('aria-label', 'Chart');
+    new ResizeObserver(([entry]) => {
+      const shown = entry!.contentRect.width;
+      this.pixels = shown > BIG ? Math.round(shown / FAT) : SIZE * DPR;
+    }).observe(this.root);
   }
 
   update(view: GameView, camera: THREE.Camera, now: number): void {
-    if (now - this.last < 66) return;
+    // Resizing wipes the canvas, so it happens only here, just before drawing.
+    const resized = this.root.width !== this.pixels;
+    if (!resized && now - this.last < 66) return;
+    if (resized) this.root.width = this.root.height = this.pixels;
+    const size = this.pixels / DPR, big = size > SIZE;
+    // Marks grow a little on the big chart, but not in step with it.
+    const m = big ? 1.3 : 1;
     this.last = now;
     const { boat, world } = view;
     const place = `${world.seed}/${world.index}`;
@@ -33,9 +45,10 @@ export class Chart {
 
     camera.getWorldDirection(this.ahead);
     const yaw = Math.atan2(this.ahead.x, this.ahead.z), s = Math.sin(yaw), cos = Math.cos(yaw);
-    const range = moon ? world.radius * 1.1 : RANGE;
+    // The big chart reaches a little further.
+    const range = moon ? world.radius * 1.1 : big ? RANGE * 1.2 : RANGE;
     const cx = moon ? 0 : boat.x, cz = moon ? 0 : boat.z;
-    const R = SIZE / 2, k = (R - 8) / range;
+    const R = size / 2, k = (R - 8) / range;
     const at = (x: number, z: number, rim = false): [number, number, boolean] => {
       const dx = x - cx, dz = z - cz;
       let px = (dz * s - dx * cos) * k, py = -(dx * s + dz * cos) * k;
@@ -45,7 +58,7 @@ export class Chart {
     };
     const { c } = this;
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
-    c.clearRect(0, 0, SIZE, SIZE);
+    c.clearRect(0, 0, size, size);
     c.save();
     c.beginPath();
     c.arc(R, R, R - 3, 0, 7);
@@ -70,7 +83,7 @@ export class Chart {
       c.lineWidth = 2;
       c.strokeStyle = spot.aberrant ? '#ffb0f0' : CREAM;
       c.beginPath();
-      c.arc(x, y, 3, 0, 7);
+      c.arc(x, y, 3 * m, 0, 7);
       c.stroke();
     }
     c.restore();
@@ -87,7 +100,12 @@ export class Chart {
       if (!moon && !this.seen.has(p.id)) continue;
       const rim = p.kind === 'dock' || p.kind === 'ring';
       const [x, y, far] = at(p.x, p.z, rim);
-      if (rim || !far) this.mark(p.kind, x, y);
+      if (!rim && far) continue;
+      c.save();
+      c.translate(x, y);
+      c.scale(m, m);
+      this.mark(p.kind, 0, 0);
+      c.restore();
     }
     for (const e of view.enemies) {
       if (!e.boss) continue;
@@ -96,7 +114,7 @@ export class Chart {
       c.strokeStyle = INK;
       c.lineWidth = 2;
       c.beginPath();
-      c.arc(x, y, 4.5, 0, 7);
+      c.arc(x, y, 4.5 * m, 0, 7);
       c.stroke();
       c.fill();
     }
@@ -105,6 +123,7 @@ export class Chart {
     c.translate(bx, by);
     // On screen, a heading turns the other way round from an angle in the world.
     c.rotate(yaw - boat.heading);
+    c.scale(m, m);
     this.shape([[0, -9], [7, 7], [0, 3], [-7, 7]], CREAM);
     c.restore();
     snap(c, PALETTE);
