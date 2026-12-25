@@ -1,0 +1,1690 @@
+/*
+ * Sootfall: matchbox labels and tin on a plum night. Always dark, whatever the
+ * colour scheme, so the shell's tokens are re-coloured here and `.btn` keeps
+ * all its states. Paper surfaces re-colour them again.
+ */
+.sootfall {
+  --night: #1d1521;
+  --plum: #2c1f30;
+  --paper: #eaddba;
+  --ink: #2a1a24;
+  --ember: #ff9a3d;
+  --flame: #ffd27a;
+  --coal: #d8532f;
+  --condensed: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Nimbus Sans Narrow', sans-serif-condensed, sans-serif;
+  --slab: Rockwell, 'Roboto Slab', 'Bookman Old Style', 'URW Bookman', 'Noto Serif', Georgia, serif;
+  --wonky: 4px 10px 5px 9px / 9px 5px 10px 4px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night);
+  color-scheme: dark;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sootfall__view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+/* The layer lets the world through; only real controls catch the pointer. */
+.sootfall__ui {
+  --bg: #1d1521;
+  --surface: #3a2a3e;
+  --surface-hover: #4a374e;
+  --surface-press: #261b2a;
+  --text: #f4ead2;
+  --text-muted: #c9b8a9;
+  --line: #5c4860;
+  --control-line: #a68f9e;
+  --accent: #ff9a3d;
+  --accent-hover: #ffb066;
+  --accent-press: #e47f24;
+  --on-accent: #2a1405;
+  --focus: #8ab4ff;
+  container: sootfall / size;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--text);
+  font-family: var(--condensed);
+  line-height: 1.35;
+}
+
+.sootfall__ui [hidden] {
+  display: none !important;
+}
+
+.sootfall__ui h2,
+.sootfall__ui h3 {
+  margin: 0;
+  font-family: var(--slab);
+  line-height: 1.1;
+}
+
+.sootfall__ui h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sootfall__ui p,
+.sootfall__ui ul,
+.sootfall__ui dl,
+.sootfall__ui dd {
+  margin: 0;
+}
+
+.sootfall__btn {
+  border-radius: var(--wonky);
+  font-family: var(--condensed);
+  font-size: 1rem;
+  letter-spacing: 0.03em;
+}
+
+.sootfall__ui kbd {
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 700 0.75rem/1.4 var(--condensed);
+}
+
+.sootfall__ui[data-kind='touch'] kbd,
+.sootfall__ui[data-kind='touch'] .sootfall__key {
+  display: none;
+}
+
+/* A printed label: cream stock, a double rule, not quite square. */
+.sootfall__label,
+.sootfall__card,
+.sootfall__detail,
+.sootfall__room {
+  --surface: #f6ecd0;
+  --surface-hover: #fff6dc;
+  --surface-press: #d9c795;
+  --text: #2a1a24;
+  --text-muted: #5f4750;
+  --control-line: #7a5f68;
+  --accent: #9c3d12;
+  --accent-hover: #86330c;
+  --accent-press: #6e2808;
+  --on-accent: #fff3da;
+  --focus: #1757d6;
+  border: 2px solid var(--ink);
+  border-radius: var(--wonky);
+  background: var(--paper);
+  box-shadow:
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px #9c3d12,
+    0 6px 18px rgb(0 0 0 / 0.45);
+  color: var(--text);
+}
+
+/* ---------- HUD ---------- */
+
+.sootfall__hud {
+  position: absolute;
+  inset: 0;
+}
+
+.sootfall__hud button {
+  pointer-events: auto;
+}
+
+.sootfall__status {
+  position: absolute;
+  top: 8px;
+  left: calc(8px + env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sootfall__jar {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* The health vessel is a tin with a window. */
+.sootfall__vessel {
+  position: relative;
+  width: 62px;
+  height: 92px;
+  overflow: hidden;
+  border: 4px solid #9aa0a3;
+  border-top-width: 9px;
+  border-radius: 8px 8px 22px 20px;
+  background: #1d1117;
+  box-shadow: 0 0 0 2px var(--night), 0 4px 12px rgb(0 0 0 / 0.5);
+}
+
+.sootfall__vessel-fill,
+.sootfall__glow-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.sootfall__vessel-fill {
+  border-top: 3px solid #ff9477;
+  background: #a5301c;
+}
+
+.sootfall__vessel-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #fff6e6;
+  font: 700 1.375rem/1 var(--slab);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+}
+
+.sootfall__vessel--low {
+  border-color: #ff6a52;
+  animation: sootfall-low 900ms var(--ease-in-out) infinite alternate;
+}
+
+@keyframes sootfall-low {
+  to {
+    box-shadow: 0 0 0 2px var(--night), 0 0 18px 6px rgb(255 90 60 / 0.7);
+  }
+}
+
+.sootfall__glow {
+  position: relative;
+  width: 16px;
+  height: 70px;
+  overflow: hidden;
+  border: 2px solid #b98a3e;
+  border-radius: 8px;
+  background: #1d1117;
+}
+
+.sootfall__glow-fill {
+  background: var(--flame);
+}
+
+.sootfall__ledger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sootfall__xp,
+.sootfall__purse {
+  padding: 2px 8px;
+  border-radius: var(--wonky);
+  background: rgb(29 21 33 / 0.85);
+}
+
+.sootfall__level {
+  font: 700 0.875rem var(--slab);
+}
+
+.sootfall__xp-track {
+  width: 96px;
+  height: 5px;
+  margin: 1px 0 3px;
+  overflow: hidden;
+  background: #4a374e;
+}
+
+.sootfall__xp-fill {
+  height: 100%;
+  background: var(--ember);
+  transform-origin: left;
+}
+
+.sootfall__purse {
+  display: flex;
+  gap: 10px;
+}
+
+.sootfall__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sootfall__stat-name {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.sootfall__points {
+  padding-inline: 8px;
+  border-color: var(--ember);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.sootfall__corner {
+  position: absolute;
+  top: 8px;
+  right: calc(8px + env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sootfall__map {
+  width: 128px;
+  height: 128px;
+  border: 4px solid #9aa0a3;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--night), 0 4px 12px rgb(0 0 0 / 0.5);
+}
+
+.sootfall__corner-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.sootfall__bar {
+  position: absolute;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 20px;
+  border: 2px solid #6b5570;
+  border-radius: var(--wonky);
+  background: rgb(29 21 33 / 0.9);
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.sootfall__slot {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 2px solid #b98a3e;
+  border-radius: var(--wonky);
+  background: #3a2a3e;
+}
+
+.sootfall__slot-picture {
+  display: grid;
+  place-items: center;
+}
+
+.sootfall__thumb {
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.sootfall__slot-picture .sootfall__thumb {
+  width: 44px;
+  height: 44px;
+}
+
+.sootfall__slot--empty {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+/* Clock-hand sweep over whatever is still recovering. */
+.sootfall__sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(transparent calc((1 - var(--cool, 0)) * 1turn), rgb(10 6 12 / 0.78) 0);
+  pointer-events: none;
+}
+
+.sootfall__slot--short {
+  border-color: #6b5570 !important;
+}
+
+.sootfall__slot--short .sootfall__slot-picture,
+.sootfall__slot--short .sootfall__touch-picture {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.sootfall__key,
+.sootfall__cost {
+  position: absolute;
+  top: -9px;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.sootfall__key {
+  left: -5px;
+  background: var(--paper);
+}
+
+.sootfall__cost {
+  right: -5px;
+  border-radius: 999px;
+  background: var(--flame);
+}
+
+.sootfall__cost:empty {
+  display: none;
+}
+
+.sootfall__slot-name {
+  position: absolute;
+  top: 100%;
+  width: 58px;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 0.6875rem;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.sootfall__ammo {
+  display: flex;
+  min-width: 58px;
+  flex-direction: column;
+  justify-content: center;
+  align-self: center;
+  gap: 4px;
+}
+
+.sootfall__dodge,
+.sootfall__pips,
+.sootfall__tiers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sootfall__pip {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.sootfall__pip--on {
+  background: currentColor;
+  opacity: 1;
+}
+
+.sootfall__ui[data-kind='touch'] .sootfall__bar {
+  display: none;
+}
+
+/* ---------- Centre column: boss, wave, room, toasts, find ---------- */
+
+.sootfall__centre {
+  position: absolute;
+  inset: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.sootfall__room,
+.sootfall__toasts {
+  order: 2;
+}
+
+.sootfall__boss {
+  width: min(360px, 100% - 16px);
+  flex: none;
+  padding: 4px 8px 6px;
+  border: 2px solid #b98a3e;
+  border-radius: var(--wonky);
+  background: rgb(29 21 33 / 0.9);
+}
+
+.sootfall__boss-name {
+  font: 700 1rem var(--slab);
+  letter-spacing: 0.06em;
+}
+
+.sootfall__boss-track {
+  height: 10px;
+  overflow: hidden;
+  background: #4a374e;
+}
+
+.sootfall__boss-fill {
+  height: 100%;
+  background: var(--coal);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.sootfall__wave,
+.sootfall__toast {
+  padding: 3px 12px;
+  border-radius: var(--wonky);
+  background: rgb(29 21 33 / 0.9);
+  font-size: 0.9375rem;
+  letter-spacing: 0.03em;
+}
+
+.sootfall__wave {
+  border: 1px solid var(--ember);
+  color: var(--flame);
+  font-weight: 700;
+}
+
+.sootfall__toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.sootfall__toast {
+  animation: sootfall-in var(--dur-2) var(--ease-out);
+}
+
+.sootfall__room {
+  padding: 8px 22px;
+  rotate: -1deg;
+}
+
+.sootfall__room-name {
+  font: 700 1.125rem var(--slab);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sootfall__go {
+  animation: sootfall-in var(--dur-3) var(--ease-out);
+}
+
+@keyframes sootfall-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+}
+
+/* One compact row by default, so it never sits on the hero or the fight. */
+.sootfall__card {
+  position: relative;
+  display: grid;
+  width: min(340px, 100% - 16px);
+  flex: none;
+  order: 1;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 8px;
+  overflow: hidden;
+  text-align: left;
+  pointer-events: auto;
+}
+
+.sootfall__card-body {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.sootfall__card-body .sootfall__thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 2px solid var(--rarity);
+  border-radius: var(--wonky);
+  background: var(--plum);
+}
+
+.sootfall__card-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.sootfall__card-text strong {
+  overflow: hidden;
+  font: 700 0.9375rem/1.2 var(--slab);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sootfall__card-text .sootfall__tag,
+.sootfall__card-text .sootfall__power {
+  display: none;
+}
+
+.sootfall__card-text .sootfall__compare {
+  font-size: 0.875rem;
+}
+
+.sootfall__wear {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.sootfall__wear .icon,
+.sootfall__wear kbd {
+  display: none;
+}
+
+.sootfall__card-timer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: #9c3d12;
+  transform-origin: left;
+}
+
+.sootfall__tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sootfall__power {
+  font-variant-numeric: tabular-nums;
+}
+
+.sootfall__compare {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.sootfall__compare--up {
+  color: #1d6330;
+}
+
+.sootfall__compare--down {
+  color: #9b2c1b;
+}
+
+.sootfall__rarity--common {
+  --rarity: #8d9296;
+}
+
+.sootfall__rarity--rare {
+  --rarity: #3f9bb5;
+}
+
+.sootfall__rarity--unique {
+  --rarity: #e08a14;
+}
+
+.sootfall__streak {
+  position: absolute;
+  top: 56%;
+  right: calc(12px + env(safe-area-inset-right));
+  color: var(--flame);
+  font-size: 0.875rem;
+  text-align: right;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+}
+
+.sootfall__streak strong {
+  display: block;
+  font: 700 2rem/1 var(--slab);
+}
+
+.sootfall__arrow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: var(--flame);
+  text-align: center;
+  filter: drop-shadow(0 1px 3px #000);
+  /* Out along the heading, on an ellipse that fits the screen. */
+  translate: calc(-50% + cos(var(--angle, 0deg)) * min(30cqw, 260px)) calc(-50% + sin(var(--angle, 0deg)) * min(19cqh, 170px));
+}
+
+.sootfall__arrow .icon {
+  display: block;
+  margin: auto;
+  fill: currentColor;
+  rotate: calc(var(--angle, 0deg) + 90deg);
+  animation: sootfall-nudge 700ms var(--ease-in-out) infinite alternate;
+}
+
+@keyframes sootfall-nudge {
+  to {
+    scale: 1.2;
+  }
+}
+
+.sootfall__arrow-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000, 0 0 4px #000;
+}
+
+.sootfall__flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(transparent 45%, rgb(190 40 20 / 0.75));
+}
+
+.sootfall__flash.sootfall__go {
+  animation: sootfall-flash var(--dur-4) var(--ease-out);
+}
+
+@keyframes sootfall-flash {
+  from {
+    opacity: var(--hit, 0.8);
+  }
+}
+
+/* The thumbs own the right side on touch, so the streak sits under the level panel. */
+.sootfall__ui[data-kind='touch'] .sootfall__streak {
+  top: 152px;
+  right: auto;
+  left: calc(10px + env(safe-area-inset-left));
+  text-align: left;
+}
+
+/* A refusal: the slot that said no shakes and flashes. */
+.sootfall__deny {
+  animation:
+    sootfall-refuse var(--dur-4) var(--ease-out),
+    sootfall-shake var(--dur-4) var(--ease-in-out);
+}
+
+@keyframes sootfall-refuse {
+  0%,
+  60% {
+    border-color: #ff6a52;
+    box-shadow: 0 0 0 3px #ff6a52;
+  }
+}
+
+@keyframes sootfall-shake {
+  20%,
+  60% {
+    translate: -4px 0;
+  }
+  40%,
+  80% {
+    translate: 4px 0;
+  }
+}
+
+/* ---------- Touch controls ---------- */
+
+.sootfall__touch {
+  position: absolute;
+  inset: 0;
+}
+
+.sootfall__touch:not([data-mode='play']),
+.sootfall__touch:not([data-kind='touch']) {
+  display: none;
+}
+
+.sootfall__zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.sootfall__stick,
+.sootfall__knob {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.sootfall__stick {
+  top: -60px;
+  left: -60px;
+  width: 120px;
+  height: 120px;
+  border: 3px solid rgb(234 221 186 / 0.6);
+  background: rgb(29 21 33 / 0.4);
+}
+
+.sootfall__knob {
+  top: 33px;
+  left: 33px;
+  width: 48px;
+  height: 48px;
+  background: rgb(234 221 186 / 0.85);
+}
+
+.sootfall__cluster {
+  position: absolute;
+  right: calc(8px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: 174px;
+  height: 222px;
+}
+
+.sootfall__touch-button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border: 2px solid #b98a3e;
+  border-radius: 50%;
+  background: rgb(44 31 48 / 0.9);
+  color: var(--text);
+  font: 700 0.75rem/1.1 var(--condensed);
+  pointer-events: auto;
+  touch-action: none;
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .sootfall__touch-button:hover {
+    border-color: var(--flame);
+  }
+}
+
+.sootfall__touch-button--down,
+.sootfall__touch-button:active {
+  background: #8a4427;
+  transform: scale(0.94);
+}
+
+.sootfall__touch-button--attack {
+  right: 0;
+  bottom: 0;
+  width: 88px;
+  height: 88px;
+  border-color: var(--ember);
+  font-size: 0.875rem;
+}
+
+.sootfall__touch-button--dodge {
+  right: 98px;
+  bottom: 0;
+  width: 66px;
+  height: 66px;
+}
+
+.sootfall__touch-button--shoot {
+  right: 4px;
+  bottom: 98px;
+  width: 66px;
+  height: 66px;
+}
+
+.sootfall__touch-button--flask {
+  right: 86px;
+  bottom: 84px;
+  width: 58px;
+  height: 58px;
+}
+
+.sootfall__touch-button--keepsake0,
+.sootfall__touch-button--keepsake1,
+.sootfall__touch-button--keepsake2 {
+  bottom: 172px;
+  width: 54px;
+  height: 50px;
+  border-radius: var(--wonky);
+  font-size: 0.625rem;
+}
+
+.sootfall__touch-button--keepsake0 {
+  right: 120px;
+}
+
+.sootfall__touch-button--keepsake1 {
+  right: 60px;
+}
+
+.sootfall__touch-button--keepsake2 {
+  right: 0;
+}
+
+.sootfall__touch-picture {
+  display: grid;
+  place-items: center;
+}
+
+.sootfall__touch-picture .sootfall__thumb {
+  width: 30px;
+  height: 30px;
+}
+
+.sootfall__touch-button--keepsake0 .sootfall__touch-label,
+.sootfall__touch-button--keepsake1 .sootfall__touch-label,
+.sootfall__touch-button--keepsake2 .sootfall__touch-label {
+  max-width: 50px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sootfall__badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 20px;
+}
+
+.sootfall__badge:empty {
+  display: none;
+}
+
+/* ---------- Title, pause, end ---------- */
+
+.sootfall__screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px var(--edge-right) var(--edge-bottom) var(--edge-left);
+  pointer-events: auto;
+}
+
+/* Auto margins centre when there's room and never clip when there isn't. */
+.sootfall__screen > * {
+  flex: none;
+  margin: auto;
+}
+
+.sootfall__pause-screen,
+.sootfall__end {
+  background: rgb(20 13 24 / 0.72);
+}
+
+/* Off to one side, so the hero and the street stay in view. */
+.sootfall__title > .sootfall__title-card {
+  display: flex;
+  width: min(340px, 100%);
+  flex-direction: column;
+  gap: 12px;
+  margin: auto auto auto 0;
+  padding: 20px 24px;
+}
+
+.sootfall__title summary {
+  display: inline-flex;
+  min-height: var(--tap);
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.sootfall__title summary::-webkit-details-marker {
+  display: none;
+}
+
+.sootfall__title summary .icon {
+  transition: rotate var(--dur-3) var(--ease-out);
+}
+
+.sootfall__title details[open] summary .icon {
+  rotate: 180deg;
+}
+
+@media (hover: hover) {
+  .sootfall__title summary:hover {
+    color: var(--accent);
+  }
+}
+
+.sootfall__title summary:active {
+  transform: scale(0.96);
+}
+
+.sootfall__title h2 {
+  color: #7d2e0c;
+  font-size: clamp(2.25rem, 11cqw, 3rem);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sootfall__kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.sootfall__pitch {
+  max-width: 34ch;
+  font: 1rem/1.4 var(--slab);
+}
+
+.sootfall__title-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sootfall__best {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.sootfall__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sootfall__controls {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  font-size: 0.875rem;
+}
+
+.sootfall__controls div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px dotted var(--control-line);
+}
+
+.sootfall__controls dt {
+  color: var(--text-muted);
+}
+
+.sootfall__controls dd {
+  font-weight: 700;
+  text-align: right;
+}
+
+.sootfall__pause-card,
+.sootfall__end-card {
+  display: flex;
+  width: min(360px, 100%);
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+.sootfall__pause-card .sootfall__actions > * {
+  flex: 1 1 40%;
+}
+
+.sootfall__pause-card .sootfall__actions > .btn--primary {
+  flex-basis: 100%;
+}
+
+.sootfall__switches {
+  display: grid;
+  gap: 4px;
+}
+
+.sootfall__switch {
+  display: flex;
+  min-height: var(--tap-lg);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sootfall__switch input {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  flex: none;
+  margin: 0;
+  appearance: none;
+  border: 2px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.sootfall__switch input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text);
+  content: '';
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.sootfall__switch input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.sootfall__switch input:checked::after {
+  background: var(--on-accent);
+  transform: translateX(20px);
+}
+
+.sootfall__switch:active input {
+  filter: brightness(0.85);
+}
+
+@media (hover: hover) {
+  .sootfall__switch:hover input {
+    filter: brightness(1.12);
+  }
+}
+
+.sootfall__end-card {
+  align-items: center;
+  text-align: center;
+}
+
+.sootfall__end-card > .icon {
+  color: #9c3d12;
+}
+
+.sootfall__end-card h2 {
+  color: #7d2e0c;
+  font-size: 2rem;
+  text-transform: uppercase;
+}
+
+.sootfall__stats {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+}
+
+.sootfall__stats div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px dotted var(--control-line);
+}
+
+.sootfall__stats dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Bag ---------- */
+
+.sootfall__bag {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
+    calc(8px + env(safe-area-inset-left));
+  background: rgb(20 13 24 / 0.72);
+  pointer-events: auto;
+}
+
+.sootfall__bag-panel {
+  position: relative;
+  display: grid;
+  width: min(980px, 100%);
+  min-height: 0;
+  margin: 0 auto;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 340px;
+  overflow: hidden;
+  border: 2px solid #9aa0a3;
+  border-radius: var(--wonky);
+  background: var(--plum);
+}
+
+.sootfall__bag-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 2px solid var(--line);
+}
+
+.sootfall__bag-head h2 {
+  font-size: 1.5rem;
+  text-transform: uppercase;
+}
+
+.sootfall__bag-head button {
+  flex: none;
+  margin-left: auto;
+}
+
+.sootfall__bag-purse {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--flame);
+}
+
+.sootfall__bag-message {
+  grid-column: 1 / -1;
+  padding: 0 12px;
+  background: #4a2a1c;
+  color: var(--flame);
+  font-weight: 700;
+}
+
+.sootfall__bag-scroll {
+  display: flex;
+  min-height: 0;
+  grid-area: 3 / 1;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+
+.sootfall__bag-scroll > * {
+  flex: none;
+}
+
+.sootfall__worn,
+.sootfall__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.sootfall__worn {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sootfall__tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 96px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: 2px solid var(--rarity, var(--line));
+  border-radius: var(--wonky);
+  background: var(--surface);
+  color: var(--text);
+  font: 0.8125rem/1.15 var(--condensed);
+  text-align: center;
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+/* Rarity is also a border style, so it doesn't rest on colour. */
+.sootfall__tile.sootfall__rarity--rare {
+  border-width: 4px;
+}
+
+.sootfall__tile.sootfall__rarity--unique {
+  border-style: double;
+  border-width: 6px;
+}
+
+@media (hover: hover) {
+  button.sootfall__tile:hover {
+    background: var(--surface-hover);
+  }
+}
+
+button.sootfall__tile:active {
+  background: var(--surface-press);
+  transform: scale(0.96);
+}
+
+.sootfall__tile[aria-pressed='true'] {
+  background: #6b3a24;
+  outline: 3px solid var(--paper);
+  outline-offset: -1px;
+}
+
+.sootfall__tile[aria-pressed='true']:focus-visible {
+  outline-color: var(--focus);
+}
+
+.sootfall__tile--empty {
+  border-style: dashed;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.sootfall__tile-picture {
+  position: relative;
+  display: block;
+}
+
+.sootfall__tile .sootfall__thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.sootfall__tile-label {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+}
+
+.sootfall__tile-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sootfall__tile-power {
+  position: absolute;
+  right: -10px;
+  bottom: -2px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sootfall__new {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ember);
+  color: var(--ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.sootfall__empty {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+}
+
+.sootfall__forge {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 2px dashed var(--line);
+}
+
+.sootfall__forge-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.sootfall__detail {
+  display: flex;
+  min-height: 0;
+  grid-area: 3 / 2;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px;
+  padding: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.sootfall__detail > * {
+  flex: none;
+}
+
+.sootfall__detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sootfall__detail-head .sootfall__thumb {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border: 3px solid var(--plum);
+  border-radius: var(--wonky);
+  background: var(--plum);
+}
+
+.sootfall__detail-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.sootfall__ui .sootfall__detail-title h3 {
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.sootfall__sheet-close {
+  display: none;
+}
+
+.sootfall__detail-body {
+  display: grid;
+  gap: 8px;
+}
+
+.sootfall__blurb {
+  color: var(--text-muted);
+  font-family: var(--slab);
+  font-style: italic;
+}
+
+.sootfall__trait {
+  font-weight: 700;
+}
+
+.sootfall__ui ul.sootfall__mods {
+  padding-left: 18px;
+}
+
+.sootfall__temper {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  border: 1px dashed var(--control-line);
+  border-radius: var(--wonky);
+}
+
+.sootfall__temper legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.sootfall__choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-content: stretch;
+  gap: 0 8px;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.sootfall__choice strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sootfall__choice-text {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  font-weight: 400;
+}
+
+.sootfall__choice-cost {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.sootfall__detail .sootfall__actions {
+  margin-top: auto;
+}
+
+.sootfall__worn-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.sootfall__note {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* ---------- Roomy screens with a mouse or pad ---------- */
+
+/* The full card, out of the way in the bottom corner. */
+@container sootfall (min-width: 621px) and (min-height: 461px) {
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 270px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 12px 12px;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card-body {
+    padding-right: 34px;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card-body .sootfall__thumb {
+    width: 60px;
+    height: 60px;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card-text :is(.sootfall__tag, .sootfall__power) {
+    display: block;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card-text strong {
+    white-space: normal;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card-close {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+  }
+  .sootfall__ui:not([data-kind='touch']) .sootfall__wear :is(.icon, kbd) {
+    display: inline-block;
+  }
+}
+
+/* A narrower window: lift it over the action bar. */
+@container sootfall (min-width: 621px) and (max-width: 960px) and (min-height: 461px) {
+  .sootfall__ui:not([data-kind='touch']) .sootfall__card {
+    bottom: 110px;
+  }
+}
+
+/* ---------- Small screens ---------- */
+
+/* Narrow: the detail becomes a sheet over the list. */
+@container sootfall (max-width: 700px) {
+  .sootfall__bag-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sootfall__detail {
+    /* Placed in a grid column it would be measured against that column, so leave the grid. */
+    position: absolute;
+    grid-area: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 82%;
+    margin: 4px;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity var(--dur-2) var(--ease-in),
+      transform var(--dur-2) var(--ease-in),
+      visibility 0s var(--dur-2);
+  }
+  .sootfall__bag--sheet .sootfall__detail {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--dur-3) var(--ease-out),
+      transform var(--dur-3) var(--ease-out);
+  }
+  .sootfall__sheet-close {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+}
+
+/* Portrait phones. */
+@container sootfall (max-width: 620px) {
+  .sootfall__vessel {
+    width: 50px;
+    height: 76px;
+  }
+  .sootfall__glow {
+    width: 12px;
+    height: 58px;
+  }
+  .sootfall__map {
+    width: 88px;
+    height: 88px;
+  }
+  .sootfall__centre {
+    top: 158px;
+  }
+  /* Straight under the top HUD, with toasts below it. */
+  .sootfall__card {
+    order: -1;
+  }
+  .sootfall__ui[data-kind='touch'] .sootfall__streak {
+    top: 236px;
+  }
+  /* Under the tin, clear of the Bag button. */
+  .sootfall__points {
+    position: absolute;
+    top: 90px;
+    left: 0;
+  }
+  .sootfall__title > .sootfall__title-card {
+    width: 100%;
+    gap: 8px;
+    margin: auto auto 0;
+    padding: 14px 16px;
+  }
+  .sootfall__slot {
+    width: 44px;
+    height: 44px;
+  }
+  .sootfall__slot-picture .sootfall__thumb {
+    width: 36px;
+    height: 36px;
+  }
+  .sootfall__slot-name {
+    width: 48px;
+  }
+}
+
+/* Landscape phones: little height, so things go side by side. */
+@container sootfall (max-height: 460px) and (min-width: 621px) {
+  .sootfall__map {
+    width: 72px;
+    height: 72px;
+  }
+  .sootfall__corner {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+  .sootfall__boss,
+  .sootfall__card {
+    width: min(320px, max(260px, 100cqw - 448px));
+  }
+  .sootfall__centre {
+    gap: 4px;
+  }
+  .sootfall__title > .sootfall__title-card {
+    width: min(430px, 100%);
+    gap: 4px;
+    padding: 8px 18px;
+  }
+  .sootfall__kicker {
+    display: none;
+  }
+  .sootfall__title-main {
+    gap: 6px;
+  }
+  .sootfall__pitch {
+    font-size: 0.875rem;
+  }
+  .sootfall__title h2 {
+    font-size: 2.125rem;
+  }
+  .sootfall__pause-card {
+    display: grid;
+    width: min(620px, 100%);
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    gap: 6px 20px;
+    padding: 14px 18px;
+  }
+  .sootfall__pause-card h2 {
+    grid-column: 1 / -1;
+  }
+  .sootfall__pause-card .sootfall__actions {
+    grid-row: 2 / span 2;
+    grid-column: 1;
+  }
+  .sootfall__pause-card .sootfall__switches {
+    grid-column: 1;
+  }
+  .sootfall__pause-card h3 {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .sootfall__pause-card .sootfall__controls {
+    grid-row: 3 / span 2;
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sootfall__vessel--low,
+  .sootfall__arrow .icon,
+  .sootfall__go,
+  .sootfall__toast,
+  .sootfall__flash.sootfall__go {
+    animation: none;
+  }
+  /* Keep the flash, lose the movement. */
+  .sootfall__deny {
+    animation: sootfall-refuse 400ms;
+  }
+}
