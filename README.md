@@ -31,6 +31,11 @@ opens at `#/my-idea`:
 - `style.css`: imported with `?inline` and applied with `useStyles(css, signal)`.
   Start every class with the prototype's name.
 
+A prototype fills the whole window; the library adds no header. Put
+`libraryLink()` from `src/lib/library.ts` in its pause menu (or its control bar,
+if it has no menu) and on its opening and end screens, so there's always a way
+back. Keep things clear of a phone's notch with `--edge-top`.
+
 `src/prototypes/drift` is a working example, and `src/shell/types.ts` documents
 the format.
 

@@ -5,6 +5,8 @@
   (that would pull it into the main bundle). Only `meta.ts` is eager, and it must stay import-free
   apart from types.
 - Prototype CSS: `import css from './style.css?inline'` + `useStyles(css, signal)`, classes prefixed.
+- There's no library header: every prototype includes `libraryLink()` from `src/lib/library.ts` in its
+  pause menu and its opening/end screens (or its control bar), and respects `--edge-top`.
 - **UI work follows `DESIGN.md`** (touch targets ≥ 24px, ideally 40px; visible labels over icon-only
   rows; motion tokens; reduced motion). Run its §11 checklist before merging any UI change.
 - **Game prototypes follow `GAMEFEEL.md`** (anything people poke, throw, steer, hit or stroke). Read it

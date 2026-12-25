@@ -39,6 +39,7 @@
 
   /* Screen edge: at least 8px plus the safe area (§2, §6) */
   --edge: 16px;
+  --edge-top: calc(var(--edge) + env(safe-area-inset-top));
   --edge-left: calc(var(--edge) + env(safe-area-inset-left));
   --edge-right: calc(var(--edge) + env(safe-area-inset-right));
   --edge-bottom: calc(var(--edge) + env(safe-area-inset-bottom));
@@ -383,22 +384,6 @@ textarea {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-}
-
-.prototype__bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 8px
-    calc(8px + env(safe-area-inset-left));
-  border-bottom: 1px solid var(--line);
-}
-
-.prototype__bar h1 {
-  min-width: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .prototype__stage {

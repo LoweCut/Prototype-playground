@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { TILE, type Chest, type GameView, type Level, type Vec } from '../types';
 import { PAL, dispose, ease, glow, matte, part, rng, build } from './kit';
+import { LOOKS, growth, tuft, type Look } from './biomes';
 import { FLOOR_ROW, WALL, atlas, atlasUv, mix, type Theme } from './ground';
 import { Batch, building, candles, clock, fountain, merge, pipe, rug, scatter, type BuildingKind, type Random } from './props';
 
@@ -32,6 +33,9 @@ interface GateView { id: number; bars: THREE.Mesh; rise: number; speed: number }
 const COLD = new THREE.Color(0x2c3448);
 const WHITE = new THREE.Color(0xffffff);
 
+const OWN = new Set<BuildingKind>(['planter', 'fern', 'mushroom', 'loaf', 'bottle', 'umbrella', 'sugar', 'cubes', 'broom', 'boot', 'cobweb']);
+const raise: typeof building = (batch, kind, ...rest) => (OWN.has(kind) ? growth : building)(batch, kind, ...rest);
+
 export class World {
   readonly group = new THREE.Group();
   /** Lit lamps only, refreshed by update: where the caller should put its point lights. */
@@ -45,10 +49,12 @@ export class World {
   private readonly broken = new Set<number>();
   private shardCount = 0;
   private first = true;
+  private readonly look: Look;
 
   constructor(private readonly level: Level) {
     const random = rng(level.seed * 31 + 5);
-    const texture = atlas();
+    this.look = LOOKS[level.biome];
+    const texture = atlas(level.biome, this.look.floor);
     const lit = matte({ map: texture });
     const unlit = glow();
     const lampAt = level.lamps.map((l) => l.at);
@@ -81,6 +87,7 @@ export class World {
 
   private terrain(batch: Batch, random: Random): void {
     const { cols, rows } = this.level;
+    const town = this.level.biome === 'town';
     const low = (x: number, z: number) => this.cell(x, z) === 2 && HIDDEN.some(([dx, dz]) => this.cell(x - dx, z - dz) === 1);
     const done = new Uint8Array(cols * rows);
     for (let z = 0; z < rows; z++) for (let x = 0; x < cols; x++) {
@@ -101,9 +108,10 @@ export class World {
       const face = { south: open(0, d) || open(w - 1, d), east: open(w, 0) || open(w, d - 1) };
       if (isLow) {
         const height = 0.8 + random() * 0.35;
-        const kind = LOW[theme][Math.floor(random() * LOW[theme].length)]!;
+        const choice = town ? LOW[theme] : this.look.low;
+        const kind = choice[Math.floor(random() * choice.length)]!;
         const inside = { south: false, east: false };
-        if (theme === 'square' && w === 2 && d === 2) {
+        if (town && theme === 'square' && w === 2 && d === 2) {
           batch.wall(3.7, 0.8, 3.7, WALL.brick, mix(PAL.ash, PAL.plum, 0.25), { at: [cx, 0.4, cz] });
           batch.solid(new THREE.BoxGeometry(3.9, 0.14, 3.9), PAL.ash, { at: [cx, 0.84, cz] });
           candles(batch, cx, 0.88, cz, 1.5, random);
@@ -112,19 +120,20 @@ export class World {
         } else {
           // One thing per cell, uneven heights: a heap, not a platform.
           for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
-            building(batch, kind, (x + i + 0.5) * TILE, (z + j + 0.5) * TILE, TILE - 0.1, TILE - 0.1, 0.65 + random() * 0.6, inside, random);
+            raise(batch, kind, (x + i + 0.5) * TILE, (z + j + 0.5) * TILE, TILE - 0.1, TILE - 0.1, 0.65 + random() * 0.6, inside, random);
           }
         }
       } else {
         // Back rows stand taller than the row that meets the floor.
         const front = [[0, d], [w, 0], [0, d + 1], [w + 1, 0]].some(([dx, dz]) => this.cell(x + dx!, z + dz!) === 1);
         const height = (front ? 2 : 3.2) + random() * (front ? 1 : 1.6);
-        const kind = TALL[theme][Math.floor(random() * TALL[theme].length)]!;
-        building(batch, kind, cx, cz, w * TILE, d * TILE, height, face, random);
+        const choice = town ? TALL[theme] : this.look.tall;
+        const kind = choice[Math.floor(random() * choice.length)]!;
+        raise(batch, kind, cx, cz, w * TILE, d * TILE, height, face, random);
         // Skirt so buildings on a ledge don't float.
         if (this.cell(x, z + d) === 0 || this.cell(x + w, z) === 0) this.skirt(batch, x * TILE, z * TILE, (x + w) * TILE, (z + d) * TILE, theme);
-        if (theme === 'cellar' && front && face.south && random() < 0.6) pipe(batch, cx, 1.5, (z + d) * TILE + 0.05, w * TILE, false);
-        if (theme === 'cellar' && front && face.east && random() < 0.6) pipe(batch, (x + w) * TILE + 0.05, 1.1, cz, d * TILE, true);
+        if (town && theme === 'cellar' && front && face.south && random() < 0.6) pipe(batch, cx, 1.5, (z + d) * TILE + 0.05, w * TILE, false);
+        if (town && theme === 'cellar' && front && face.east && random() < 0.6) pipe(batch, (x + w) * TILE + 0.05, 1.1, cz, d * TILE, true);
         if (front && face.south && this.cell(x, z + d) === 1 && random() < 0.1) candles(batch, cx + 0.6, 0, (z + d) * TILE + 0.15, 0.7, random);
       }
     }
@@ -133,8 +142,10 @@ export class World {
   private floor(batch: Batch, x: number, z: number, theme: Theme, random: Random): void {
     const row = FLOOR_ROW[theme];
     // Kitchen checks must stay in register, so only the odd worn one differs.
-    const variant = theme === 'kitchen' ? (random() < 0.08 ? 3 : Math.floor(random() * 3)) : Math.floor(random() * 4);
-    const turned = theme === 'kitchen' || theme === 'attic' ? 0 : Math.floor(random() * 4);
+    const town = this.level.biome === 'town';
+    const variant = town && theme === 'kitchen' ? (random() < 0.08 ? 3 : Math.floor(random() * 3)) : Math.floor(random() * 4);
+    // Boards and flags have to run the same way from tile to tile.
+    const turned = (town ? theme === 'kitchen' || theme === 'attic' : this.level.biome === 'gutter' || this.level.biome === 'web') ? 0 : Math.floor(random() * 4);
     const position: number[] = [], uv: number[] = [], colour: number[] = [];
     // Contact shading: a corner darkens when a wall touches it.
     const shade = (hx: number, hz: number) => {
@@ -167,9 +178,10 @@ export class World {
   /** Cliff faces under south and east edges: a pale lip, then fading into the drop. */
   private skirt(batch: Batch, x0: number, z0: number, x1: number, z1: number, theme: Theme): void {
     const drop = (ax: number, az: number, bx: number, bz: number) => {
-      const lip = theme === 'attic' ? mix(PAL.wood, PAL.straw, 0.5) : mix(PAL.ash, PAL.snow, 0.4);
-      const earth = theme === 'attic' ? PAL.woodDark : mix(PAL.slate, PAL.plum, 0.4);
-      for (const [top, bottom, a, b] of [[0, -0.22, lip, mix(lip, earth, 0.4)], [-0.22, -1.6, earth, mix(earth, PAL.void, 0.5)], [-1.6, -6, mix(earth, PAL.void, 0.5), PAL.dusk]] as const) {
+      const wood = this.level.biome === 'town' && theme === 'attic', { sky } = this.look;
+      const lip = wood ? mix(PAL.wood, PAL.straw, 0.5) : this.look.lip;
+      const earth = wood ? PAL.woodDark : this.look.earth;
+      for (const [top, bottom, a, b] of [[0, -0.22, lip, mix(lip, earth, 0.4)], [-0.22, -1.6, earth, mix(earth, PAL.void, 0.5)], [-1.6, -6, mix(earth, PAL.void, 0.5), sky]] as const) {
         const g = new THREE.PlaneGeometry(1, 1);
         const p = g.getAttribute('position');
         const colours: number[] = [];
@@ -195,7 +207,9 @@ export class World {
   private dressing(batch: Batch): void {
     for (const p of this.level.props) {
       const r = rng(p.seed);
-      if (p.kind === 'clock') clock(batch, p.at.x, p.at.z, p.scale);
+      if (p.kind === 'drift' && this.level.biome !== 'town') tuft(batch, this.level.biome, p.at.x, p.at.z, p.scale, r);
+      else if (p.kind === 'laundry' && this.level.biome !== 'town') continue;
+      else if (p.kind === 'clock') clock(batch, p.at.x, p.at.z, p.scale);
       else if (p.kind === 'fountain') fountain(batch, p.at.x, p.at.z, r);
       else if (p.kind === 'rug') rug(batch, p.at.x, p.at.z, p.facing);
       else scatter(batch, p.kind, p.at.x, p.at.z, p.facing, p.scale, r);
@@ -219,6 +233,15 @@ export class World {
       if (random() < 0.45) continue;
       const cx = (x + random() * 1.5) * TILE, cz = (z + random() * 1.5) * TILE;
       const w = 2.5 + random() * 2.5, h = 2 + random() * 4, y = -17 + random() * 4;
+      const { sky, earth, lip, below } = this.look;
+      if (below !== 'houses') {
+        const tone = mix(earth, sky, 0.35 + random() * 0.4);
+        if (below === 'mounds') batch.solid(new THREE.IcosahedronGeometry(1, 0), tone, { at: [cx, y, cz], turn: [0, random() * 3, 0], scale: [w * 1.3, h, w * 1.3] }, 0.5);
+        else batch.solid(new THREE.ConeGeometry(w * 0.55, h * 2.2, 5), tone, { at: [cx, y + h * 1.1, cz], turn: [0, random() * 3, 0] }, 0.5);
+        // Something down there still has a light on.
+        if (random() < 0.3) batch.glow(new THREE.OctahedronGeometry(0.28), mix(lip, sky, 0.25), { at: [cx + w * 0.4, y + h * (below === 'mounds' ? 0.95 : 1.1), cz + w * 0.5] });
+        continue;
+      }
       const body = mix(PAL.smoke, PAL.dusk, random() * 0.5);
       batch.solid(new THREE.BoxGeometry(w, h, w), body, { at: [cx, y + h / 2, cz] }, 0.5);
       batch.solid(new THREE.ConeGeometry(w * 0.78, 1.5, 4), mix(PAL.plum, body, 0.5), { at: [cx, y + h + 0.75, cz], turn: [0, Math.PI / 4, 0] });

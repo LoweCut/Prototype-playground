@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAL, ease } from './models/kit';
+import type { Look } from './models/biomes';
 import type { Hero, Vec } from './types';
 
 /** Where the camera sits from its target. 45° round, so up-screen is (-x, -z). */
@@ -7,7 +8,6 @@ const OFFSET = new THREE.Vector3(11.4, 16.2, 11.4);
 const FOV = 32;
 const MIN_WIDTH = 11; // world units that must fit across, which pulls the camera back on phones
 const SHORT_SIDE = 270; // roughly how many chunky pixels span the short side of the screen
-const COLD = new THREE.Color(0x8d8fc0);
 
 /**
  * Draws the scene at very low resolution, then a second pass adds dark edges between near and far
@@ -24,6 +24,8 @@ export class View {
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly lamps: THREE.PointLight[] = [];
   private readonly wick = new THREE.PointLight(PAL.ember, 9, 7, 1.6);
+  private readonly sky = new THREE.HemisphereLight();
+  private readonly moon = new THREE.DirectionalLight();
   private readonly ray = new THREE.Raycaster();
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
   private readonly spot = new THREE.Vector3();
@@ -41,11 +43,9 @@ export class View {
     renderer.setPixelRatio(1);
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass converts by itself
-    this.scene.background = new THREE.Color(PAL.dusk);
     this.scene.fog = this.fog;
-    const sun = new THREE.DirectionalLight(COLD, 1.9);
-    sun.position.set(-6, 12, 5);
-    this.scene.add(new THREE.HemisphereLight(0xb6a9cf, 0x3a2b35, 1.9), sun, this.wick);
+    this.moon.position.set(-6, 12, 5);
+    this.scene.add(this.sky, this.moon, this.wick);
     // A fixed number of lights: changing it would recompile every shader mid-fight.
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(PAL.flame, 0, 15, 1.3);
@@ -103,6 +103,17 @@ export class View {
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post);
     this.quad.frustumCulled = false;
+  }
+
+  /** Take on the air of a place. */
+  mood({ sky, light }: Look): void {
+    this.scene.background = new THREE.Color(sky);
+    this.fog.color.set(sky);
+    this.sky.color.set(light.above);
+    this.sky.groundColor.set(light.below);
+    this.sky.intensity = light.amount;
+    this.moon.color.set(light.moon);
+    this.moon.intensity = light.moonAmount;
   }
 
   resize(width: number, height: number): void {

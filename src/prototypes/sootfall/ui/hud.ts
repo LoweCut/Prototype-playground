@@ -38,6 +38,7 @@ export class Hud {
   private readonly flask: HTMLElement;
   private readonly slots: HTMLElement[] = [];
   private readonly darts = span('count');
+  private readonly refill = div('refill');
   private readonly pips = div('pips');
 
   private readonly centre = div('centre');
@@ -92,7 +93,7 @@ export class Hud {
       this.slots.push(s);
       bar.append(s);
     }
-    bar.append(div('ammo', this.stat(Target, 'darts', this.darts), div('dodge', icon(Wind, 16), this.pips)));
+    bar.append(div('ammo', this.stat(Target, 'darts', this.darts), this.refill, div('dodge', icon(Wind, 16), this.pips)));
 
     this.boss.hidden = this.wave.hidden = this.room.hidden = this.card.hidden = this.arrow.hidden = true;
     this.boss.append(span('boss-name', 'Old Samovar'), div('boss-track', this.bossFill));
@@ -168,7 +169,11 @@ export class Hud {
     });
     this.set('lives', h.lives, () => (this.lives.textContent = `${h.lives}`));
     this.set('cinders', h.cinders, () => (this.cinders.textContent = `${h.cinders}`));
-    this.set('darts', h.darts, () => (this.darts.textContent = `${h.darts}`));
+    this.set('darts', `${h.darts}/${h.maxDarts}`, () => (this.darts.textContent = `${h.darts}/${h.maxDarts}`));
+    const refill = h.darts >= h.maxDarts ? 1 : Math.round(h.dartRefill * 20) / 20;
+    this.set('refill', refill, () => {
+      for (const bar of [this.refill, touch.querySelector<HTMLElement>('.sootfall__refill')]) bar?.style.setProperty('--refill', `${refill}`);
+    });
     this.set('pips', `${h.dodgeCharges}/${h.maxDodgeCharges}`, () => {
       this.pips.replaceChildren(
         ...Array.from({ length: h.maxDodgeCharges }, (_, i) => span(i < h.dodgeCharges ? 'pip sootfall__pip--on' : 'pip')),
@@ -226,7 +231,8 @@ export class Hud {
     const { hero, level } = view;
     const fighting =
       !!view.encounter || view.foes.some((f) => f.state !== 'dying' && (f.at.x - hero.at.x) ** 2 + (f.at.z - hero.at.z) ** 2 < 144);
-    this.quiet = fighting || view.over ? 0 : this.quiet + dt;
+    // Nothing to be sent on to while you're shopping.
+    this.quiet = fighting || level.stations || view.over ? 0 : this.quiet + dt;
     let angle: number | null = null;
     if (this.quiet > QUIET_TIME && level.path.length) {
       let near = 0;
@@ -262,7 +268,7 @@ export class Hud {
   private fillKeepsake(node: HTMLElement, item: Item | null, i: number): void {
     const def = item ? ITEMS[item.def] : null;
     node.querySelector('.sootfall__slot-picture')!.replaceChildren(item ? this.act.thumb(item.def) : icon(Sparkles, 20));
-    node.querySelector('.sootfall__slot-name')!.textContent = def?.name ?? `Keepsake ${i + 1}`;
+    node.querySelector('.sootfall__slot-name')!.textContent = def?.name ?? 'Empty';
     const cost = def?.kind === 'keepsake' && def.glow > 0 ? `${def.glow}` : '';
     node.querySelector('.sootfall__cost')!.textContent = cost;
     node.classList.toggle('sootfall__slot--empty', !item);
@@ -336,7 +342,11 @@ export class Hud {
     for (const e of events) {
       switch (e.type) {
         case 'room':
-          this.room.replaceChildren(span('room-name', e.room.name));
+          this.room.replaceChildren(
+            // The first room also says where you've come out.
+            ...(e.room.kind === 'start' ? [span('room-place', `Depth ${view.threat}: ${view.level.name}`)] : []),
+            span('room-name', e.room.name),
+          );
           this.replay(this.room);
           this.roomLeft = 2.6;
           break;
@@ -356,7 +366,7 @@ export class Hud {
           this.deny(e.why, view, touch);
           break;
         case 'empty':
-          this.toast('Out of darts');
+          this.toast('Quiver’s empty. It fills back up by itself.');
           break;
         case 'death':
           this.toast(e.lives > 0 ? `Snuffed out. ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left.` : 'Snuffed out');

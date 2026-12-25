@@ -139,7 +139,15 @@ export interface Lamp { id: number; at: Vec; room: number } // checkpoint, relit
 export interface Pot { id: number; at: Vec; look: 0 | 1 | 2 }
 export type PropKind = string; // owned by the level + world files
 export interface Prop { kind: PropKind; at: Vec; facing: number; scale: number; seed: number }
+export type StationId = 'forge' | 'melt' | 'wick' | 'stall' | 'plug';
+/** Somewhere to spend cinders, or leave from, in the hub. */
+export interface Station { id: StationId; at: Vec; /** Half-size of the solid part, if any. */ half: Vec | null; name: string; does: string }
+export type UpgradeId = 'wax' | 'quiver' | 'fletching' | 'flask' | 'wick' | 'spare';
+/** The place a dungeon is set in; it changes with depth. */
+export type BiomeId = 'town' | 'garden' | 'mould' | 'gutter' | 'sugar' | 'web';
 export interface Level {
+  biome: BiomeId; name: string;
+  /** Only the hub has these. */ stations?: Station[];
   seed: number; threat: number;
   cols: number; rows: number; cells: Uint8Array; // Cell values, row-major: z * cols + x
   start: Vec; exit: Vec;
@@ -158,7 +166,7 @@ export interface Hero {
   /** Seconds left of each phase scaled by attack speed; models read swingPhase + phaseT. */
   phase: 'windup' | 'active' | 'recover' | null; /** 0–1 through the phase. */ phaseT: number;
   hp: number; maxHp: number; glow: number; maxGlow: number;
-  darts: number; maxDarts: number;
+  darts: number; maxDarts: number; /** 0–1 towards the next dart growing back. */ dartRefill: number;
   flaskCooldown: number; flaskTime: number; // seconds left, full time
   dodgeCharges: number; maxDodgeCharges: number; dodgeCooldown: number;
   keepsakes: { cooldown: number; time: number }[]; // same order as loadout.keepsakes
@@ -268,6 +276,8 @@ export interface GameView {
   foes: Foe[]; shots: Shot[]; pickups: Pickup[]; telegraphs: Telegraph[]; zones: Zone[]; allies: Ally[];
   openChests: Set<number>; litLamps: Set<number>; brokenPots: Set<number>; shutGates: Set<number>;
   encounter: { id: number; wave: number; of: number } | null;
+  /** Levels bought at the hub, and what its stall has left (null = sold). */
+  upgrades: Record<UpgradeId, number>; stock: (Item | null)[];
   boss: Foe | null; kills: number; threat: number; over: 'won' | 'lost' | null;
   /** Combined stats of everything worn. */ mods: Required<Mods>;
   /** Average item power. */ power: number;

@@ -1,6 +1,7 @@
-import { ArrowLeft, CircleAlert, FolderPlus, LoaderCircle, RotateCcw } from 'lucide';
+import { CircleAlert, FolderPlus, LoaderCircle, RotateCcw } from 'lucide';
 import { el } from '../lib/dom';
 import { icon } from '../lib/icon';
+import { libraryLink } from '../lib/library';
 import './shell.css';
 import type { PrototypeMeta, PrototypeModule } from './types';
 
@@ -75,16 +76,15 @@ function showLibrary(): void {
   app.replaceChildren(main);
 }
 
-/** The frame around a prototype: back link, title and an empty stage. */
+/** An empty stage that fills the window. The title is there for screen readers; the way back is the prototype's own. */
 function showFrame(title: string): HTMLElement {
   document.title = `${title} · ${SITE}`;
-  const back = el('a', { className: 'btn btn--quiet', href: '#/' }, icon(ArrowLeft), 'Library');
   const stage = el('main', { className: 'prototype__stage' });
   app.replaceChildren(
     el(
       'div',
       { className: 'prototype' },
-      el('header', { className: 'prototype__bar' }, back, el('h1', { tabIndex: -1 }, title)),
+      el('h1', { className: 'visually-hidden', tabIndex: -1 }, title),
       stage,
     ),
   );
@@ -116,7 +116,7 @@ async function showPrototype({ meta, load }: Prototype): Promise<void> {
 
   const spinner = icon(LoaderCircle, 24);
   spinner.classList.add('spinner');
-  const loading = el('div', { className: 'notice enter' }, spinner, el('p', {}, `Opening ${meta.title}…`));
+  const loading = el('div', { className: 'notice enter' }, spinner, el('p', {}, `Opening ${meta.title}…`), libraryLink());
   loading.setAttribute('role', 'status');
   stage.append(loading);
 
@@ -140,6 +140,7 @@ async function showPrototype({ meta, load }: Prototype): Promise<void> {
       el('h2', {}, `${meta.title} didn’t open`),
       el('p', {}, 'Check your connection and try again. If it keeps failing, the browser console has the details.'),
       retry,
+      libraryLink(),
     );
     notice.setAttribute('role', 'alert');
     stage.replaceChildren(notice);

@@ -3,7 +3,7 @@
  * The music is generated as it plays: a music box, a kalimba and a bowed saw wandering over our own
  * five-note set above wind, with brushes and a low pulse when a fight starts.
  */
-import type { FoeId, GameEvent, GameView, Rarity, ShotKind } from './types';
+import type { BiomeId, FoeId, GameEvent, GameView, Rarity, ShotKind } from './types';
 
 const MAX_VOICES = 24;
 const LEVEL = 0.55;
@@ -11,9 +11,15 @@ const LEVEL = 0.55;
 const STEPS = [0, 2, 3, 7, 8];
 const note = (degree: number, octave = 0): number => {
   const o = Math.floor(degree / STEPS.length);
-  return 146.83 * 2 ** (octave + o + STEPS[degree - o * STEPS.length]! / 12);
+  return key * 146.83 * 2 ** (octave + o + STEPS[degree - o * STEPS.length]! / 12);
 };
 /** Drone roots in semitones from D, one per long bar. */
+/** Each place shifts the whole tune by some semitones and has its own air: centre pitch and loudness of the hiss. */
+const AIR: Record<BiomeId, { shift: number; hiss: number; loud: number }> = {
+  town: { shift: 0, hiss: 360, loud: 1 }, garden: { shift: 3, hiss: 620, loud: 0.7 }, mould: { shift: -2, hiss: 240, loud: 1 },
+  gutter: { shift: -4, hiss: 2600, loud: 1.5 }, sugar: { shift: 5, hiss: 900, loud: 0.45 }, web: { shift: -5, hiss: 170, loud: 1.3 },
+};
+let key = 1;
 const ROOTS = [0, 0, -4, -2, 0, 3, -4, -5];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -461,11 +467,14 @@ export class Sound {
         near = Math.max(near, 1 - Math.hypot(lamp.at.x - view.hero.at.x, lamp.at.z - view.hero.at.z) / 9);
       }
     }
+    const air = AIR[view?.level.biome ?? 'town'];
+    key = 2 ** (air.shift / 12);
+    for (const o of this.drones) o.detune.setTargetAtTime(air.shift * 100, now, 0.4);
     this.intensity += ((fighting ? 1 : 0) - this.intensity) * (1 - Math.exp(-dt / 0.8));
     this.fight.gain.setTargetAtTime(fighting ? 1 : 0, now, 0.5);
     this.warm.gain.setTargetAtTime(Math.max(0, near) * (fighting ? 0.3 : 1), now, 0.6);
-    this.windGain.gain.setTargetAtTime((0.07 + 0.035 * Math.sin(this.clock * 0.23) + 0.02 * Math.sin(this.clock * 0.71)) * (fighting ? 0.6 : 1) * (1 - Math.max(0, near) * 0.6), now, 0.4);
-    this.windFilter.frequency.setTargetAtTime(360 + 170 * Math.sin(this.clock * 0.17), now, 0.5);
+    this.windGain.gain.setTargetAtTime((0.07 + 0.035 * Math.sin(this.clock * 0.23) + 0.02 * Math.sin(this.clock * 0.71)) * (fighting ? 0.6 : 1) * (1 - Math.max(0, near) * 0.6) * air.loud, now, 0.4);
+    this.windFilter.frequency.setTargetAtTime(air.hiss * (1 + 0.45 * Math.sin(this.clock * 0.17)), now, 0.5);
 
     if (view && !view.over && view.hero.hp > 0 && view.hero.hp < view.hero.maxHp * 0.3) {
       this.heart -= dt;

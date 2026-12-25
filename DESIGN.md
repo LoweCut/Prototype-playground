@@ -45,7 +45,7 @@ injected into the same document, so use `var(--tap)`, `var(--dur-2)` and
   you don't have to land exactly on a 4 px track. Show the current value next to
   it if the number matters.
 - **Links in body text** are exempt from the size rule (WCAG allows it). Links
-  used as navigation are not: the "← Library" back link is a 40 px target.
+  used as navigation are not: the "Back to library" link is a 40 px target.
 - **Drag surfaces** (canvases, sliders, maps) **must** set `touch-action` so the
   page doesn't scroll or zoom under the gesture. Keep that to the surface itself.
 - **Edges:** keep targets at least 8 px from the screen edge, plus the safe-area

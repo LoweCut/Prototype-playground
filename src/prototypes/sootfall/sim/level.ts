@@ -1,11 +1,13 @@
 /**
- * Seeded level assembly: a fixed run of beats built from hand-drawn room shapes, mirrored and
- * re-spaced, laid along a route that only ever heads up-screen (-x or -z). Pure: no three.js.
+ * Seeded level assembly: a run of beats laid along a route. The biome decides which beats, how the
+ * route bends, how far apart the rooms stand and what shape they are. Pure: no three.js.
  *
  * Solid cells with floor to their north or west are low furniture; the rest are tall buildings.
  * Tall ones are only kept where nothing walkable sits behind them from the camera.
  */
 import { TILE } from '../types';
+import { biomeAt, type Biome, type Dir } from './biomes';
+import type { ShapeKey } from './biomes';
 import type {
   Cell, Chest, Encounter, FoeId, Gate, Lamp, Level, Pot, Prop, Rect, Room, RoomKind, SpawnGroup, Vec,
 } from '../types';
@@ -22,7 +24,6 @@ function rng(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-type Dir = 'n' | 'w';
 type Side = 'n' | 's' | 'e' | 'w';
 
 // Shapes are drawn travelling up the page: you enter at the bottom, leave by the top or the left.
@@ -201,7 +202,82 @@ const clash = (a: Box, b: Box, margin: number) =>
 function orient(shape: string[], dir: Dir, mirror: boolean): string[] {
   const rows = shape.map((r) => (mirror ? [...r].reverse().join('') : r));
   if (dir === 'n') return rows;
-  return [...rows[0]!].map((_, u) => rows.map((r) => r[u]).join(''));
+  if (dir === 's') return rows.reverse();
+  const turned = [...rows[0]!].map((_, u) => rows.map((r) => r[u]).join(''));
+  return dir === 'w' ? turned : turned.map((r) => [...r].reverse().join(''));
+}
+
+/** Hand the beats this place's names and its own creatures. */
+function beatsFor(biome: Biome): Beat[] {
+  const seen = { path: 0, arena: 0, rest: 0 };
+  return biome.beats.map((i) => {
+    const beat = { ...BEATS[i]! };
+    const { names } = biome;
+    if (names) {
+      const { kind } = beat;
+      if (kind === 'path' || kind === 'arena' || kind === 'rest') beat.name = names[kind][seen[kind]++ % names[kind].length]!;
+      else if (kind === 'start' || kind === 'boss') beat.name = names[kind];
+    }
+    beat.waves = beat.waves?.map((wave) => wave.map((group) => ({ ...group, foe: biome.swap[group.foe] ?? group.foe })));
+    return beat;
+  });
+}
+
+const BACK: Record<Dir, Dir> = { n: 's', s: 'n', e: 'w', w: 'e' };
+
+/** Lay rooms end to end. Null when the route has walled itself in. */
+function lay(beats: Beat[], biome: Biome, route: Biome['route'], random: () => number): { placed: Placed[]; taken: Box[] } | null {
+  const int = (lo: number, hi: number) => lo + Math.floor(random() * (hi - lo + 1));
+  const placed: Placed[] = [];
+  const taken: Box[] = [];
+  const arenaOrder = [0, 1, 2].sort(() => random() - 0.5);
+  let arenas = 0;
+  let from: Dir = random() < 0.5 ? 'n' : 'w';
+  for (const [i, beat] of beats.entries()) {
+    const variants = SHAPES[beat.key]!;
+    const shape = biome.shape ? biome.shape(beat.key as ShapeKey, random)
+      : beat.key === 'arena' ? variants[arenaOrder[arenas++]!]! : variants[int(0, variants.length - 1)]!;
+    const mirror = random() < 0.5;
+    const prev = placed[i - 1];
+    if (!prev) {
+      const grid = orient(shape, from, mirror);
+      const box = { x0: 0, z0: 0, x1: grid[0]!.length, z1: grid.length };
+      placed.push({ beat, box, dir: from, grid, corridor: null, next: null, nextDir: from });
+      taken.push(box);
+      continue;
+    }
+    const a = prev.box;
+    const start = int(...biome.gap);
+    let fitted: Placed | null = null;
+    const wanted: Dir[] = route(i, from, random);
+    for (const dir of wanted) {
+      if (dir === BACK[prev.dir] || fitted) continue;
+      const grid = orient(shape, dir, mirror);
+      const h = grid.length, w = grid[0]!.length;
+      const vertical = dir === 'n' || dir === 's';
+      // The mouth sits mid-edge on the side we leave by.
+      const cross = vertical ? a.x0 + Math.floor((a.x1 - a.x0 - 2) / 2) : a.z0 + Math.floor((a.z1 - a.z0 - 2) / 2);
+      for (let gap = start; gap < start + 14 && !fitted; gap++) {
+        const x0 = vertical ? cross - Math.floor((w - 2) / 2) : dir === 'w' ? a.x0 - gap - w : a.x1 + gap;
+        const z0 = vertical ? (dir === 'n' ? a.z0 - gap - h : a.z1 + gap) : cross - Math.floor((h - 2) / 2);
+        const box = { x0, z0, x1: x0 + w, z1: z0 + h };
+        const corridor = dir === 'n' ? { x0: cross, z0: box.z1 - 2, x1: cross + 2, z1: a.z0 + 2 }
+          : dir === 's' ? { x0: cross, z0: a.z1 - 2, x1: cross + 2, z1: box.z0 + 2 }
+            : dir === 'w' ? { x0: box.x1 - 2, z0: cross, x1: a.x0 + 2, z1: cross + 2 }
+              : { x0: a.x1 - 2, z0: cross, x1: box.x0 + 2, z1: cross + 2 };
+        const others = taken.filter((t) => t !== a && t !== prev.corridor);
+        // Wide enough apart that a widened corridor can never open a short cut past a gate.
+        if (others.some((t) => clash(t, box, 3) || clash(t, corridor, 3))) continue;
+        fitted = { beat, box, dir, grid, corridor, next: null, nextDir: dir };
+      }
+    }
+    if (!fitted) return null;
+    prev.next = fitted.corridor;
+    prev.nextDir = from = fitted.dir;
+    placed.push(fitted);
+    taken.push(fitted.corridor!, fitted.box);
+  }
+  return { placed, taken };
 }
 
 function tougher(waves: SpawnGroup[][], threat: number): SpawnGroup[][] {
@@ -227,49 +303,19 @@ export function buildLevel(seed: number, threat: number): Level {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
 
   // ---- the main route ----
-  const placed: Placed[] = [];
-  const taken: Box[] = [];
-  let dir: Dir = random() < 0.5 ? 'n' : 'w';
-  const arenaOrder = [0, 1, 2].sort(() => random() - 0.5);
-  let arenas = 0;
-  BEATS.forEach((beat, i) => {
-    const variants = SHAPES[beat.key]!;
-    const shape = beat.key === 'arena' ? variants[arenaOrder[arenas++]!]! : pick(variants);
-    const grid = orient(shape, dir, random() < 0.5);
-    const h = grid.length, w = grid[0]!.length;
-    const prev = placed[i - 1];
-    let box: Box = { x0: 0, z0: 0, x1: w, z1: h };
-    let corridor: Box | null = null;
-    if (prev) {
-      const a = prev.box;
-      // The mouth sits mid-edge on the side we leave by.
-      const cross = dir === 'n' ? a.x0 + Math.floor((a.x1 - a.x0 - 2) / 2) : a.z0 + Math.floor((a.z1 - a.z0 - 2) / 2);
-      for (let gap = int(2, 4); ; gap++) {
-        if (dir === 'n') {
-          const x0 = cross - Math.floor((w - 2) / 2);
-          box = { x0, z0: a.z0 - gap - h, x1: x0 + w, z1: a.z0 - gap };
-          corridor = { x0: cross, z0: box.z1 - 2, x1: cross + 2, z1: a.z0 + 2 };
-        } else {
-          const z0 = cross - Math.floor((h - 2) / 2);
-          box = { x0: a.x0 - gap - w, z0, x1: a.x0 - gap, z1: z0 + h };
-          corridor = { x0: box.x1 - 2, z0: cross, x1: a.x0 + 2, z1: cross + 2 };
-        }
-        const others = taken.filter((t) => t !== a && t !== prev.corridor);
-        if (!others.some((t) => clash(t, box, 2) || clash(t, corridor!, 1))) break;
-      }
-      prev.next = corridor;
-      taken.push(corridor);
-    }
-    // Mostly alternate so the route zig-zags; now and then run straight.
-    const nextDir: Dir = random() < 0.8 ? (dir === 'n' ? 'w' : 'n') : dir;
-    placed.push({ beat, box, dir, grid, corridor, next: null, nextDir });
-    taken.push(box);
-    dir = nextDir;
-  });
+  const biome = biomeAt(threat);
+  const beats = beatsFor(biome);
+  let laid: ReturnType<typeof lay> = null;
+  for (let tries = 0; tries < 60 && !laid; tries++) laid = lay(beats, biome, biome.route, random);
+  // Only ever heading up or left can't get stuck for long.
+  while (!laid) laid = lay(beats, biome, () => (random() < 0.5 ? ['n', 'w'] : ['w', 'n']), random);
+  const { placed, taken } = laid;
 
   // ---- secrets: side rooms fitted around the finished route ----
-  const secrets: { box: Box; corridor: Box; theme: Theme }[] = [];
-  for (const host of placed.filter((p) => p.beat.secret)) {
+  const secrets: { box: Box; corridor: Box; side: Side; theme: Theme }[] = [];
+  const quiet = placed.filter((p) => !p.beat.gated && p.beat.kind !== 'start');
+  const hostRooms = [...placed.filter((p) => p.beat.secret), ...Array.from({ length: biome.nooks }, () => pick(quiet))];
+  for (const host of hostRooms) {
     const hosts = [host, ...placed.filter((p) => !p.beat.gated && p !== host)];
     let done = false;
     for (const from of hosts) {
@@ -290,8 +336,8 @@ export function buildLevel(seed: number, threat: number): Level {
             : side === 's' ? { x0: cross, z0: a.z1 - 2, x1: cross + 2, z1: box.z0 + 1 }
               : side === 'w' ? { x0: box.x1 - 1, z0: cross, x1: a.x0 + 2, z1: cross + 2 }
                 : { x0: a.x1 - 2, z0: cross, x1: box.x0 + 1, z1: cross + 2 };
-          if (taken.some((t) => t !== a && (clash(t, box, 2) || clash(t, corridor, 1)))) continue;
-          secrets.push({ box, corridor, theme: from.beat.theme });
+          if (taken.some((t) => t !== a && (clash(t, box, 2) || clash(t, corridor, 2)))) continue;
+          secrets.push({ box, corridor, side, theme: from.beat.theme });
           taken.push(box, corridor);
           done = true;
         }
@@ -321,7 +367,29 @@ export function buildLevel(seed: number, threat: number): Level {
   for (const s of secrets) for (let z = s.box.z0; z < s.box.z1; z++) for (let x = s.box.x0; x < s.box.x1; x++) set(x, z, 1);
   const carve = (b: Box) => { for (let z = b.z0; z < b.z1; z++) for (let x = b.x0; x < b.x1; x++) set(x, z, 1); };
   for (const p of placed) if (p.corridor) carve(p.corridor);
-  for (const s of secrets) carve(s.corridor);
+  for (const s of secrets) {
+    // Ragged rooms can fall short of their own edge, so dig on until the way meets the floor.
+    const b = s.corridor;
+    for (let k = 0; k < 6; k++) {
+      const ahead = s.side === 'n' ? { ...b, z0: b.z1, z1: b.z1 + 1 } : s.side === 's' ? { ...b, z0: b.z0 - 1, z1: b.z0 }
+        : s.side === 'w' ? { ...b, x0: b.x1, x1: b.x1 + 1 } : { ...b, x0: b.x0 - 1, x1: b.x0 };
+      if (get(ahead.x0, ahead.z0) === 1 || get(ahead.x1 - 1, ahead.z1 - 1) === 1) break;
+      if (s.side === 'n') b.z1++; else if (s.side === 's') b.z0--; else if (s.side === 'w') b.x1++; else b.x0--;
+    }
+    carve(b);
+  }
+  // Room to move between rooms, except where a gate has to span the way.
+  if (biome.corridor !== 'plain') placed.forEach((p, i) => {
+    const prev = placed[i - 1];
+    if (!p.corridor || p.beat.gated || prev?.beat.gated) return;
+    const b = p.corridor, vertical = p.dir === 'n' || p.dir === 's';
+    const [k0, k1] = vertical ? [b.z0, b.z1] : [b.x0, b.x1];
+    for (let k = k0; k < k1; k++) for (const side of [-1, 2]) {
+      if (biome.corridor === 'ragged' && random() < 0.5) continue;
+      const x = vertical ? b.x0 + side : k, z = vertical ? k : b.z0 + side;
+      if (get(x, z) === 0) set(x, z, 1);
+    }
+  });
 
   // Tall walls: just past north and west edges, never where they'd stand in front of floor.
   const HIDDEN = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]] as const;
@@ -383,9 +451,13 @@ export function buildLevel(seed: number, threat: number): Level {
     const centre = mid(rect);
     rooms.push({ id, kind: beat.kind, name: beat.name, rect, centre, theme: beat.theme });
     // Depth runs from the entrance (0) towards the far side, whichever way we came in.
-    const length = p.dir === 'n' ? rect.z1 - rect.z0 : rect.x1 - rect.x0;
-    const deep = (d: number, side = 0): Vec => (p.dir === 'n'
-      ? { x: centre.x + side, z: rect.z1 - d } : { x: rect.x1 - d, z: centre.z + side });
+    const vertical = p.dir === 'n' || p.dir === 's';
+    const length = vertical ? rect.z1 - rect.z0 : rect.x1 - rect.x0;
+    const depth = (v: Vec): number => ({ n: rect.z1 - v.z, s: v.z - rect.z0, w: rect.x1 - v.x, e: v.x - rect.x0 })[p.dir];
+    const deep = (d: number, side = 0): Vec => {
+      const along = p.dir === 'n' ? rect.z1 - d : p.dir === 's' ? rect.z0 + d : p.dir === 'w' ? rect.x1 - d : rect.x0 + d;
+      return vertical ? { x: centre.x + side, z: along } : { x: along, z: centre.z + side };
+    };
 
     if (beat.kind === 'start') start = nearest(box, deep(3));
     if (beat.lamp) lamps.push({ id: lamps.length, at: nearest(box, beat.kind === 'start' ? deep(6, -4) : deep(length / 2, -2)), room: id });
@@ -396,23 +468,27 @@ export function buildLevel(seed: number, threat: number): Level {
       if (beat.gated) {
         for (const [b, d] of [[p.corridor, p.dir], [p.next, p.nextDir]] as const) {
           if (!b) continue;
-          const own = b === p.corridor;
-          // The bars stand on the corridor tile just outside the room.
-          const gate: Vec = d === 'n'
-            ? { x: (b.x0 + 1) * TILE, z: (own ? box.z1 + 0.5 : box.z0 - 0.5) * TILE }
-            : { x: (own ? box.x1 + 0.5 : box.x0 - 0.5) * TILE, z: (b.z0 + 1) * TILE };
-          gates.push({ id: gates.length, at: gate, axis: d === 'n' ? 'x' : 'z', width: 2 * TILE });
+          const upright = d === 'n' || d === 's';
+          // The bars stand on the corridor tile just outside the room: behind you coming in, ahead going out.
+          const far = (b === p.corridor) === (d === 'n' || d === 'w');
+          const gate: Vec = upright
+            ? { x: (b.x0 + 1) * TILE, z: (far ? box.z1 + 0.5 : box.z0 - 0.5) * TILE }
+            : { x: (far ? box.x1 + 0.5 : box.x0 - 0.5) * TILE, z: (b.z0 + 1) * TILE };
+          gates.push({ id: gates.length, at: gate, axis: upright ? 'x' : 'z', width: 2 * TILE });
           ids.push(gates.length - 1);
         }
       }
       // A band across the way in; foes appear well beyond it.
       const [near, far] = beat.kind === 'arena' || beat.kind === 'boss' ? [4, 8] : beat.kind === 'start' ? [9, 11] : [3, 6];
-      const trigger: Rect = p.dir === 'n'
-        ? { x0: rect.x0, x1: rect.x1, z0: rect.z1 - far, z1: rect.z1 - near }
-        : { z0: rect.z0, z1: rect.z1, x0: rect.x1 - far, x1: rect.x1 - near };
+      const a = deep(near), b = deep(far);
+      const trigger: Rect = vertical
+        ? { x0: rect.x0, x1: rect.x1, z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }
+        : { z0: rect.z0, z1: rect.z1, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x) };
       const spawns: Vec[] = [];
-      const candidates = shuffled(floorIn(box).filter((c) => around(c.x, c.z, 1) === 4)).map((c) => at(c.x, c.z))
-        .filter((s) => (p.dir === 'n' ? trigger.z0 - s.z : trigger.x0 - s.x) >= 5);
+      const roomy = (open: number, beyond: number) => shuffled(floorIn(box).filter((c) => around(c.x, c.z, 1) >= open))
+        .map((c) => at(c.x, c.z)).filter((s) => depth(s) - far >= beyond);
+      let candidates = roomy(4, 5);
+      if (candidates.length < 4) candidates = roomy(3, 3); // cramped rooms
       if (beat.kind === 'boss') spawns.push(nearest(box, deep(length * 0.7)));
       for (const spacing of [4, 2.5, 0]) {
         for (const c of candidates) {
@@ -435,7 +511,7 @@ export function buildLevel(seed: number, threat: number): Level {
 
     // Set dressing with a fixed place.
     if (beat.kind === 'boss') prop('fountain', centre, 0, 1);
-    if (beat.name === 'Wickside') prop('clock', { x: rect.x0 - 3, z: rect.z0 + 2 }, 0.5, 1.2);
+    if (beat.name === 'Wickside' && biome.id === 'town') prop('clock', { x: rect.x0 - 3, z: rect.z0 + 2 }, 0.5, 1.2);
     if (beat.name === "Chandler's Yard") prop('candles', { x: rect.x0 - 1.5, z: rect.z0 - 1.5 }, 0, 1.4);
     if (beat.kind === 'rest') prop('rug', centre, random() * 0.3, 1);
   });
@@ -443,7 +519,7 @@ export function buildLevel(seed: number, threat: number): Level {
   secrets.forEach((s) => {
     const rect = world(s.box);
     const id = rooms.length;
-    rooms.push({ id, kind: 'secret', name: 'Forgotten Corner', rect, centre: mid(rect), theme: s.theme });
+    rooms.push({ id, kind: 'secret', name: biome.names?.secret ?? 'Forgotten Corner', rect, centre: mid(rect), theme: s.theme });
     chests.push({ id: chests.length, at: nearest(s.box, mid(rect), false), facing: 0, tier: 'small' });
     for (let i = 0; i < 3; i++) pots.push({ id: pots.length, at: nearest(s.box, { x: rect.x0 + 1 + i * 2, z: rect.z0 + 1 }, false), look: pick([0, 1, 2] as const) });
   });
@@ -476,7 +552,7 @@ export function buildLevel(seed: number, threat: number): Level {
   const exit = nearest(boss.box, mid(world(boss.box)));
   const path = route(cells, cols, rows, [start, ...placed.slice(1, -1).map((p) => nearest(p.box, mid(world(p.box)))), exit]);
 
-  return { seed, threat, cols, rows, cells, start, exit, rooms, encounters, gates, chests, lamps, pots, props, path };
+  return { biome: biome.id, name: biome.name, seed, threat, cols, rows, cells, start, exit, rooms, encounters, gates, chests, lamps, pots, props, path };
 }
 
 /** Walk the waypoints over floor, then pull the string tight. */

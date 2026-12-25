@@ -27,15 +27,19 @@ export class Grid {
   private dist: Int32Array;
   private queue: Int32Array;
   private gates: Box[] = [];
+  private readonly fixed: Box[];
   private target = -1;
 
   constructor(private level: Level) {
+    this.fixed = (level.stations ?? []).flatMap(({ at, half }) =>
+      half ? [{ x0: at.x - half.x, x1: at.x + half.x, z0: at.z - half.z, z1: at.z + half.z }] : []);
+    this.gates = this.fixed;
     this.dist = new Int32Array(level.cols * level.rows);
     this.queue = new Int32Array(level.cols * level.rows);
   }
 
   setGates(shut: Set<number>): void {
-    this.gates = this.level.gates.filter((g) => shut.has(g.id)).map(gateBox);
+    this.gates = [...this.fixed, ...this.level.gates.filter((g) => shut.has(g.id)).map(gateBox)];
     this.target = -1;
   }
 
