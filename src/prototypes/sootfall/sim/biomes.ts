@@ -11,7 +11,9 @@ export interface Biome {
   /** Corridor length in tiles. */ gap: [number, number];
   /** Corridors away from gates: as cut, broad avenues, or ragged trails. */ corridor: 'plain' | 'broad' | 'ragged';
   /** Dead ends with a chest, beyond the usual two. */ nooks: number;
-  /** Who takes whose place here. */ swap: Partial<Record<FoeId, FoeId>>;
+  /** Who takes whose place here. A list is drawn from at random. */ swap: Partial<Record<FoeId, FoeId | FoeId[]>>;
+  /** Lives here and nowhere else. */ boss: FoeId;
+  /** Stand in for some of the lice as threat rises. */ deep: FoeId[]; /** The elite that leads later last waves. */ champion: FoeId;
   names?: { start: string; path: string[]; arena: string[]; rest: string[]; boss: string; secret: string };
   /** Unset uses the hand-drawn town rooms. */ shape?: (key: ShapeKey, random: () => number) => string[];
 }
@@ -140,14 +142,16 @@ export const BIOMES: Biome[] = [
     beats: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     // A staircase of streets, up and to the left by turns.
     route: (_, from, random) => (random() < 0.8 === (from === 'n') ? ['w', 'n'] : ['n', 'w']),
-    gap: [2, 4], corridor: 'plain', nooks: 0, swap: {},
+    gap: [2, 4], corridor: 'plain', nooks: 0, swap: { thimbler: ['thimbler', 'snuffer'], crockback: 'clinker' },
+    boss: 'samovar', deep: ['matchmite', 'snuffer', 'dustmoth'], champion: 'thimbler',
   },
   {
     id: 'garden', name: 'The Windowbox', mood: 'Everything here has been left to grow.',
     beats: [0, 1, 4, 2, 3, 5, 6, 7, 8, 11, 10, 12, 13, 14],
     // Wanders upwards, swaying either way.
     route: (_, __, random) => shuffle<Dir>(['n', 'n', 'w', 'e'], random),
-    gap: [3, 6], corridor: 'ragged', nooks: 1, swap: { thimbler: 'dustmoth', crockback: 'tallowgrub' },
+    gap: [3, 6], corridor: 'ragged', nooks: 1, swap: { dustmoth: ['dustmoth', 'pipspitter'], thimbler: 'trowelback', crockback: ['trowelback', 'tallowgrub'], bobbin: 'pipspitter' },
+    boss: 'rosewater', deep: ['matchmite', 'dustmoth', 'pipspitter'], champion: 'trowelback',
     names: {
       start: 'Latch and Sill', path: ['Creeper Way', 'Slug’s Mile', 'Under the Ferns', 'Dewfall', 'Petal Drop', 'The Long Stem'],
       arena: ['Seed Tray', 'The Potting Bench', 'Thorn Ring'], rest: ['Watering Can', 'Snail Shell', 'Last Leaf'],
@@ -160,7 +164,8 @@ export const BIOMES: Biome[] = [
     beats: [0, 1, 2, 3, 4, 10, 7, 8, 9, 6, 10, 12, 13, 14],
     // Sprawls any way it can.
     route: (_, __, random) => shuffle<Dir>(['n', 'w', 'e', 's'], random),
-    gap: [5, 8], corridor: 'plain', nooks: 1, swap: { bobbin: 'tallowgrub', crockback: 'tallowgrub', thimbler: 'matchmite' },
+    gap: [5, 8], corridor: 'plain', nooks: 1, swap: { dustmoth: 'puffcap', thimbler: 'yeastling', crockback: 'yeastling', bobbin: ['puffcap', 'tallowgrub'] },
+    boss: 'loaf', deep: ['matchmite', 'puffcap', 'dustmoth'], champion: 'yeastling',
     names: {
       start: 'Crust’s Edge', path: ['Spore Steps', 'Blue Patch', 'The Soft Bridge', 'Heel of the Loaf', 'Yeast Hollow', 'Crumbfall'],
       arena: ['Toadstool Ring', 'The Risen Table', 'Cap and Gill'], rest: ['Dry Biscuit', 'Butter Dish', 'The Last Slice'],
@@ -173,7 +178,8 @@ export const BIOMES: Biome[] = [
     beats: [0, 1, 2, 3, 5, 7, 8, 9, 10, 12, 13, 14],
     // Long straight avenues with one great corner at a time.
     route: (i, _, random) => (Math.floor(i / 4) % 2 === (random() < 0.08 ? 1 : 0) ? ['w', 'n'] : ['n', 'w']),
-    gap: [3, 5], corridor: 'broad', nooks: 0, swap: { dustmoth: 'thimbler', tallowgrub: 'crockback' },
+    gap: [3, 5], corridor: 'broad', nooks: 0, swap: { dustmoth: 'brolly', thimbler: ['skimmer', 'thimbler'], tallowgrub: 'crockback', bobbin: 'brolly' },
+    boss: 'hairclog', deep: ['skimmer', 'matchmite', 'brolly'], champion: 'skimmer',
     names: {
       start: 'Drip Gate', path: ['Downpipe Avenue', 'Umbrella Walk', 'Raincoat Row', 'Overflow'],
       arena: ['The Drain Exchange', 'Bottle Hall', 'Puddle Court'], rest: ['Dry Doorway', 'The Bell Jar', 'Galoshes'],
@@ -186,7 +192,8 @@ export const BIOMES: Biome[] = [
     beats: [0, 1, 4, 2, 3, 5, 9, 6, 7, 8, 10, 9, 11, 12, 13, 14],
     // Switchback tunnels: three along, one up, three back.
     route: (i) => (i % 4 === 0 ? ['n'] : Math.floor(i / 4) % 2 ? ['e', 'n'] : ['w', 'n']),
-    gap: [2, 4], corridor: 'ragged', nooks: 3, swap: { dustmoth: 'matchmite', tallowgrub: 'crockback' },
+    gap: [2, 4], corridor: 'ragged', nooks: 3, swap: { dustmoth: 'prismite', thimbler: 'tongsman', tallowgrub: 'crockback', bobbin: 'prismite' },
+    boss: 'treacle', deep: ['matchmite', 'tongsman', 'prismite'], champion: 'tongsman',
     names: {
       start: 'Spoon Shaft', path: ['First Seam', 'The Singing Cut', 'Cube Stacks', 'Glint Tunnel', 'Molasses Drop', 'Sticky Bend', 'Grinder’s Way'],
       arena: ['The Facet Room', 'Tong Hall', 'Crystal Crush'], rest: ['Tea Break', 'Quiet Lump', 'Caster’s Rest'],
@@ -203,7 +210,8 @@ export const BIOMES: Biome[] = [
       const at = spiral[i - 1] as Dir | undefined;
       return at ? [at] : ['w', 'n'];
     },
-    gap: [4, 10], corridor: 'plain', nooks: 1, swap: { tallowgrub: 'bobbin', crockback: 'staghorn' },
+    gap: [4, 10], corridor: 'plain', nooks: 1, swap: { thimbler: 'needler', dustmoth: ['dustmoth', 'dangler'], tallowgrub: 'bobbin', crockback: ['staghorn', 'dangler'] },
+    boss: 'meterman', deep: ['needler', 'matchmite', 'dangler'], champion: 'needler',
     names: {
       start: 'The Middle of It', path: ['Broom Shadow', 'Thread Walk', 'Old Boots', 'Where It Sags', 'The Quiet Spokes', 'Moth Coat'],
       arena: ['First Ring', 'The Parlour', 'Hanging Room'], rest: ['Candle End', 'Folded Blanket', 'A Crack of Light'],

@@ -1,4 +1,5 @@
 import { el } from '../../../lib/dom';
+import { FOES } from '../sim/foes';
 import { TILE, type GameView, type Level } from '../types';
 
 const SIZE = 64; // backing pixels, shown twice as big so they match the game's
@@ -134,7 +135,7 @@ export class Minimap {
     for (const foe of view.foes) {
       if (foe.state === 'dying' || !this.isSeen(level, foe.at.x, foe.at.z)) continue;
       ctx.beginPath();
-      ctx.arc(foe.at.x, foe.at.z, foe.id === 'samovar' ? 2.4 : 1, 0, Math.PI * 2);
+      ctx.arc(foe.at.x, foe.at.z, FOES[foe.id].boss ? 2.4 : 1, 0, Math.PI * 2);
       ctx.fill();
     }
 

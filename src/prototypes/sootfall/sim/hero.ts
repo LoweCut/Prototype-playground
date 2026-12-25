@@ -35,7 +35,7 @@ export class HeroMotor {
     let best: Foe | null = null;
     let score = Infinity;
     for (const f of g.foes) {
-      if (f.state === 'dying') continue;
+      if (f.state === 'dying' || f.mem.away) continue;
       const d = Math.hypot(f.at.x - g.hero.at.x, f.at.z - g.hero.at.z) - f.radius;
       if (d > range || (sight && !g.grid.clear(g.hero.at, f.at))) continue;
       const s = d + (1 - Math.cos(angleDiff(angleTo(g.hero.at, f.at), dir))) * 1.8 + (f.state === 'spawn' ? 2 : 0);
@@ -95,7 +95,7 @@ export class HeroMotor {
       g.grid.move(h.at, this.dodgeDir.x * d, this.dodgeDir.z * d, h.radius);
       if (g.mods.dodgeBlast > 0) {
         for (const f of g.foes) {
-          if (this.dodged.has(f.uid) || f.state === 'dying') continue;
+          if (this.dodged.has(f.uid) || f.mem.away || f.state === 'dying') continue;
           if (Math.hypot(f.at.x - h.at.x, f.at.z - h.at.z) > f.radius + h.radius + 0.35) continue;
           this.dodged.add(f.uid);
           g.damageFoe(f, g.mods.dodgeBlast * powerScale(g.loadout.armour.power), { dir: this.dodgeDir, knock: 4, by: 'magic', weight: 0.4 });
@@ -205,7 +205,7 @@ export class HeroMotor {
       const fx = Math.sin(h.facing), fz = Math.cos(h.facing);
       const blocked = g.foes.some((f) => {
         const dx = f.at.x - h.at.x, dz = f.at.z - h.at.z;
-        return f.state !== 'dying' && dx * fx + dz * fz > 0 && Math.hypot(dx, dz) < f.radius + h.radius + 0.25;
+        return f.state !== 'dying' && !f.mem.away && dx * fx + dz * fz > 0 && Math.hypot(dx, dz) < f.radius + h.radius + 0.25;
       });
       if (!blocked) g.grid.move(h.at, fx * step, fz * step, h.radius);
       this.lunge -= step;
@@ -262,7 +262,7 @@ export class HeroMotor {
     };
     const base = g.weaponDamage() * s.damage * scale;
     for (const f of g.foes) {
-      if (done.has(f.uid) || f.state === 'dying' || !inside(f.at, f.radius)) continue;
+      if (done.has(f.uid) || f.mem.away || f.state === 'dying' || !inside(f.at, f.radius)) continue;
       if (s.shape !== 'slam' && !g.grid.clear(from, f.at)) continue;
       done.add(f.uid);
       const d = Math.hypot(f.at.x - from.x, f.at.z - from.z) || 1;

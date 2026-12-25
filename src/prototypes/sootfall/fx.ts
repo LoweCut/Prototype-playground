@@ -3,13 +3,15 @@
  * Reads events and view state only. Hero effects are amber-cream; warnings are rust-red.
  */
 import * as THREE from 'three';
+import { LOOKS } from './models/foes';
+import { FOES } from './sim/foes';
 import { PAL, dispose } from './models/kit';
 import { Batch } from './models/effects/batch';
 import { Flats, Shape } from './models/effects/flat';
 import { Numbers } from './models/effects/numbers';
 import { Bits, Kind } from './models/effects/bits';
 import type { Weather } from './models/biomes';
-import type { FoeId, GameEvent, GameView, MeleeId, Rarity, Shot, Vec } from './types';
+import type { GameEvent, GameView, MeleeId, Rarity, Shot, Vec } from './types';
 
 const CREAM = 0xfff0cc;
 const WHITE = 0xf2ece4;
@@ -22,20 +24,16 @@ const TINT: Record<MeleeId, number> = {
 };
 const FIERY = new Set<MeleeId>(['candlestick', 'matchstick']);
 const RARITY: Record<Rarity, number> = { common: PAL.paper, rare: 0x56c4b4, unique: PAL.ember };
-/** Shell / innards colours, so debris says what died. */
-const SHELL: Record<FoeId, [number, number]> = {
-  ashlouse: [PAL.slate, PAL.ash], thimbler: [PAL.tin, PAL.woodDark], dustmoth: [PAL.ash, PAL.paper],
-  matchmite: [PAL.rust, PAL.soot], crockback: [PAL.rust, PAL.china], tallowgrub: [PAL.wax, PAL.straw],
-  bobbin: [PAL.wood, PAL.plum], staghorn: [PAL.woodDark, PAL.iron], samovar: [PAL.brass, PAL.brassDark],
-};
+const SPORE = 0x9fb07a, WATER = 0x8fb4c8, SPARK = 0xbfe9ff, TREACLE = 0x5a2a14;
 const TONE = {
   fire: [PAL.ember, PAL.coal], steam: [WHITE, PAL.ash], dust: [PAL.straw, PAL.ash],
-  glow: [CREAM, PAL.flame], frost: [0xbfe4ee, PAL.teal],
+  glow: [CREAM, PAL.flame], frost: [0xbfe4ee, PAL.teal], leaf: [PAL.leaf, PAL.moss], spore: [SPORE, PAL.moss],
+  water: [WATER, PAL.chinaBlue], sugar: [WHITE, 0xe0b0c2], spark: [SPARK, 0x5f9fd0],
 } as const;
 
 interface Effect {
   live: boolean;
-  type: 'swing' | 'thrust' | 'slam' | 'spin' | 'star' | 'ring' | 'blast' | 'arc' | 'column' | 'wave' | 'cracks' | 'beam';
+  type: 'swing' | 'thrust' | 'slam' | 'spin' | 'star' | 'ring' | 'blast' | 'arc' | 'column' | 'wave' | 'cracks' | 'beam' | 'crystals';
   x: number; y: number; z: number; facing: number; size: number; arc: number; side: number;
   colour: number; age: number; life: number; delay: number; x2: number; z2: number; seed: number;
 }
@@ -224,7 +222,7 @@ export class Fx {
         if (!burn) {
           this.effect('star', e.at.x, e.y, e.at.z, 0.4 + w * 0.55 + (e.crit ? 0.35 : 0), e.crit ? PAL.ember : e.by === 'magic' ? 0x8fe0d0 : PAL.flame, e.crit ? 0.18 : 0.11).arc = e.crit ? 4 : 5 + Math.round(w * 3);
           this.sparks(e.at.x, e.y, e.at.z, e.dir.x, e.dir.z, 3 + w * 8 + (e.crit ? 5 : 0), 6 + w * 7, e.crit ? PAL.ember : PAL.flame, 0.1 + w * 0.08);
-          const shell = SHELL[e.target];
+          const shell = LOOKS[e.target].shell;
           this.shards(e.at.x, e.y - 0.2, e.at.z, e.dir.x * 0.6, e.dir.z * 0.6, w > 0.55 ? 3 : 1, shell, 0.09);
         }
         this.numbers.add(e.at.x, e.y + 0.7, e.at.z, e.damage, e.crit ? PAL.ember : burn ? 0xd8763a : WHITE, e.crit ? 0.95 : burn ? 0.46 : 0.58 + w * 0.1);
@@ -239,17 +237,17 @@ export class Fx {
       }
       case 'kill': {
         const { x, z } = e.at;
-        const big = e.foe === 'samovar' ? 3 : e.foe === 'staghorn' || e.foe === 'crockback' || e.elite ? 1.7 : 1;
+        const big = FOES[e.foe].boss ? 3 : e.foe === 'staghorn' || e.foe === 'crockback' || e.elite ? 1.7 : 1;
         this.puff(x, 0.4, z, 6 * big, PAL.ash, 0.34 * Math.sqrt(big), 3);
         this.puff(x, 0.3, z, 3 * big, PAL.smoke, 0.26, 1.6, 0.8, 0.9);
-        this.shards(x, 0.3, z, e.dir.x, e.dir.z, 7 * big, SHELL[e.foe], 0.16);
+        this.shards(x, 0.3, z, e.dir.x, e.dir.z, 7 * big, LOOKS[e.foe].shell, 0.16);
         this.effect('star', x, 0.55, z, 0.8 * Math.sqrt(big), PAL.flame, 0.12).arc = 7;
         this.motes(x, 0.6, z, 3 * big, e.elite ? PAL.flame : PAL.ember);
         break;
       }
       case 'shoot': {
         const x = e.at.x + Math.sin(e.facing) * 0.5, z = e.at.z + Math.cos(e.facing) * 0.5;
-        const foe = e.kind === 'dust' || e.kind === 'snare' || e.kind === 'steam';
+        const foe = e.kind === 'dust' || e.kind === 'snare' || e.kind === 'steam' || e.kind === 'seed' || e.kind === 'spore' || e.kind === 'bubble' || e.kind === 'sugar' || e.kind === 'needle' || e.kind === 'spark';
         this.effect('star', x, 0.75, z, foe ? 0.35 : 0.45, foe ? PAL.straw : PAL.flame, 0.07).arc = 4;
         this.sparks(x, 0.75, z, Math.sin(e.facing), Math.cos(e.facing), 3, 6, foe ? PAL.ash : PAL.flame, 0.08, 0.35);
         break;
@@ -258,7 +256,8 @@ export class Fx {
         this.puff(this.hero.x, 0.9, this.hero.z, 3, PAL.ash, 0.14, 1, 0.3);
         break;
       case 'impact': {
-        const colour = e.kind === 'ember' ? PAL.ember : e.kind === 'spoonful' ? PAL.wax : e.kind === 'pepper' ? PAL.woodDark : PAL.ash;
+        const colour = e.kind === 'ember' ? PAL.ember : e.kind === 'spoonful' ? PAL.wax : e.kind === 'pepper' ? PAL.woodDark
+          : e.kind === 'seed' ? PAL.leaf : e.kind === 'spore' ? SPORE : e.kind === 'bubble' ? WATER : e.kind === 'sugar' ? WHITE : e.kind === 'spark' ? SPARK : PAL.ash;
         this.puff(e.at.x, Math.max(0.1, e.y), e.at.z, 4, colour, 0.18, 2, 0.3);
         this.sparks(e.at.x, Math.max(0.2, e.y), e.at.z, 0, 0, 3, 4, PAL.flame, 0.07);
         break;
@@ -272,7 +271,8 @@ export class Fx {
           this.effect('blast', x, 0.08, z, e.radius, core, 0.22);
         }
         this.effect('ring', x, 0.09, z, e.radius * 1.15, core, 0.36);
-        this.puff(x, 0.4, z, 9, e.tone === 'fire' ? PAL.smoke : edge, 0.28 + e.radius * 0.07, e.radius * 4, 0.55, 1);
+        if (e.tone !== 'sugar') this.puff(x, 0.4, z, 9, e.tone === 'fire' ? PAL.smoke : edge, 0.28 + e.radius * 0.07, e.radius * 4, 0.55, 1);
+        if (e.tone === 'sugar') this.effect('crystals', x, 0, z, e.radius, WHITE, 0.55);
         if (e.tone === 'fire') this.flames(x, 0.3, z, 26, e.radius * 0.75, PAL.ember, 0.42);
         else this.sparks(x, 0.4, z, 0, 0, 12, e.radius * 5, core, 0.12);
         break;
@@ -395,10 +395,12 @@ export class Fx {
       case 'boss': {
         const at: Vec = view.boss?.at ?? view.hero.at;
         this.effect('wave', at.x, 0.12, at.z, e.what === 'dead' ? 12 : 7, e.what === 'dead' ? PAL.flame : PAL.coal, 1);
-        this.puff(at.x, 1, at.z, 20, e.what === 'dead' ? PAL.ash : WHITE, 0.7, 6, 1.1, 1.5);
+        const [shell, inner] = LOOKS[view.boss?.id ?? 'samovar'].shell;
+        this.puff(at.x, 1, at.z, 20, e.what === 'dead' ? PAL.ash : view.boss?.id === 'samovar' ? WHITE : inner, 0.7, 6, 1.1, 1.5);
+        if (e.what === 'phase') this.shards(at.x, 1.4, at.z, 0, 0, 14, [shell, inner], 0.24);
         if (e.what === 'dead') {
           this.motes(at.x, 1.4, at.z, 24, PAL.flame);
-          this.shards(at.x, 1, at.z, 0, 0, 30, [PAL.brass, PAL.brassDark], 0.28);
+          this.shards(at.x, 1, at.z, 0, 0, 30, [shell, inner], 0.28);
         }
         break;
       }
@@ -477,6 +479,17 @@ export class Fx {
           const w = e.size * (1 - k * 0.6), h = 1.5 + out * 3.5 * (1 - k * 0.4);
           this.beams.add(e.colour, e.x, 0, e.z, w * 0.75, h * 0.7, w * 0.75, this.clock * 2);
           this.beams.add(e.colour, e.x, 0, e.z, w * 0.3, h * 1.3, w * 0.3, -this.clock * 3);
+          break;
+        }
+        case 'crystals': {
+          // Up at once, hold, then sink back.
+          const n = 3 + Math.round(e.size * 1.5);
+          const up = Math.min(1, 0.7 + k * 4) * Math.min(1, (1 - k) * 3);
+          for (let i = 0; i < n; i++) {
+            const turn = i * 2.4 + e.seed * 6, d = e.size * 0.75 * Math.sqrt(i / n);
+            const h = (0.8 + e.size * 0.5) * (1 - (0.5 * i) / n) * up;
+            this.lit.add(i % 3 ? e.colour : 0xe0b0c2, e.x + Math.sin(turn) * d, h / 2, e.z + Math.cos(turn) * d, 0.22, h, 0.22, turn);
+          }
           break;
         }
         case 'beam':
@@ -561,6 +574,29 @@ export class Fx {
         this.glows.add(CREAM, x, y + 0.04, z, 0.18);
         if (dt > 0 && Math.random() < 0.6) this.bits.spawn(Kind.flame, PAL.ember, x, y, z, 0, 0.8, 0, 0.16, 0.25, 0, 1);
         break;
+      case 'seed':
+        this.rocks.add(PAL.leaf, x, y, z, 0.24, 0.24, 0.34, t * 0.5, t * 0.3);
+        for (let i = 0; i < 3; i++) this.cubes.add(PAL.straw, x, y, z, 0.05, 0.05, 0.55, t * 0.5 + i * 1.047);
+        break;
+      case 'spore':
+        this.glows.add(SPORE, x, y, z, 0.32, 0.32, 0.32, t * 0.2);
+        for (let i = 0; i < 3; i++) this.rocks.add(PAL.paper, x + Math.sin(t * 0.3 + i * 2.1) * 0.26, y + Math.cos(t * 0.4 + i) * 0.14, z + Math.cos(t * 0.3 + i * 2.1) * 0.26, 0.11);
+        break;
+      case 'bubble':
+        this.glows.add(WATER, x, y + Math.sin(t * 0.4) * 0.08, z, 0.36, 0.36, 0.36, t * 0.1);
+        this.glows.add(WHITE, x - 0.12, y + 0.18 + Math.sin(t * 0.4) * 0.08, z + 0.1, 0.11);
+        break;
+      case 'sugar':
+        this.cubes.add(WHITE, x, y, z, 0.32, 0.32, 0.32, t * 0.6);
+        this.cubes.add(PAL.rose, x, y + 0.17, z, 0.33, 0.04, 0.33, t * 0.6);
+        break;
+      case 'needle':
+        this.cubes.add(PAL.snow, x, y, z, 0.08, 0.08, 0.85, yaw);
+        trail(PAL.paper, 0.05, 1.4);
+        break;
+      case 'spark':
+        for (let i = 0; i < 3; i++) this.glows.add(i ? SPARK : WHITE, x, y, z, i ? 0.08 : 0.24, i ? 0.08 : 0.24, i ? 0.7 : 0.24, t * (i === 1 ? 1.7 : -2.3));
+        break;
     }
     // foe shots get a red footprint so they read as danger whatever their shape
     const under = s.radius + 0.14;
@@ -599,6 +635,25 @@ export class Fx {
       } else if (zn.kind === 'frost') {
         g.add(Shape.disc, 0x6fa8bc, 0.3 * a, x, 0.035, z, r, r);
         g.add(Shape.cracks, 0xd6f0f4, 0.8 * a, x, 0.04, z, r, r, zn.uid, 0, 0, 1, zn.uid % 30);
+      } else if (zn.kind === 'thorn') {
+        g.add(Shape.disc, PAL.moss, 0.55 * a, x, 0.035, z, r, r);
+        const n = Math.max(5, Math.round(r * 6));
+        for (let i = 0; i < n; i++) {
+          const turn = i * 2.4 + zn.uid, d = r * 0.92 * Math.sqrt((i + 0.5) / n), h = (0.35 + (i % 3) * 0.13) * a;
+          this.lit.add(i % 3 ? PAL.leaf : PAL.rose, x + Math.sin(turn) * d, h / 2, z + Math.cos(turn) * d, 0.09, h, 0.09, turn);
+        }
+      } else if (zn.kind === 'spore') {
+        g.add(Shape.disc, SPORE, 0.4 * a, x, 0.035, z, r, r);
+        g.add(Shape.ripple, PAL.paper, 0.35 * a, x, 0.04, z, r, r, 0, t * 0.35);
+        if (often) this.puff(x + rand(-r, r) * 0.65, 0.3, z + rand(-r, r) * 0.65, 1, SPORE, 0.4, 0.3, 1, 0.6);
+      } else if (zn.kind === 'spark') {
+        g.add(Shape.disc, 0x5f9fd0, 0.35 * a, x, 0.035, z, r, r);
+        const jag = Math.floor(t * (this.quiet < 1 ? 3 : 9));
+        g.add(Shape.cracks, SPARK, 0.95 * a, x, 0.04, z, r, r, jag * 1.7 + zn.uid, 0, 0, 1, (zn.uid + jag) % 30);
+      } else if (zn.kind === 'treacle' || zn.kind === 'puddle') {
+        const water = zn.kind === 'puddle';
+        g.add(Shape.disc, water ? PAL.chinaBlue : TREACLE, (water ? 0.6 : 0.88) * a, x, 0.035, z, r, r);
+        g.add(Shape.ripple, water ? WATER : PAL.ember, (water ? 0.4 : 0.22) * a, x, 0.04, z, r * 0.9, r * 0.9, 0, t * (water ? 0.4 : 0.15));
       } else {
         g.add(Shape.disc, PAL.rust, 0.45 * a, x, 0.035, z, r, r);
         g.add(Shape.ripple, PAL.straw, 0.6 * a, x, 0.04, z, r, r, 0, t * 0.6);
@@ -706,7 +761,7 @@ export class Fx {
   private drawStatus(view: GameView, dt: number): void {
     const t = this.clock;
     for (const f of view.foes) {
-      if (f.state === 'dying') continue;
+      if (f.state === 'dying' || f.mem.away) continue;
       const { x, z } = f.at;
       const top = f.radius * 2;
       const r = f.radius + 0.22;

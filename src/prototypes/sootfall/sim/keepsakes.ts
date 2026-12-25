@@ -1,6 +1,7 @@
 /** The ten keepsakes: active trinkets on a cooldown, some paid for with glow. */
 import type { Controls, KeepsakeDef, KeepsakeId, Vec } from '../types';
 import type { Game } from './game';
+import { FOES } from './foes';
 import { angleTo } from './hero';
 import { ITEMS } from './items';
 
@@ -25,7 +26,7 @@ export function useKeepsake(g: Game, slot: 0 | 1 | 2, c: Controls): void {
 }
 
 const near = (g: Game, at: Vec, radius: number) =>
-  g.foes.filter((f) => f.state !== 'dying' && Math.hypot(f.at.x - at.x, f.at.z - at.z) <= radius + f.radius);
+  g.foes.filter((f) => f.state !== 'dying' && !f.mem.away && Math.hypot(f.at.x - at.x, f.at.z - at.z) <= radius + f.radius);
 
 /** Where an aimed keepsake lands: the mouse, else the best foe, else ahead. */
 function point(g: Game, c: Controls, range: number): Vec {
@@ -46,7 +47,7 @@ const buff = (g: Game, id: KeepsakeId, time: number) => {
 const EFFECTS: Record<KeepsakeId, (g: Game, c: Controls) => void> = {
   cork: (g) => g.blast(g.hero.at, 3, g.weaponDamage() * 1.2, 13, 'dust'),
   musicbox: (g) => {
-    for (const f of near(g, g.hero.at, 6)) g.stun(f, f.id === 'samovar' ? 1 : 3);
+    for (const f of near(g, g.hero.at, 6)) g.stun(f, !!FOES[f.id].boss ? 1 : 3);
     g.emit({ type: 'blast', at: { ...g.hero.at }, radius: 6, tone: 'glow' });
   },
   bottlecap: (g) => buff(g, 'bottlecap', 3),
@@ -66,7 +67,7 @@ const EFFECTS: Record<KeepsakeId, (g: Game, c: Controls) => void> = {
   magnet: (g, c) => {
     const to = point(g, c, 4);
     for (const f of near(g, to, 7)) {
-      if (f.id === 'samovar') continue;
+      if (!!FOES[f.id].boss) continue;
       g.stun(f, 0.9);
       // Impulse sized so the decaying knockback lands them on the spot.
       f.mem.kx = (to.x - f.at.x) * 8;

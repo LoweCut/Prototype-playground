@@ -1,7 +1,7 @@
 /** Old Samovar: a colossal crab living in a dented brass urn, grate lit, teapot on top. */
 import * as THREE from 'three';
 import { PAL, part, rng } from './kit';
-import { blob, box, cone, limb, tube, clamp01, smooth, type RigBuilder, type V3 } from './foes';
+import { blob, box, cone, limb, tube, clamp01, smooth, type RigBuilder, type V3 } from './shapes';
 
 /** Urn outline, bottom to lid: [radius, height]. Cracks and fittings read it to sit on the surface. */
 const PROFILE: [number, number][] = [[0.6, 0.62], [1.12, 0.85], [1.4, 1.35], [1.45, 2.0], [1.22, 2.6], [0.95, 2.92], [1.08, 3.05], [0.55, 3.35], [0.01, 3.4]];
