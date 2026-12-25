@@ -3,6 +3,7 @@ import {
 } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
+import { FOES } from '../sim/foes';
 import { ITEMS } from '../sim/items';
 import type { DefId, GameEvent, GameView, Item } from '../types';
 import { button, div, gap, KIND, num, RARITY, span } from './dom';
@@ -43,6 +44,7 @@ export class Hud {
 
   private readonly centre = div('centre');
   private readonly boss = div('boss');
+  private readonly bossName = span('boss-name');
   private readonly bossFill = div('boss-fill');
   private readonly wave = div('wave');
   private readonly room = div('room');
@@ -96,7 +98,7 @@ export class Hud {
     bar.append(div('ammo', this.stat(Target, 'darts', this.darts), this.refill, div('dodge', icon(Wind, 16), this.pips)));
 
     this.boss.hidden = this.wave.hidden = this.room.hidden = this.card.hidden = this.arrow.hidden = true;
-    this.boss.append(span('boss-name', 'Old Samovar'), div('boss-track', this.bossFill));
+    this.boss.append(this.bossName, div('boss-track', this.bossFill));
     this.toasts.setAttribute('role', 'status');
     this.toasts.setAttribute('aria-live', 'polite');
     this.refusal.setAttribute('role', 'status');
@@ -196,6 +198,7 @@ export class Hud {
     const boss = view.boss && view.boss.state !== 'dying' ? view.boss : null;
     this.set('boss', boss ? Math.round((boss.hp / boss.maxHp) * 200) : -1, () => {
       this.boss.hidden = !boss;
+      if (boss) this.bossName.textContent = FOES[boss.id].name;
       if (boss) this.bossFill.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
     });
     const e = boss ? null : view.encounter;
@@ -372,7 +375,7 @@ export class Hud {
           this.toast(e.lives > 0 ? `Snuffed out. ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left.` : 'Snuffed out');
           break;
         case 'boss':
-          if (e.what !== 'dead') this.toast(e.what === 'arrive' ? 'Old Samovar wakes' : 'Old Samovar boils over');
+          if (e.what !== 'dead') this.toast(FOES[view.boss?.id ?? 'samovar'].boss![e.what === 'arrive' ? 'wakes' : 'turns']);
           break;
         case 'kill':
           if (e.streak >= 5) {

@@ -2,151 +2,42 @@
  * Foe stats and AI. Think only steers and attacks: the game integrates vel, advances foe.time,
  * handles stun/knockback/death and hands out attack tokens (foe.mem.token).
  */
-import type { Arena, Foe, FoeDef, FoeId, FoeState, Vec } from '../types';
-// boss.ts imports helpers back from here: it must not call them at module load.
-import { thinkSamovar } from './boss';
+import type { Arena, Foe, FoeDef, FoeId, Vec } from '../types';
+import { samovar } from './boss';
+import {
+  aim, along, angleTo, approach, circle, deg, dirOf, dist, go, halt, inSight, loiter, may, open, rest, set, stalled, summon, turn,
+  type Brain, type Species,
+} from './brain';
+import { garden } from './wild/garden';
+import { gutter } from './wild/gutter';
+import { mould } from './wild/mould';
+import { sugar } from './wild/sugar';
+import { town } from './wild/town';
+import { web } from './wild/web';
 
-export const FOES: Record<FoeId, FoeDef> = {
-  ashlouse: { id: 'ashlouse', name: 'Ashlouse', hp: 22, damage: 7, speed: 3.6, radius: 0.35, height: 0.45, xp: 3, heavy: 0, cost: 1 },
-  thimbler: { id: 'thimbler', name: 'Thimbler', hp: 55, damage: 12, speed: 2, radius: 0.5, height: 0.8, xp: 9, heavy: 0.5, cost: 3 },
-  dustmoth: { id: 'dustmoth', name: 'Dust Moth', hp: 20, damage: 7, speed: 3, radius: 0.4, height: 1.2, xp: 6, heavy: 0, flies: true, cost: 2 },
-  matchmite: { id: 'matchmite', name: 'Matchmite', hp: 14, damage: 18, speed: 4.4, radius: 0.3, height: 0.65, xp: 5, heavy: 0, cost: 2 },
-  crockback: { id: 'crockback', name: 'Crockback', hp: 115, damage: 22, speed: 1.5, radius: 0.75, height: 1.1, xp: 18, heavy: 0.8, cost: 5 },
-  tallowgrub: { id: 'tallowgrub', name: 'Tallow Grub', hp: 35, damage: 6, speed: 2.2, radius: 0.45, height: 0.7, xp: 10, heavy: 0.2, cost: 3 },
-  bobbin: { id: 'bobbin', name: 'Bobbin', hp: 45, damage: 8, speed: 2.6, radius: 0.55, height: 0.85, xp: 14, heavy: 0.3, cost: 4 },
-  staghorn: { id: 'staghorn', name: 'Staghorn', hp: 125, damage: 22, speed: 2.1, radius: 0.85, height: 1.6, xp: 24, heavy: 0.85, cost: 6 },
-  samovar: { id: 'samovar', name: 'Old Samovar', hp: 2200, damage: 22, speed: 1.7, radius: 1.8, height: 3, xp: 180, heavy: 1, cost: 30 },
+const WILD: Record<Exclude<FoeId, CommonId>, Species> = { samovar, ...town, ...garden, ...mould, ...gutter, ...sugar, ...web };
+type CommonId = 'ashlouse' | 'thimbler' | 'dustmoth' | 'matchmite' | 'crockback' | 'tallowgrub' | 'bobbin' | 'staghorn';
+
+const COMMON: Record<CommonId, FoeDef> = {
+  ashlouse: { id: 'ashlouse', name: 'Ashlouse', hp: 22, damage: 7, speed: 3.6, radius: 0.35, height: 0.45, xp: 3, heavy: 0, cost: 1, material: 'shell', role: 'chaff', drop: 0.07 },
+  thimbler: { id: 'thimbler', name: 'Thimbler', hp: 55, damage: 12, speed: 2, radius: 0.5, height: 0.8, xp: 9, heavy: 0.5, cost: 3, material: 'tin', drop: 0.14 },
+  dustmoth: { id: 'dustmoth', name: 'Dust Moth', hp: 20, damage: 7, speed: 3, radius: 0.4, height: 1.2, xp: 6, heavy: 0, flies: true, cost: 2, material: 'soft', voice: 'puff', role: 'ranged', drop: 0.12 },
+  matchmite: { id: 'matchmite', name: 'Matchmite', hp: 14, damage: 18, speed: 4.4, radius: 0.3, height: 0.65, xp: 5, heavy: 0, cost: 2, material: 'shell', voice: 'hiss', role: 'bomb', drop: 0.09 },
+  crockback: { id: 'crockback', name: 'Crockback', hp: 115, damage: 22, speed: 1.5, radius: 0.75, height: 1.1, xp: 18, heavy: 0.8, cost: 5, material: 'crock', voice: 'growl', drop: 0.25 },
+  tallowgrub: { id: 'tallowgrub', name: 'Tallow Grub', hp: 35, damage: 6, speed: 2.2, radius: 0.45, height: 0.7, xp: 10, heavy: 0.2, cost: 3, material: 'wax', role: 'ranged', drop: 0.2 },
+  bobbin: { id: 'bobbin', name: 'Bobbin', hp: 45, damage: 8, speed: 2.6, radius: 0.55, height: 0.85, xp: 14, heavy: 0.3, cost: 4, material: 'wood', role: 'ranged', drop: 0.18 },
+  staghorn: { id: 'staghorn', name: 'Staghorn', hp: 125, damage: 22, speed: 2.1, radius: 0.85, height: 1.6, xp: 24, heavy: 0.85, cost: 6, material: 'shell', voice: 'growl', drop: 0.25 },
 };
 
-export const deg = (d: number): number => (d * Math.PI) / 180;
-export const dirOf = (a: number): Vec => ({ x: Math.sin(a), z: Math.cos(a) });
-export const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.z - b.z);
-export const angleTo = (a: Vec, b: Vec): number => Math.atan2(b.x - a.x, b.z - a.z);
-export const along = (p: Vec, a: number, d: number): Vec => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
-
-export function set(foe: Foe, state: FoeState, move: string, span = 0): void {
-  foe.state = state;
-  foe.move = move;
-  foe.span = span;
-  foe.time = 0;
-  // Per-state scratch: one-shot latches and counters.
-  foe.mem.done = 0;
-  foe.mem.n = 0;
-  foe.mem.lock = 0;
-}
-
-export function halt(foe: Foe): void {
-  foe.vel.x = 0;
-  foe.vel.z = 0;
-}
-
-export function go(foe: Foe, angle: number, speed: number): void {
-  foe.vel.x = Math.sin(angle) * speed;
-  foe.vel.z = Math.cos(angle) * speed;
-}
-
-export function turn(foe: Foe, target: number, rate: number, dt: number): void {
-  const d = Math.atan2(Math.sin(target - foe.facing), Math.cos(target - foe.facing));
-  foe.facing += Math.max(-rate * dt, Math.min(rate * dt, d));
-}
-
-/** Direct when in sight, otherwise follow the flow field. */
-export function toHero(foe: Foe, arena: Arena): number {
-  if (arena.clearLine(foe.at, arena.hero.at)) return angleTo(foe.at, arena.hero.at);
-  const p = arena.pathTo(foe.at);
-  return p.x || p.z ? Math.atan2(p.x, p.z) : angleTo(foe.at, arena.hero.at);
-}
-
-/** Nearest heading to `angle` that isn't straight into a wall, so fleeing foes slide round. */
-function open(foe: Foe, arena: Arena, angle: number): number {
-  const side = foe.uid % 2 ? 1 : -1;
-  for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
-    const a = angle + off * side;
-    if (arena.clearLine(foe.at, along(foe.at, a, foe.radius + 0.9))) return a;
-  }
-  return angle + Math.PI;
-}
-
-/** Orbit the hero at a given radius, now and then changing direction. */
-function circle(foe: Foe, arena: Arena, dt: number, radius: number, speed: number): void {
-  const d = dist(foe.at, arena.hero.at);
-  const to = angleTo(foe.at, arena.hero.at);
-  foe.mem.orbit ||= foe.uid % 2 ? 1 : -1;
-  if (arena.random() < 1 - Math.exp(-0.35 * dt)) foe.mem.orbit *= -1;
-  if (d > radius + 2 || !arena.clearLine(foe.at, arena.hero.at)) {
-    go(foe, toHero(foe, arena), speed);
-  } else {
-    const radial = Math.max(-1, Math.min(1, (d - radius) * 1.5));
-    let a = to + Math.atan2(foe.mem.orbit * (1 - Math.abs(radial) * 0.7), radial);
-    if (!arena.clearLine(foe.at, along(foe.at, a, foe.radius + 0.6))) {
-      foe.mem.orbit *= -1;
-      a = open(foe, arena, a);
-    }
-    go(foe, a, speed * (0.45 + 0.3 * Math.abs(radial)));
-  }
-  turn(foe, to, 6, dt);
-}
-
-/** Waiting for an attack token: a loose ring, spread by uid. */
-function loiter(foe: Foe, arena: Arena, dt: number): void {
-  circle(foe, arena, dt, 2.6 + (foe.uid % 5) * 0.33, FOES[foe.id].speed * 0.8);
-}
-
-/** Close in; `flank` bends the approach so a swarm arrives from several sides. */
-function approach(foe: Foe, arena: Arena, dt: number, speed: number, flank = 0, rate = 9): void {
-  let a = toHero(foe, arena);
-  const d = dist(foe.at, arena.hero.at);
-  const bend = a + flank * Math.max(0, Math.min(1, (d - 1.5) / 3));
-  if (flank && arena.clearLine(foe.at, along(foe.at, bend, 1.2))) a = bend;
-  turn(foe, a, rate, dt);
-  go(foe, a, speed);
-}
-
-/** True when the last step covered far less ground than asked: we hit something. */
-export function stalled(foe: Foe, dt: number): boolean {
-  const { px, pz, want } = foe.mem;
-  const hit = !!want && Math.hypot(foe.at.x - (px ?? 0), foe.at.z - (pz ?? 0)) < want * 0.3;
-  foe.mem.px = foe.at.x;
-  foe.mem.pz = foe.at.z;
-  foe.mem.want = Math.hypot(foe.vel.x, foe.vel.z) * dt;
-  return hit;
-}
-
-/**
- * Shared wind-up: track the hero, then lock facing for the last `commit` seconds. Returns true on
- * the frame of the lock, which is when a ground warning can be drawn truthfully.
- */
-export function aim(foe: Foe, arena: Arena, dt: number, commit: number, rate = 9): boolean {
-  halt(foe);
-  if (foe.time < foe.span - commit) {
-    turn(foe, angleTo(foe.at, arena.hero.at), rate, dt);
-    return false;
-  }
-  if (foe.mem.lock) return false;
-  foe.mem.lock = 1;
-  return true;
-}
-
-/** Recover, then back to chasing with a pause before the next attack. */
-function rest(foe: Foe, cooldown: number): void {
-  halt(foe);
-  if (foe.time >= foe.span) {
-    foe.mem.cd = cooldown;
-    set(foe, 'chase', foe.move);
-  }
-}
-
-const may = (foe: Foe): boolean => foe.mem.token === 1 && (foe.mem.cd ?? 0) <= 0;
-const inSight = (foe: Foe, arena: Arena): boolean => arena.clearLine(foe.at, arena.hero.at);
-
-type Brain = (foe: Foe, arena: Arena, dt: number) => void;
+const defs = Object.fromEntries(Object.entries(WILD).map(([id, s]) => [id, s.def])) as Record<keyof typeof WILD, FoeDef>;
+export const FOES: Record<FoeId, FoeDef> = { ...COMMON, ...defs };
 
 const ashlouse: Brain = (foe, arena, dt) => {
-  const def = FOES.ashlouse;
+  const def = COMMON.ashlouse;
   const d = dist(foe.at, arena.hero.at);
   if (foe.state === 'chase') {
     if (may(foe) && d < 1.8 && inSight(foe, arena)) set(foe, 'windup', 'nip', 0.45);
-    else if (foe.mem.token !== 1) loiter(foe, arena, dt);
+    else if (foe.mem.token !== 1) loiter(foe, arena, dt, def.speed);
     else if (d < 1.1) { halt(foe); turn(foe, angleTo(foe.at, arena.hero.at), 9, dt); }
     else approach(foe, arena, dt, def.speed, ((foe.uid * 2.4) % 2 - 1) * 1.1);
   } else if (foe.state === 'windup') {
@@ -160,12 +51,12 @@ const ashlouse: Brain = (foe, arena, dt) => {
 };
 
 const thimbler: Brain = (foe, arena, dt) => {
-  const def = FOES.thimbler;
+  const def = COMMON.thimbler;
   const d = dist(foe.at, arena.hero.at);
   const cone = { at: foe.at, shape: 'cone' as const, facing: foe.facing, size: 2.2, width: deg(100) };
   if (foe.state === 'chase') {
     if (may(foe) && d < 1.9 && inSight(foe, arena)) set(foe, 'windup', 'bash', 0.75);
-    else if (foe.mem.token !== 1) loiter(foe, arena, dt);
+    else if (foe.mem.token !== 1) loiter(foe, arena, dt, def.speed);
     // Slow to turn on purpose: that's the opening for getting round the shield.
     else if (d < 1.3) { halt(foe); turn(foe, angleTo(foe.at, arena.hero.at), 2.2, dt); }
     else approach(foe, arena, dt, def.speed, 0, 2.2);
@@ -183,7 +74,7 @@ const thimbler: Brain = (foe, arena, dt) => {
 };
 
 const dustmoth: Brain = (foe, arena, dt) => {
-  const def = FOES.dustmoth;
+  const def = COMMON.dustmoth;
   const d = dist(foe.at, arena.hero.at);
   foe.mem.cd ??= 0.8 + arena.random() * 1.5;
   if (foe.state === 'chase') {
@@ -205,7 +96,7 @@ const dustmoth: Brain = (foe, arena, dt) => {
 
 const BLAST = 1.9;
 const matchmite: Brain = (foe, arena, dt) => {
-  const def = FOES.matchmite;
+  const def = COMMON.matchmite;
   if (foe.state === 'chase') {
     if (dist(foe.at, arena.hero.at) < 2 && inSight(foe, arena)) {
       set(foe, 'windup', 'fuse', 0.8);
@@ -231,11 +122,11 @@ const matchmite: Brain = (foe, arena, dt) => {
 };
 
 const crockback: Brain = (foe, arena, dt) => {
-  const def = FOES.crockback;
+  const def = COMMON.crockback;
   const d = dist(foe.at, arena.hero.at);
   if (foe.state === 'chase') {
     if (may(foe) && d < 8.5 && inSight(foe, arena)) set(foe, 'windup', 'charge', 1.05);
-    else if (foe.mem.token !== 1) loiter(foe, arena, dt);
+    else if (foe.mem.token !== 1) loiter(foe, arena, dt, def.speed);
     else if (d < 2) { halt(foe); turn(foe, angleTo(foe.at, arena.hero.at), 3, dt); }
     else approach(foe, arena, dt, def.speed, 0, 3);
   } else if (foe.state === 'windup') {
@@ -260,7 +151,7 @@ const crockback: Brain = (foe, arena, dt) => {
 };
 
 const tallowgrub: Brain = (foe, arena, dt) => {
-  const def = FOES.tallowgrub;
+  const def = COMMON.tallowgrub;
   foe.mem.ward = (foe.mem.ward ?? 2) - dt;
   const friends = arena.foes.filter((f) => f !== foe && f.encounter === foe.encounter && f.state !== 'dying' && f.state !== 'spawn');
   if (foe.state === 'chase') {
@@ -285,7 +176,7 @@ const tallowgrub: Brain = (foe, arena, dt) => {
     if (foe.time < foe.span) return;
     set(foe, 'attack', 'ward', 0.3);
     const near = friends
-      .filter((f) => f.id !== 'tallowgrub' && f.id !== 'samovar' && dist(f.at, foe.at) < 9)
+      .filter((f) => f.id !== 'tallowgrub' && !FOES[f.id].boss && dist(f.at, foe.at) < 9)
       .sort((a, b) => dist(a.at, foe.at) - dist(b.at, foe.at))
       .slice(0, 3);
     for (const f of near) f.shield = 25;
@@ -304,7 +195,7 @@ const tallowgrub: Brain = (foe, arena, dt) => {
 
 const BROOD = 4;
 const bobbin: Brain = (foe, arena, dt) => {
-  const def = FOES.bobbin;
+  const def = COMMON.bobbin;
   const d = dist(foe.at, arena.hero.at);
   foe.mem.cd ??= 0.6 + arena.random();
   foe.mem.call = (foe.mem.call ?? 3) - dt;
@@ -332,15 +223,8 @@ const bobbin: Brain = (foe, arena, dt) => {
   } else rest(foe, 2.2 + arena.random());
 };
 
-/** Summon and tag the newcomer so the caller can count its own brood. */
-export function summon(foe: Foe, arena: Arena, id: FoeId, at: Vec): void {
-  const before = arena.foes.length;
-  arena.summon(foe, id, arena.clearLine(foe.at, at) ? at : { ...foe.at });
-  for (const f of arena.foes.slice(before)) f.mem.owner = foe.uid;
-}
-
 const staghorn: Brain = (foe, arena, dt) => {
-  const def = FOES.staghorn;
+  const def = COMMON.staghorn;
   const d = dist(foe.at, arena.hero.at);
   const cleave = { shape: 'cone' as const, size: 2.9, width: deg(150) };
   if (foe.state === 'chase') {
@@ -349,7 +233,7 @@ const staghorn: Brain = (foe, arena, dt) => {
       foe.mem.swings = (foe.mem.swings ?? 0) + 1;
       foe.mem.twice = !pound && arena.random() < 0.35 ? 1 : 0;
       set(foe, 'windup', pound ? 'pound' : 'cleave', pound ? 0.9 : 0.75);
-    } else if (foe.mem.token !== 1) loiter(foe, arena, dt);
+    } else if (foe.mem.token !== 1) loiter(foe, arena, dt, def.speed);
     else if (d < 1.8) { halt(foe); turn(foe, angleTo(foe.at, arena.hero.at), 3, dt); }
     else approach(foe, arena, dt, def.speed, 0, 3.5);
   } else if (foe.state === 'windup') {
@@ -378,9 +262,7 @@ const staghorn: Brain = (foe, arena, dt) => {
   } else rest(foe, 0.7);
 };
 
-const BRAINS: Record<FoeId, Brain> = {
-  ashlouse, thimbler, dustmoth, matchmite, crockback, tallowgrub, bobbin, staghorn, samovar: thinkSamovar,
-};
+const BRAINS: Record<CommonId, Brain> = { ashlouse, thimbler, dustmoth, matchmite, crockback, tallowgrub, bobbin, staghorn };
 
 export function think(foe: Foe, arena: Arena, dt: number): void {
   if (foe.stunned > 0) { halt(foe); return; }
@@ -392,7 +274,7 @@ export function think(foe: Foe, arena: Arena, dt: number): void {
     if (foe.time >= foe.span) set(foe, 'chase', foe.move);
     return;
   }
-  BRAINS[foe.id](foe, arena, dt);
+  (foe.id in BRAINS ? BRAINS[foe.id as CommonId] : WILD[foe.id as keyof typeof WILD].think)(foe, arena, dt);
 }
 
 /** Thimbler's shield stops anything from the front ±65° unless it's swinging or reeling. */

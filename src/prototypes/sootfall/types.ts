@@ -186,12 +186,25 @@ export type FoeId =
   | 'tallowgrub' // support: candle-wax grub that shields and speeds up others
   | 'bobbin' // spider on a cotton reel: lobs snares, calls ashlice
   | 'staghorn' // heavy: stag beetle with a bread-knife, big slams
-  | 'samovar'; // boss: Old Samovar, a giant crab living in a brass urn
+  | 'samovar' // boss, town: Old Samovar, a giant crab living in a brass urn
+  | 'snuffer' | 'clinker' // town
+  | 'trowelback' | 'pipspitter' | 'rosewater' // garden; boss: Lady Rosewater
+  | 'puffcap' | 'yeastling' | 'loaf' // mould; boss: Grandfather Loaf
+  | 'skimmer' | 'brolly' | 'hairclog' // gutter; boss: Madam Hairclog
+  | 'tongsman' | 'prismite' | 'treacle' // sugar; boss: Queen Treacle
+  | 'dangler' | 'needler' | 'meterman'; // web; boss: The Meterman
+export type Material = 'tin' | 'crock' | 'shell' | 'wax' | 'wood' | 'brass' | 'soft' | 'glass' | 'wet';
+export type Voice = 'growl' | 'hiss' | 'puff' | 'boil' | 'squelch' | 'chime' | 'zap' | 'snip' | 'thud' | 'rustle';
 export type FoeState = 'spawn' | 'idle' | 'chase' | 'windup' | 'attack' | 'recover' | 'stagger' | 'dying';
 export interface FoeDef {
   id: FoeId; name: string; hp: number; damage: number; speed: number; radius: number; height: number;
   xp: number; /** Knockback resistance 0–1. */ heavy: number; flies?: boolean;
   /** Relative cost when the level fills a wave. */ cost: number;
+  /** What it sounds like when hit, and when it attacks. */ material: Material; voice?: Voice;
+  /** chaff: comes in crowds, few hits. ranged: takes a ranged turn. bomb: chaff that needs no turn. Unset: melee. */
+  role?: 'chaff' | 'ranged' | 'bomb';
+  /** Chance of dropping gear. */ drop?: number;
+  /** Bosses only: what the HUD says when it arrives and when it changes phase. */ boss?: { wakes: string; turns: string };
 }
 export type EliteMod = 'swift' | 'thorned' | 'ashen' | 'bulky' | 'sparking';
 export interface Foe {
@@ -202,14 +215,15 @@ export interface Foe {
   shield: number; // > 0 while warded by a tallowgrub
   burning: number; chilled: number; stunned: number; // seconds left
   phase: number; // boss phase, 0 for others
-  /** Private scratch for the AI. */ mem: Record<string, number>;
+  /** Private scratch for the AI. `mem.away` = 1 while it can't be touched. */ mem: Record<string, number>;
 }
-export type ShotKind = 'pebble' | 'pin' | 'pepper' | 'peg' | 'top' | 'spoonful' | 'dart' | 'dust' | 'snare' | 'steam' | 'ember';
+export type ShotKind = 'pebble' | 'pin' | 'pepper' | 'peg' | 'top' | 'spoonful' | 'dart' | 'dust' | 'snare' | 'steam' | 'ember'
+  | 'seed' | 'spore' | 'bubble' | 'sugar' | 'needle' | 'spark';
 export interface Shot {
   uid: number; kind: ShotKind; from: 'hero' | 'foe'; at: Vec; y: number; vel: Vec; radius: number;
   damage: number; left: number; pierce: number; hit: Set<number>;
   /** Lobbed: lands at `to` after `time` seconds and bursts. */
-  lob?: { from: Vec; to: Vec; t: number; time: number; blast: number };
+  lob?: { from: Vec; to: Vec; t: number; time: number; blast: number; leaves?: { kind: Zone['kind']; radius: number; seconds: number } };
 }
 /** Ground warning. Something lands when t reaches time. */
 export interface Telegraph {
@@ -219,7 +233,9 @@ export interface Telegraph {
   t: number; time: number; owner: number;
 }
 /** Lingering ground effect. */
-export interface Zone { uid: number; at: Vec; radius: number; left: number; time: number; kind: 'fire' | 'steam' | 'snare' | 'frost' | 'tea' }
+export interface Zone { uid: number; at: Vec; radius: number; left: number; time: number; 
+  /** fire, steam, thorn, spore, spark hurt. snare, treacle, puddle slow. */
+  kind: 'fire' | 'steam' | 'snare' | 'frost' | 'tea' | 'thorn' | 'spore' | 'spark' | 'treacle' | 'puddle' }
 export interface Pickup {
   uid: number; at: Vec; vel: Vec; y: number; age: number;
   kind: 'cinder' | 'darts' | 'crumb' /* heals */ | 'item'; amount: number; item?: Item;
@@ -237,7 +253,7 @@ export type GameEvent =
   | { type: 'shoot'; at: Vec; facing: number; kind: ShotKind }
   | { type: 'empty' } // tried to shoot without darts
   | { type: 'impact'; at: Vec; y: number; kind: ShotKind }
-  | { type: 'blast'; at: Vec; radius: number; tone: 'fire' | 'steam' | 'dust' | 'glow' | 'frost' }
+  | { type: 'blast'; at: Vec; radius: number; tone: 'fire' | 'steam' | 'dust' | 'glow' | 'frost' | 'leaf' | 'spore' | 'water' | 'sugar' | 'spark' }
   | { type: 'arc'; from: Vec; to: Vec }
   | { type: 'dodge'; at: Vec; dir: Vec }
   | { type: 'hurt'; at: Vec; dir: Vec; damage: number; weight: number }
@@ -294,7 +310,8 @@ export interface Arena {
   warn(foe: Foe, w: { at: Vec; shape: Telegraph['shape']; facing: number; size: number; width: number; time: number }): void;
   unwarn(foe: Foe): void;
   shoot(foe: Foe, s: { kind: ShotKind; facing: number; speed: number; damage: number; radius: number; range: number }): void;
-  lob(foe: Foe, s: { kind: ShotKind; to: Vec; time: number; blast: number; damage: number }): void;
+  /** Thrown in an arc; the landing warns itself. `leaves` grows where it lands even if the thrower is gone. */
+  lob(foe: Foe, s: { kind: ShotKind; to: Vec; time: number; blast: number; damage: number; leaves?: { kind: Zone['kind']; radius: number; seconds: number } }): void;
   zone(kind: Zone['kind'], at: Vec, radius: number, seconds: number): void;
   summon(foe: Foe, id: FoeId, at: Vec): void;
   emit(event: GameEvent): void;

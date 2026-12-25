@@ -2,8 +2,13 @@
  * Old Samovar. A fixed rotation per phase so it can be learned; every move ends in a recover of
  * at least a second, which is the player's turn.
  */
-import type { Arena, Foe, Vec } from '../types';
-import { FOES, aim, along, angleTo, dist, go, halt, set, stalled, summon, toHero, turn } from './foes';
+import type { Arena, Foe, FoeDef, Vec } from '../types';
+import { aim, along, angleTo, dist, go, halt, set, stalled, summon, toHero, turn, type Species } from './brain';
+
+const DEF: FoeDef = {
+  id: 'samovar', name: 'Old Samovar', hp: 2200, damage: 22, speed: 1.7, radius: 1.8, height: 3, xp: 180, heavy: 1, cost: 30,
+  material: 'brass', voice: 'boil', boss: { wakes: 'Old Samovar wakes', turns: 'Old Samovar boils over' },
+};
 
 type Move = 'pinch' | 'slam' | 'steam' | 'pour' | 'brood' | 'spin' | 'whistle';
 
@@ -48,13 +53,13 @@ function ring(foe: Foe, arena: Arena): void {
   for (let i = 0; i < slots; i++) {
     // Two gaps on opposite sides, each a few slots wide.
     if ((i - gap + slots) % (slots / 2) < 3) continue;
-    arena.shoot(foe, { kind: 'ember', facing: (i / slots) * Math.PI * 2, speed: 5, damage: FOES.samovar.damage * 0.6, radius: 0.25, range: 15 });
+    arena.shoot(foe, { kind: 'ember', facing: (i / slots) * Math.PI * 2, speed: 5, damage: DEF.damage * 0.6, radius: 0.25, range: 15 });
   }
 }
 
 /** The instant the wind-up ends. */
 function release(foe: Foe, arena: Arena, move: Move): void {
-  const dmg = FOES.samovar.damage;
+  const dmg = DEF.damage;
   set(foe, 'attack', move, ACTIVE[move]);
   if (move === 'pinch') {
     arena.strike(foe, { ...PINCH, at: foe.at, facing: foe.facing }, dmg * 0.9, 9);
@@ -109,7 +114,7 @@ function roll(foe: Foe, arena: Arena, dt: number): void {
   const wallX = !arena.clearLine(foe.at, { x: foe.at.x + Math.sign(dx) * reach, z: foe.at.z }) && Math.abs(dx) > 0.15;
   const wallZ = !arena.clearLine(foe.at, { x: foe.at.x, z: foe.at.z + Math.sign(dz) * reach }) && Math.abs(dz) > 0.15;
   const stuck = stalled(foe, dt);
-  if (!foe.mem.done && arena.strike(foe, { at: foe.at, shape: 'circle', facing: foe.facing, size: foe.radius + 0.2, width: 0 }, FOES.samovar.damage, 14)) foe.mem.done = 1;
+  if (!foe.mem.done && arena.strike(foe, { at: foe.at, shape: 'circle', facing: foe.facing, size: foe.radius + 0.2, width: 0 }, DEF.damage, 14)) foe.mem.done = 1;
   if (!wallX && !wallZ && !stuck && foe.time < foe.span) return;
   halt(foe);
   arena.emit({ type: 'blast', at: along(foe.at, foe.facing, foe.radius), radius: 1.2, tone: 'dust' });
@@ -139,7 +144,7 @@ function attack(foe: Foe, arena: Arena, dt: number): void {
     const due = Math.min(SHOTS, Math.floor((foe.time / foe.span) * SHOTS) + 1);
     for (let i = foe.mem.n ?? 0; i < due; i++) {
       foe.facing = base + sweep * SWEEP * (i / (SHOTS - 1) - 0.5);
-      arena.shoot(foe, { kind: 'steam', facing: foe.facing, speed: 7, damage: FOES.samovar.damage * 0.55, radius: 0.35, range: 11 });
+      arena.shoot(foe, { kind: 'steam', facing: foe.facing, speed: 7, damage: DEF.damage * 0.55, radius: 0.35, range: 11 });
     }
     foe.mem.n = due;
   } else if (move === 'whistle' && foe.phase >= 3 && !foe.mem.done && foe.time >= 0.6) {
@@ -154,7 +159,7 @@ function attack(foe: Foe, arena: Arena, dt: number): void {
   } else set(foe, 'recover', move, RECOVER[move] * (foe.phase >= 3 ? 0.85 : 1));
 }
 
-export function thinkSamovar(foe: Foe, arena: Arena, dt: number): void {
+function thinkSamovar(foe: Foe, arena: Arena, dt: number): void {
   foe.phase ||= 1;
   foe.mem.cd ??= 1.2;
   const want = foe.hp <= foe.maxHp * 0.33 ? 3 : foe.hp <= foe.maxHp * 0.66 ? 2 : 1;
@@ -190,7 +195,9 @@ export function thinkSamovar(foe: Foe, arena: Arena, dt: number): void {
       foe.mem.cd = 0;
     }
     turn(foe, angleTo(foe.at, arena.hero.at), 3, dt);
-    if (d > 3.2) go(foe, toHero(foe, arena), FOES.samovar.speed);
+    if (d > 3.2) go(foe, toHero(foe, arena), DEF.speed);
     else halt(foe);
   }
 }
+
+export const samovar: Species = { def: DEF, think: thinkSamovar };

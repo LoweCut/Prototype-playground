@@ -7,6 +7,7 @@ import {
   type SpawnGroup,
   type TemperId, type Telegraph, type Vec, type Zone,
 } from '../types';
+import { biomeAt } from './biomes';
 import { Grid, rng } from './flow';
 import { blocks, FOES, think } from './foes';
 import { angleDiff, angleTo, DODGE, FLASK, HeroMotor } from './hero';
@@ -50,12 +51,14 @@ const FOE_BITE = 1.2;
 const DROP_RATE = 0.26;
 const MELEE_TOKENS = 3;
 const RANGED_TOKENS = 2;
-const RANGED_FOES: ReadonlySet<FoeId> = new Set<FoeId>(['dustmoth', 'bobbin', 'tallowgrub']);
-const DROP_CHANCE: Record<FoeId, number> = {
-  ashlouse: 0.07, matchmite: 0.09, dustmoth: 0.12, thimbler: 0.14, bobbin: 0.18, tallowgrub: 0.2,
-  crockback: 0.25, staghorn: 0.25, samovar: 0,
+const isRanged = (f: Foe): boolean => FOES[f.id].role === 'ranged';
+const isChaff = (id: FoeId): boolean => FOES[id].role === 'chaff' || FOES[id].role === 'bomb';
+const isBossy = (id: FoeId): boolean => !!FOES[id].boss;
+const ZONE_DPS: Partial<Record<Zone['kind'], number>> = { fire: 12, steam: 10, thorn: 11, spore: 8, spark: 14 };
+const SLOWS: ReadonlySet<Zone['kind']> = new Set<Zone['kind']>(['snare', 'treacle', 'puddle']);
+const LANDING: Partial<Record<ShotKind, Extract<GameEvent, { type: 'blast' }>['tone']>> = {
+  ember: 'fire', steam: 'steam', seed: 'leaf', spore: 'spore', bubble: 'water', sugar: 'sugar', spark: 'spark',
 };
-const ZONE_DPS: Partial<Record<Zone['kind'], number>> = { fire: 12, steam: 10 };
 const ELITE_MODS = ['swift', 'thorned', 'ashen', 'bulky', 'sparking'] as const;
 
 interface Running { enc: Encounter; waves: SpawnGroup[][]; wave: number; delay: number }
@@ -424,7 +427,7 @@ export class Game implements GameView, Arena {
   }
 
   damageFoe(f: Foe, amount: number, hit: Hit): void {
-    if (f.state === 'dying') return;
+    if (f.state === 'dying' || f.mem.away) return;
     const h = this.hero;
     const m = this.mods;
     const direct = hit.by === 'melee' || hit.by === 'ranged';
@@ -473,7 +476,7 @@ export class Game implements GameView, Arena {
     }
 
     if (f.hp <= 0) this.kill(f, hit.dir);
-    else if (direct && f.id !== 'samovar' && !f.elite && FOES[f.id].heavy < 0.5 && f.state !== 'spawn' && f.stunned <= 0) {
+    else if (direct && !isBossy(f.id) && !f.elite && FOES[f.id].heavy < 0.5 && f.state !== 'spawn' && f.stunned <= 0) {
       this.unwarn(f);
       f.state = 'stagger';
       f.time = 0;
@@ -514,9 +517,9 @@ export class Game implements GameView, Arena {
     // The very first kill changes the silhouette, so the loot loop is felt straight away.
     if (this.kills === 1) this.dropItem(f.at, { kind: 'armour' });
     else if (f.elite) this.dropItem(f.at, { luck: 0.3 });
-    else if (f.id !== 'samovar' && (this.random() < DROP_CHANCE[f.id] * DROP_RATE || this.sinceDrop > PITY)) this.dropItem(f.at);
+    else if (!isBossy(f.id) && (this.random() < (FOES[f.id].drop ?? 0) * DROP_RATE || this.sinceDrop > PITY)) this.dropItem(f.at);
     if (this.random() < 0.3) this.spill(f.at, 'cinder', f.elite ? 12 : 1 + Math.floor(this.random() * 3));
-    if (this.random() < (RANGED_FOES.has(f.id) ? 0.4 : 0.1)) this.spill(f.at, 'darts', 4);
+    if (this.random() < (isRanged(f) ? 0.4 : 0.1)) this.spill(f.at, 'darts', 4);
     if (this.random() < 0.04) this.spill(f.at, 'crumb', 1);
 
     if (f.elite === 'ashen') this.addZone('fire', f.at, 1.8, 4);
@@ -525,7 +528,7 @@ export class Game implements GameView, Arena {
       this.emit({ type: 'blast', at: { ...f.at }, radius: 2, tone: 'steam' });
     }
     if (this.mods.burst > 0 && this.random() < this.mods.burst) this.bursts.push({ at: { ...f.at }, damage: f.maxHp * 0.4 });
-    if (f.id === 'samovar') this.win(f);
+    if (isBossy(f.id)) this.win(f);
   }
 
   /** A burst around a point that hurts foes and pots. */
@@ -652,11 +655,12 @@ export class Game implements GameView, Arena {
       this.blast(lob.to, lob.blast, s.damage, 7, s.kind === 'ember' ? 'fire' : 'dust');
       return;
     }
-    this.emit({ type: 'blast', at: { ...lob.to }, radius: lob.blast, tone: s.kind === 'ember' ? 'fire' : s.kind === 'steam' ? 'steam' : 'dust' });
+    this.emit({ type: 'blast', at: { ...lob.to }, radius: lob.blast, tone: LANDING[s.kind] ?? 'dust' });
     const dx = this.hero.at.x - lob.to.x, dz = this.hero.at.z - lob.to.z;
     const d = Math.hypot(dx, dz);
     if (d <= lob.blast + this.hero.radius) this.hurtHero(s.damage, { x: dx / (d || 1), z: dz / (d || 1) }, 3);
-    if (s.kind === 'snare') this.addZone('snare', lob.to, lob.blast, 4);
+    if (lob.leaves) this.addZone(lob.leaves.kind, lob.to, lob.leaves.radius, lob.leaves.seconds);
+    else if (s.kind === 'snare') this.addZone('snare', lob.to, lob.blast, 4);
     else if (s.kind === 'steam') this.addZone('steam', lob.to, lob.blast, 2.5);
   }
 
@@ -684,7 +688,7 @@ export class Game implements GameView, Arena {
       if (s.left > 0 && !this.grid.clear(s.at, { x: s.at.x + s.vel.x * dt, z: s.at.z + s.vel.z * dt })) s.left = -1;
       if (s.left > 0 && s.from === 'hero') {
         for (const f of this.foes) {
-          if (f.state === 'dying' || s.hit.has(f.uid)) continue;
+          if (f.state === 'dying' || f.mem.away || s.hit.has(f.uid)) continue;
           if (Math.hypot(f.at.x - s.at.x, f.at.z - s.at.z) > f.radius + s.radius) continue;
           s.hit.add(f.uid);
           const l = Math.hypot(s.vel.x, s.vel.z) || 1;
@@ -735,7 +739,7 @@ export class Game implements GameView, Arena {
   }
 
   private foeDamage(f: Foe, base: number): number {
-    return base * (f.id === 'samovar' ? 1 : FOE_BITE) * this.foeScale() * (f.elite ? 1.4 : 1);
+    return base * (isBossy(f.id) ? 1 : FOE_BITE) * this.foeScale() * (f.elite ? 1.4 : 1);
   }
 
   strike(foe: Foe, s: { at: Vec; shape: Telegraph['shape']; facing: number; size: number; width: number }, damage: number, knock: number): boolean {
@@ -777,12 +781,12 @@ export class Game implements GameView, Arena {
     });
   }
 
-  lob(foe: Foe, s: { kind: ShotKind; to: Vec; time: number; blast: number; damage: number }): void {
+  lob(foe: Foe, s: { kind: ShotKind; to: Vec; time: number; blast: number; damage: number; leaves?: { kind: Zone['kind']; radius: number; seconds: number } }): void {
     const uid = this.uid();
     this.shots.push({
       uid, kind: s.kind, from: 'foe', at: { ...foe.at }, y: 0.7, vel: { x: 0, z: 0 }, radius: 0.3,
       damage: this.foeDamage(foe, s.damage), left: s.time, pierce: 0, hit: new Set(),
-      lob: { from: { ...foe.at }, to: { ...s.to }, t: 0, time: s.time, blast: s.blast },
+      lob: { from: { ...foe.at }, to: { ...s.to }, t: 0, time: s.time, blast: s.blast, leaves: s.leaves },
     });
     // Owned by the shot, not the thrower: killing the thrower doesn't stop what's in the air.
     this.telegraphs.push({ uid: this.uid(), at: { ...s.to }, shape: 'circle', facing: 0, size: s.blast, width: 0, t: 0, time: s.time, owner: -uid });
@@ -815,7 +819,7 @@ export class Game implements GameView, Arena {
       const inside = Math.hypot(h.at.x - z.at.x, h.at.z - z.at.z) < z.radius;
       // Ticks twice a second so the damage reads as separate bites.
       const tick = Math.floor((z.time - z.left) * 2) !== Math.floor((z.time - z.left - dt) * 2);
-      if (z.kind === 'snare' && inside && h.state !== 'dodge') this.snared = true;
+      if (SLOWS.has(z.kind) && inside && h.state !== 'dodge') this.snared = true;
       if (z.kind === 'tea' && inside && tick && h.state !== 'dead') this.heal(h.maxHp * 0.035, 'magic');
       if (z.kind === 'frost') {
         for (const f of this.foes) {
@@ -834,7 +838,7 @@ export class Game implements GameView, Arena {
   private spawn(id: FoeId, at: Vec, encounter: number, elite: boolean): Foe {
     const def = FOES[id];
     const mod = elite ? ELITE_MODS[Math.floor(this.random() * ELITE_MODS.length)]! : null;
-    const hp = Math.round(def.hp * (id === 'samovar' ? BOSS_TOUGHNESS : id === 'ashlouse' || id === 'matchmite' ? CHAFF_TOUGHNESS : TOUGHNESS) * this.foeScale() * (elite ? (mod === 'bulky' ? 4 : 3) : 1));
+    const hp = Math.round(def.hp * (isBossy(id) ? BOSS_TOUGHNESS : isChaff(id) ? CHAFF_TOUGHNESS : TOUGHNESS) * this.foeScale() * (elite ? (mod === 'bulky' ? 4 : 3) : 1));
     const radius = def.radius * (elite ? 1.3 : 1);
     const p = { ...at };
     if (!this.grid.free(p.x, p.z, radius, def.flies)) this.settle(p, at, radius, def.flies);
@@ -870,18 +874,18 @@ export class Game implements GameView, Arena {
     const waiting: Foe[] = [];
     for (const f of this.foes) {
       f.mem.token = 0;
-      if (f.id === 'samovar') f.mem.token = 1;
+      if (isBossy(f.id)) f.mem.token = 1;
       else if (f.state === 'windup' || f.state === 'attack') {
         f.mem.token = 1;
-        if (RANGED_FOES.has(f.id)) ranged--;
+        if (isRanged(f)) ranged--;
         else melee--;
-      } else if ((f.state === 'chase' || f.state === 'idle') && f.id !== 'matchmite') waiting.push(f);
+      } else if ((f.state === 'chase' || f.state === 'idle') && FOES[f.id].role !== 'bomb') waiting.push(f);
     }
     // Nearest first, but anyone still catching their breath goes to the back.
     const rank = (f: Foe) => Math.hypot(f.at.x - this.hero.at.x, f.at.z - this.hero.at.z) + ((f.mem.cd ?? 0) > 0 ? 100 : 0);
     waiting.sort((a, b) => rank(a) - rank(b));
     for (const f of waiting) {
-      if (RANGED_FOES.has(f.id)) {
+      if (isRanged(f)) {
         if (ranged-- > 0) f.mem.token = 1;
       } else if (melee-- > 0) f.mem.token = 1;
     }
@@ -958,11 +962,11 @@ export class Game implements GameView, Arena {
     const h = this.hero;
     for (let i = 0; i < foes.length; i++) {
       const a = foes[i]!;
-      if (a.state === 'dying') continue;
+      if (a.state === 'dying' || a.mem.away) continue;
       const aFlies = FOES[a.id].flies;
       for (let j = i + 1; j < foes.length; j++) {
         const b = foes[j]!;
-        if (b.state === 'dying') continue;
+        if (b.state === 'dying' || b.mem.away) continue;
         const dx = b.at.x - a.at.x, dz = b.at.z - a.at.z;
         const min = a.radius + b.radius;
         const d2 = dx * dx + dz * dz;
@@ -996,7 +1000,7 @@ export class Game implements GameView, Arena {
       let near = 9;
       for (const f of this.foes) {
         const d = Math.hypot(f.at.x - a.at.x, f.at.z - a.at.z);
-        if (f.state !== 'dying' && d < near) {
+        if (f.state !== 'dying' && !f.mem.away && d < near) {
           best = f;
           near = d;
         }
@@ -1041,15 +1045,15 @@ export class Game implements GameView, Arena {
     let n = this.isBoss(enc) ? 0 : Math.floor(this.random() * spots.length);
     for (const g of r.waves[r.wave] ?? []) {
       // Swell the rank and file; elites and specialists stay as written so they read.
-      const count = g.elite || (g.foe !== 'ashlouse' && g.foe !== 'matchmite') ? g.count : Math.round(g.count * HORDE);
+      const count = g.elite || !isChaff(g.foe) ? g.count : Math.round(g.count * HORDE);
       for (let i = 0; i < count; i++) {
         const s = spots[n++ % spots.length]!;
         const at = { x: s.x + (this.random() - 0.5) * 1.6, z: s.z + (this.random() - 0.5) * 1.6 };
-        const f = this.spawn(g.foe, at, enc.id, !!g.elite && g.foe !== 'samovar');
-        if (g.foe === 'samovar') this.arrive(f);
+        const f = this.spawn(g.foe, at, enc.id, !!g.elite && !isBossy(g.foe));
+        if (isBossy(g.foe)) this.arrive(f);
       }
     }
-    if (r.wave === 0 && !this.boss && this.isBoss(enc)) this.arrive(this.spawn('samovar', spots[0]!, enc.id, false));
+    if (r.wave === 0 && !this.boss && this.isBoss(enc)) this.arrive(this.spawn(biomeAt(this.threat).boss, spots[0]!, enc.id, false));
     r.wave++;
     this.emit({ type: 'wave', encounter: enc.id, wave: r.wave, of: r.waves.length });
   }

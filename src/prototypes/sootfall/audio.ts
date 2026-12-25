@@ -3,7 +3,8 @@
  * The music is generated as it plays: a music box, a kalimba and a bowed saw wandering over our own
  * five-note set above wind, with brushes and a low pulse when a fight starts.
  */
-import type { BiomeId, FoeId, GameEvent, GameView, Rarity, ShotKind } from './types';
+import { FOES } from './sim/foes';
+import type { BiomeId, GameEvent, GameView, Material, Rarity, ShotKind, Voice } from './types';
 
 const MAX_VOICES = 24;
 const LEVEL = 0.55;
@@ -25,11 +26,6 @@ const ROOTS = [0, 0, -4, -2, 0, 3, -4, -5];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const vary = (f: number, by = 0.05) => f * rand(1 - by, 1 + by);
 
-type Material = 'tin' | 'crock' | 'shell' | 'wax' | 'wood' | 'brass' | 'soft';
-const MATERIAL: Record<FoeId, Material> = {
-  ashlouse: 'shell', thimbler: 'tin', dustmoth: 'soft', matchmite: 'shell', crockback: 'crock',
-  tallowgrub: 'wax', bobbin: 'wood', staghorn: 'shell', samovar: 'brass',
-};
 
 interface ToneOptions { type?: OscillatorType; to?: number; attack?: number; bus?: AudioNode; wobble?: number; priority?: boolean }
 interface NoiseOptions { type?: BiquadFilterType; to?: number; q?: number; attack?: number; bus?: AudioNode; priority?: boolean }
@@ -199,7 +195,9 @@ export class Sound {
 
   private material(m: Material, weight: number): void {
     const v = 0.07 + weight * 0.08;
-    if (m === 'tin') this.partials(vary(620), [1, 2.32, 3.9], 0.16, v);
+    if (m === 'glass') this.partials(vary(1300), [1, 1.72, 2.9], 0.22, v * 0.8);
+    else if (m === 'wet') this.noise(0, 0.12, v * 1.8, vary(650), { to: 200 });
+    else if (m === 'tin') this.partials(vary(620), [1, 2.32, 3.9], 0.16, v);
     else if (m === 'crock') {
       this.partials(vary(390), [1, 1.53, 2.71], 0.11, v * 1.2);
       this.noise(0, 0.03, v * 2, vary(2600), { type: 'bandpass', q: 1.5 });
@@ -250,6 +248,29 @@ export class Sound {
     }
   }
 
+  /** A creature's attack: `big` is louder, lower and longer. */
+  private voice(v: Voice | undefined, big: number): void {
+    const low = 1 / big, long = big, loud = Math.min(1.5, big);
+    if (v === 'boil') {
+      this.partials(vary(147, 0.02), [1, 1.5, 2.76], 0.5, 0.12);
+      this.noise(0, 0.5, 0.14, 2500, { type: 'highpass', attack: 0.12 });
+    } else if (v === 'puff') this.noise(0, 0.14 * long, 0.09 * loud, vary(800 * low), { type: 'bandpass', attack: 0.05 });
+    else if (v === 'hiss') this.noise(0, 0.3 * long, 0.12 * loud, vary(1800), { type: 'highpass', attack: 0.1 });
+    else if (v === 'squelch') {
+      this.noise(0, 0.2 * long, 0.2 * loud, vary(700 * low), { to: 180, attack: 0.02 });
+      this.tone(vary(150 * low), 0.03, 0.12 * long, 0.14 * loud, { to: 70 });
+    } else if (v === 'chime') this.partials(vary(700 * low), [1, 1.5, 2.6], 0.3 * long, 0.08 * loud);
+    else if (v === 'zap') {
+      this.tone(vary(520 * low), 0, 0.14 * long, 0.08 * loud, { type: 'square', to: 90 });
+      this.noise(0, 0.12 * long, 0.14 * loud, 4200, { type: 'highpass' });
+    } else if (v === 'snip') this.partials(vary(1900 * low), [1, 1.34], 0.07 * long, 0.09 * loud);
+    else if (v === 'thud') {
+      this.tone(vary(120 * low), 0, 0.2 * long, 0.24 * loud, { to: 45 });
+      this.noise(0, 0.12 * long, 0.18 * loud, 500, { to: 120 });
+    } else if (v === 'rustle') this.noise(0, 0.22 * long, 0.13 * loud, vary(2400 * low), { type: 'bandpass', to: 900, attack: 0.04 });
+    else this.tone(vary((v === 'growl' ? 150 : 300) * low), 0, 0.12 * long, 0.1 * loud, { type: 'sawtooth', to: 110 * low });
+  }
+
   private shoot(kind: ShotKind): void {
     if (kind === 'pebble') {
       this.tone(vary(230), 0, 0.09, 0.2, { type: 'triangle', to: 420 });
@@ -263,6 +284,17 @@ export class Sound {
       this.noise(0, 0.2, 0.14, vary(900), { type: 'bandpass', attack: 0.06 });
     } else if (kind === 'steam') {
       this.noise(0, 0.3, 0.12, vary(3000), { type: 'highpass', attack: 0.05 });
+    } else if (kind === 'bubble') {
+      this.tone(vary(420), 0, 0.09, 0.12, { to: 900 });
+    } else if (kind === 'sugar') {
+      this.partials(vary(1500), [1, 1.6, 2.7], 0.12, 0.06);
+    } else if (kind === 'needle') {
+      this.noise(0, 0.08, 0.14, vary(3200), { type: 'bandpass', to: 6000 });
+    } else if (kind === 'spark') {
+      this.tone(vary(900), 0, 0.08, 0.07, { type: 'square', to: 240 });
+      this.noise(0, 0.06, 0.12, 5000, { type: 'highpass' });
+    } else if (kind === 'spore') {
+      this.noise(0, 0.22, 0.12, vary(600), { type: 'bandpass', attack: 0.07 });
     } else {
       this.tone(vary(190), 0, 0.12, 0.22, { type: 'triangle', to: 330 });
       this.noise(0, 0.08, 0.14, 700);
@@ -292,7 +324,7 @@ export class Sound {
         }
         if (!this.gap('hit', 0.045)) break;
         this.thump(e.weight);
-        this.material(MATERIAL[e.target], e.weight);
+        this.material(FOES[e.target].material, e.weight);
         if (e.crit) this.partials(vary(1180), [1, 1.5], 0.22, 0.09);
         break;
       }
@@ -306,7 +338,7 @@ export class Sound {
         this.streakAt = now;
         this.streak = e.streak > 0 ? e.streak : this.streak + 1;
         if (!this.gap('kill', 0.06)) break;
-        this.thump(e.foe === 'samovar' ? 1 : 0.6);
+        this.thump(FOES[e.foe].boss ? 1 : 0.6);
         this.noise(0.02, 0.22, 0.22, vary(1700), { to: 250 });
         // the pitch climbs the scale while kills keep coming
         this.pluck(note(Math.min(12, this.streak), 1), 0.03, 0.1);
@@ -367,12 +399,7 @@ export class Sound {
         break;
       case 'foe-attack':
         if (!this.gap(`foe-${e.foe}`, 0.14)) break;
-        if (e.foe === 'samovar') {
-          this.partials(vary(147, 0.02), [1, 1.5, 2.76], 0.5, 0.12);
-          this.noise(0, 0.5, 0.14, 2500, { type: 'highpass', attack: 0.12 });
-        } else if (e.foe === 'dustmoth') this.noise(0, 0.14, 0.09, vary(800), { type: 'bandpass', attack: 0.05 });
-        else if (e.foe === 'matchmite') this.noise(0, 0.3, 0.12, vary(1800), { type: 'highpass', attack: 0.1 });
-        else this.tone(vary(e.foe === 'staghorn' || e.foe === 'crockback' ? 150 : 300), 0, 0.12, 0.1, { type: 'sawtooth', to: 110 });
+        this.voice(FOES[e.foe].voice, FOES[e.foe].boss ? 1.6 : 1);
         break;
       case 'pot':
         this.material('crock', 1);

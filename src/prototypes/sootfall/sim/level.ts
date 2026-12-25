@@ -208,7 +208,7 @@ function orient(shape: string[], dir: Dir, mirror: boolean): string[] {
 }
 
 /** Hand the beats this place's names and its own creatures. */
-function beatsFor(biome: Biome): Beat[] {
+function beatsFor(biome: Biome, random: () => number): Beat[] {
   const seen = { path: 0, arena: 0, rest: 0 };
   return biome.beats.map((i) => {
     const beat = { ...BEATS[i]! };
@@ -218,7 +218,12 @@ function beatsFor(biome: Biome): Beat[] {
       if (kind === 'path' || kind === 'arena' || kind === 'rest') beat.name = names[kind][seen[kind]++ % names[kind].length]!;
       else if (kind === 'start' || kind === 'boss') beat.name = names[kind];
     }
-    beat.waves = beat.waves?.map((wave) => wave.map((group) => ({ ...group, foe: biome.swap[group.foe] ?? group.foe })));
+    const local = (foe: FoeId): FoeId => {
+      if (foe === 'samovar') return biome.boss;
+      const list = [biome.swap[foe] ?? foe].flat();
+      return list[Math.floor(random() * list.length)]!;
+    };
+    beat.waves = beat.waves?.map((wave) => wave.map((group) => ({ ...group, foe: local(group.foe) })));
     return beat;
   });
 }
@@ -280,9 +285,9 @@ function lay(beats: Beat[], biome: Biome, route: Biome['route'], random: () => n
   return { placed, taken };
 }
 
-function tougher(waves: SpawnGroup[][], threat: number): SpawnGroup[][] {
+function tougher(waves: SpawnGroup[][], threat: number, biome: Biome): SpawnGroup[][] {
   if (threat < 2) return waves;
-  const upgrade: FoeId[] = ['matchmite', 'thimbler', 'dustmoth'];
+  const upgrade = biome.deep;
   return waves.map((wave, w) => {
     const out: SpawnGroup[] = [];
     for (const group of wave) {
@@ -292,7 +297,7 @@ function tougher(waves: SpawnGroup[][], threat: number): SpawnGroup[][] {
       if (swapped) out.push(g(upgrade[(w + threat) % upgrade.length]!, swapped));
     }
     // Later threats lead every last wave with an elite.
-    if (threat >= 3 && w === waves.length - 1 && !out.some((o) => o.foe === 'samovar')) out.push(g('thimbler', 1, true));
+    if (threat >= 3 && w === waves.length - 1 && !out.some((o) => o.foe === biome.boss)) out.push(g(biome.champion, 1, true));
     return out;
   });
 }
@@ -304,7 +309,7 @@ export function buildLevel(seed: number, threat: number): Level {
 
   // ---- the main route ----
   const biome = biomeAt(threat);
-  const beats = beatsFor(biome);
+  const beats = beatsFor(biome, random);
   let laid: ReturnType<typeof lay> = null;
   for (let tries = 0; tries < 60 && !laid; tries++) laid = lay(beats, biome, biome.route, random);
   // Only ever heading up or left can't get stuck for long.
@@ -496,7 +501,7 @@ export function buildLevel(seed: number, threat: number): Level {
           if (!spawns.some((s) => Math.hypot(s.x - c.x, s.z - c.z) <= spacing)) spawns.push(c);
         }
       }
-      encounters.push({ id: encounters.length, room: id, trigger, waves: tougher(beat.waves, threat), spawns, gates: ids });
+      encounters.push({ id: encounters.length, room: id, trigger, waves: tougher(beat.waves, threat, biome), spawns, gates: ids });
     }
 
     // Pots huddle against back walls, never where they'd cork a corridor.
