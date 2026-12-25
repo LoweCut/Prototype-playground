@@ -317,6 +317,7 @@
 }
 
 .sootfall__vessel--low {
+  filter: drop-shadow(0 0 5px #ff6a52);
   animation: sootfall-low 900ms var(--ease-in-out) infinite alternate;
 }
 
@@ -427,7 +428,7 @@
   display: flex;
   align-items: flex-start;
   gap: 13px;
-  padding: 14px 18px 24px;
+  padding: 14px 18px 36px;
   border: 2px solid transparent;
   translate: -50% 0;
   white-space: nowrap;
@@ -513,7 +514,8 @@
   margin-top: 3px;
   font-size: 0.75rem;
   text-align: center;
-  text-overflow: ellipsis;
+  line-height: 1;
+  white-space: normal;
 }
 
 .sootfall__ammo {
@@ -798,7 +800,7 @@
 
 .sootfall__flash {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * env(safe-area-inset-top)) 0 0;
   opacity: 0;
   background: radial-gradient(transparent 45%, rgb(190 40 20 / 0.75));
 }
@@ -986,6 +988,11 @@
   right: 0;
 }
 
+.sootfall__touch-button[data-act^='keepsake']:is(:active, .sootfall__touch-button--down) {
+  background: none;
+  filter: brightness(0.75);
+}
+
 .sootfall__touch-picture {
   display: grid;
   place-items: center;
@@ -1000,9 +1007,10 @@
 .sootfall__touch-button--keepsake1 .sootfall__touch-label,
 .sootfall__touch-button--keepsake2 .sootfall__touch-label {
   max-width: 50px;
+  max-height: 2em;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .sootfall__badge {
@@ -1928,5 +1936,45 @@ button.sootfall__tile:active {
 @container sootfall (min-width: 621px) and (max-width: 960px) and (min-height: 461px) {
   .sootfall__ui:not([data-kind='touch']) .sootfall__hud:has(.sootfall__card:not([hidden])) .sootfall__streak {
     visibility: hidden;
+  }
+}
+
+.sootfall__touch-button[data-act^='keepsake'] .sootfall__thumb {
+  width: 24px;
+  height: 24px;
+}
+
+/* On a phone, news has the middle of the screen to itself: the arrow and streak wait their turn. */
+.sootfall__ui[data-kind='touch'] .sootfall__hud:has(.sootfall__card:not([hidden]), .sootfall__room:not([hidden]), .sootfall__toast) .sootfall__arrow {
+  visibility: hidden;
+}
+
+@container sootfall (max-width: 620px) {
+  .sootfall__hud:has(.sootfall__room:not([hidden])) .sootfall__streak {
+    visibility: hidden;
+  }
+}
+
+/* Short phones: one thing at a time, so the hero stays in view. */
+@container sootfall (max-width: 620px) and (max-height: 640px) {
+  .sootfall__room {
+    padding: 8px 20px 10px;
+  }
+  .sootfall__room-name {
+    font-size: 1.125rem;
+  }
+  .sootfall__hud:has(.sootfall__room:not([hidden])) .sootfall__toasts,
+  .sootfall__toast:nth-last-child(n + 2) {
+    display: none;
+  }
+}
+
+@container sootfall (max-width: 360px) {
+  .sootfall__detail-head {
+    flex-wrap: wrap;
+  }
+  .sootfall__sheet-close {
+    order: 1;
+    width: 100%;
   }
 }
