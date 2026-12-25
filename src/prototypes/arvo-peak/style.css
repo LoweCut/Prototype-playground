@@ -102,11 +102,15 @@
   min-height: 0;
 }
 
+.arvo-peak__world,
 .arvo-peak__canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.arvo-peak__canvas {
   /* A drag surface: the page must not scroll or zoom under the gesture. */
   touch-action: none;
   cursor: crosshair;
@@ -114,6 +118,14 @@
 
 .arvo-peak__canvas:focus-visible {
   outline-offset: -3px;
+}
+
+.arvo-peak__zoom {
+  position: absolute;
+  top: 8px;
+  right: calc(8px + env(safe-area-inset-right));
+  display: grid;
+  gap: 8px;
 }
 
 .arvo-peak__toast {
