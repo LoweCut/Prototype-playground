@@ -86,7 +86,7 @@ spaces, cute painted-face characters in huge empty places, calm with unease. So:
 | Characters | `view/characters/poses.ts` (shared animation), `view/characters/hero.ts`, `view/characters/foes/*` |
 | Feel | `view/feel.ts` (hit-stop, shake), `view/camera.ts`, `view/fx.ts`, `view/render.ts` |
 | Sound | `audio.ts`, `audio/*` |
-| Interface | `ui/*`, `style.css` |
+| Interface | `ui/*`, `style.css` (tokens). `ui/craft.ts` paints every tile (lacquer, brass, bells, lanterns, paper) as `--ubc-*` properties; text is always real text |
 
 `node src/prototypes/unrung-bell/tests/run.mjs rules` checks the combat rules and plays the level with a bot;
 `… run.mjs players all 20` runs seven modelled players through it. Run both after changing numbers.

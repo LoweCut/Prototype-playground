@@ -150,6 +150,13 @@ export class Menus {
     return node;
   }
 
+  /** The bell the screen is about, painted by craft. Decoration only: the words say it too. */
+  private art(kind: 'big' | 'split' | 'ring'): HTMLElement {
+    const node = el('span', { className: `unrung-bell-art unrung-bell-art--${kind}` });
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  }
+
   private button(key: string, label: string, glyph: IconNode, run: () => void, primary = false): HTMLButtonElement {
     const node = el('button', { type: 'button', className: `unrung-bell-slip${primary ? ' unrung-bell-slip--primary' : ''}` }, icon(glyph), el('span', {}, label));
     node.dataset.key = key;
@@ -189,6 +196,7 @@ export class Menus {
     list.append(this.controlsButton(), this.library());
     return this.sheet('The Unrung Bell',
       el('header', {},
+        this.art('big'),
         el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has gone quiet'),
         el('h1', {}, 'The Unrung Bell'),
         el('p', { className: 'unrung-bell-lede' }, 'Parry until the air rings, spend the ringing, and climb.')),
@@ -197,14 +205,19 @@ export class Menus {
 
   private pause(): HTMLElement {
     const toggle = (name: 'sound' | 'shake' | 'invertY', label: string) => {
-      const mark = el('i', {}, icon(Check, 16));
-      const node = el('button', { type: 'button', className: 'unrung-bell-toggle' }, el('span', {}, label), mark);
+      // A lantern, lit or not, and the word for it; screen readers already get the pressed state.
+      const word = el('em', {}, this.state.settings[name] ? 'On' : 'Off');
+      const mark = el('i', {});
+      word.setAttribute('aria-hidden', 'true');
+      mark.setAttribute('aria-hidden', 'true');
+      const node = el('button', { type: 'button', className: 'unrung-bell-toggle' }, el('span', {}, label), word, mark);
       node.dataset.key = name;
       node.setAttribute('aria-pressed', String(this.state.settings[name]));
       node.addEventListener('click', () => {
         const on = !this.state.settings[name];
         this.state.settings[name] = on;
         node.setAttribute('aria-pressed', String(on));
+        word.textContent = on ? 'On' : 'Off';
         this.handlers.setting(name, on);
         this.handlers.press('press');
       });
@@ -295,6 +308,7 @@ export class Menus {
   private dead(): HTMLElement {
     const lost = this.data.view?.remains?.amount ?? 0;
     return this.sheet('The bell is silent',
+      this.art('split'),
       el('header', {},
         el('h2', {}, 'The bell is silent'),
         el('p', { className: 'unrung-bell-lede' }, lost > 0 ? `${lost} embers lie where you fell. Walk back for them.` : 'Wake at the last shrine and try again.')),
@@ -307,6 +321,7 @@ export class Menus {
     const view = this.data.view;
     const stat = (name: string, value: string) => el('div', {}, el('dt', {}, name), el('dd', {}, value));
     return this.sheet('The bell rings',
+      this.art('ring'),
       el('header', {},
         el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has its hours back'),
         el('h2', {}, 'The bell rings')),
