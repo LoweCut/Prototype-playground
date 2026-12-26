@@ -19,6 +19,10 @@ export class ChaseCamera {
   /** 0-1: turn aside, so the boat shows past the reeling game in the middle of the screen. */
   private lift = 0;
   private sinceLook = 9;
+  /** Set while a thumb steers. The view then comes round slowly, or "right" would keep moving and the boat would sail in circles. */
+  thumb = false;
+  /** Nobody's steering: the view can come right round behind the boat. */
+  idle = false;
   private look = new THREE.Vector3();
   private at = new THREE.Vector3();
   private from = new THREE.Vector3();
@@ -50,11 +54,14 @@ export class ChaseCamera {
     if (sender) {
       const to = wrap(Math.atan2(sender.x - boat.x, sender.z - boat.z) - this.yaw), arriving = sender.state === 'arrive';
       if (this.sinceLook > (arriving ? 0.5 : 1.4) && Math.hypot(sender.x - boat.x, sender.z - boat.z) > 9) this.yaw = wrap(this.yaw + to * ease(dt, arriving ? 0.6 : 1.3));
-    } else if (this.sinceLook > 1.4 && boat.speed > 1.5 && Math.abs(off) < 2.3) this.yaw = wrap(this.yaw + off * ease(dt, 1.9));
+    } else if (this.thumb) {
+      if (this.sinceLook > 1.4 && boat.speed > 1.5) this.yaw = wrap(this.yaw + Math.sin(off) * Math.min(1, Math.abs(off)) * 0.16 * dt);
+    } else if (this.sinceLook > 1.4 && boat.speed > 1.5 && (this.idle || Math.abs(off) < 2.3)) this.yaw = wrap(this.yaw + off * ease(dt, 1.9));
     if (this.sinceLook > 3) this.pitch *= 1 - ease(dt, 1.2);
 
     // Lead the boat a little, and lean toward a boss.
-    let tx = boat.x + boat.vx * 0.35, tz = boat.z + boat.vz * 0.35;
+    const lead = this.thumb ? 0.16 : 0.35; // it's often sailing across a narrow screen, so keep it off the edge
+    let tx = boat.x + boat.vx * lead, tz = boat.z + boat.vz * lead;
     const boss = view.enemies.find((e) => e.boss && (e.state !== 'dying' || e === sender));
     if (boss) {
       const d = Math.hypot(boss.x - tx, boss.z - tz) || 1, lean = boss === sender ? Math.min(4.5, d * 0.14) : Math.min(6, d * 0.2);

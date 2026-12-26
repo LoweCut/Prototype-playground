@@ -174,7 +174,9 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     controls.enabled = !still && atSea;
     controls.onReel = view.mode === 'fishing' ? commands.reel : null;
 
+    chase.thumb = controls.thumb;
     const input = controls.read(chase.yaw), look = controls.lookDelta();
+    chase.idle = !input.moveX && !input.moveZ;
     if (!still) {
       chase.turn(look.yaw, look.pitch);
       game.step(feel.step(dt), input);
