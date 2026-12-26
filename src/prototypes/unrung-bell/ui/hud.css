@@ -1,0 +1,451 @@
+/* ---------- HUD ---------- */
+/* Lacquer boards, bronze and rope from the world; paper only where somebody would write. Tiles are painted by craft.ts, 2 CSS px per art pixel. */
+.unrung-bell-hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.unrung-bell--menu .unrung-bell-hud { display: none; }
+.unrung-bell-hud i, .unrung-bell-hud::before, .unrung-bell-hud *::before, .unrung-bell-hud *::after,
+.unrung-bell-touch *, .unrung-bell-touch *::before, .unrung-bell-pause { image-rendering: pixelated; }
+.unrung-bell-vitals, .unrung-bell-boss, .unrung-bell-slot, .unrung-bell-embers, .unrung-bell-grab, .unrung-bell-chain,
+.unrung-bell-banner, .unrung-bell-hint, .unrung-bell-prompt, .unrung-bell-card { image-rendering: pixelated; }
+.unrung-bell-vitals {
+  position: absolute;
+  top: var(--edge-top);
+  left: var(--edge-left);
+  width: clamp(190px, 26vw, 272px);
+  padding: 2px 4px;
+  border: 6px solid transparent;
+  border-image: var(--ubc-board) 8 fill / 16px stretch;
+  color: var(--ub-pale);
+  transition: opacity var(--dur-4) var(--ease-out);
+}
+.is-quiet .unrung-bell-vitals, .is-quiet .unrung-bell-kit, .is-quiet .unrung-bell-embers { opacity: 0.85; }
+/* Meters are clipped, so painted cords and hatching keep their pixels. */
+.unrung-bell-meter { position: relative; height: 10px; background: #33251d; }
+.unrung-bell-meter i { position: absolute; inset: 0; clip-path: inset(0 var(--gone, 0%) 0 0); }
+/* Just lost: solid gilt. Can be won back: a red checker. Neither looks like cord or bare wood. */
+.unrung-bell-meter__trail { background: var(--ub-gilt); }
+.unrung-bell-meter__regain { background: repeating-conic-gradient(var(--ub-red-lit) 0 25%, #4d160d 0 50%) 0 1px / 8px 8px; }
+.unrung-bell-meter--health .unrung-bell-meter__fill { background: var(--ubc-binding) left center / 16px 10px repeat-x var(--ub-red); }
+/* The staff: grain where the binding is gone, iron at both ends. */
+.unrung-bell-meter--health { margin: 3px 13px 0; background: repeating-linear-gradient(transparent 0 2px, #5c4232 2px 4px, transparent 4px 6px) #46321f; box-shadow: 0 -2px 0 #120e14, 0 2px 0 #120e14; }
+.unrung-bell-meter--health::before, .unrung-bell-meter--health::after { content: ''; position: absolute; z-index: 1; top: -4px; width: 16px; height: 18px; background: var(--ubc-staff-l) center / 100% 100%; }
+.unrung-bell-meter--health::before { left: -13px; }
+.unrung-bell-meter--health::after { right: -13px; background-image: var(--ubc-staff-r); }
+.unrung-bell-meter--health.is-low { outline: 2px solid var(--ub-red-lit); outline-offset: 3px; animation: unrung-bell-warn 1.1s steps(2, jump-none) infinite; }
+@keyframes unrung-bell-warn { 50% { outline-color: transparent; } }
+.unrung-bell-meter--stamina { height: 4px; margin: 8px 13px 0; width: calc(82% - 26px); background: #0e0c11; box-shadow: 0 0 0 1px #4f4559; }
+.unrung-bell-meter--stamina .unrung-bell-meter__trail { background: #5d6b64; }
+.unrung-bell-meter--stamina .unrung-bell-meter__fill { background: var(--ubc-jade) left center / 12px 4px repeat-x var(--ub-jade); }
+.unrung-bell-vitals__row { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; gap: 4px; }
+.unrung-bell-qi { display: flex; flex-wrap: wrap; gap: 2px 1px; }
+.unrung-bell-qi i { width: 14px; height: 14px; background: var(--ubc-bead-off) center / 100% 100%; }
+.unrung-bell-qi i.is-full { background-image: var(--ubc-bead-on); }
+.unrung-bell-focus { display: flex; gap: 2px; }
+.unrung-bell-focus i { position: relative; width: 22px; height: 26px; background: var(--ubc-bell-off) center / 100% 100%; }
+.unrung-bell-focus b { position: absolute; inset: 0; background: var(--ubc-bell-on) center / 100% 100%; image-rendering: pixelated; clip-path: inset(var(--gone, 100%) 0 0 0); }
+/* A full bell also gets a bar under it, so it isn't told by colour alone. */
+.unrung-bell-focus i.is-full::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -3px; height: 2px; background: var(--ub-gilt); }
+/* Tools: lacquer tags, each hung from the one above. */
+.unrung-bell-kit { position: absolute; left: var(--edge-left); bottom: var(--edge-bottom); display: grid; gap: 6px; transition: opacity var(--dur-4) var(--ease-out); }
+.unrung-bell-slot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 66px 40px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 6px;
+  border: 4px solid transparent;
+  border-image: var(--ubc-tag) 5 fill / 10px stretch;
+  color: var(--ub-pale);
+  font-size: 0.8125rem;
+}
+.unrung-bell-slot::before { content: ''; position: absolute; left: 4px; bottom: calc(100% + 2px); width: 12px; height: 10px; background: var(--ubc-rope) top center / 12px 24px repeat-y; }
+.unrung-bell-slot b { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.75rem; }
+.unrung-bell-slot kbd { justify-self: end; color: var(--ub-pale); border-color: var(--ub-brass); }
+.unrung-bell-slot.is-spent { color: var(--ub-dim); border-image-source: var(--ubc-slip); }
+.unrung-bell-slot.is-spent .icon { opacity: 0.5; }
+.unrung-bell-slot.is-spent kbd { color: var(--ub-dim); border-style: dashed; }
+.unrung-bell-slot::after { content: ''; position: absolute; left: 0; bottom: -2px; height: 3px; width: calc(var(--wait, 0) * 100%); background: var(--ub-brass); }
+.unrung-bell-embers {
+  position: absolute;
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px 0 2px;
+  border: 4px solid transparent;
+  border-image: var(--ubc-tag) 5 fill / 10px stretch;
+  color: var(--ub-pale);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.unrung-bell-embers__lantern { width: 22px; height: 30px; margin-block: -2px; background: var(--ubc-lantern-on) center / 100% 100%; }
+.unrung-bell-embers span:last-child:not(:empty) { color: var(--ub-gilt); font-weight: 700; }
+.unrung-bell-embers span:last-child:empty { display: none; }
+.unrung-bell-hud[data-device='touch'] .unrung-bell-kit { display: none; }
+.unrung-bell-hud[data-device='touch'] .unrung-bell-embers { bottom: auto; right: auto; left: var(--edge-left); top: calc(var(--edge-top) + 76px); min-height: 0; border-width: 2px; }
+.unrung-bell-hud[data-device='touch'] .unrung-bell-embers__lantern { width: 16px; height: 22px; }
+/* Marks in the world */
+.unrung-bell-marks, .unrung-bell-marks > * { position: absolute; top: 0; left: 0; }
+.unrung-bell-lock::before { content: ''; position: absolute; width: 22px; height: 22px; margin: -11px; background: var(--ubc-lock) center / 100% 100%; }
+.unrung-bell-lock.is-open::before { width: 33px; height: 33px; margin: -17px; outline: 2px solid var(--ub-gilt); box-shadow: 0 0 0 4px var(--ub-lacquer); }
+.unrung-bell-tag > * { position: absolute; left: -28px; }
+.unrung-bell-tag div { top: -8px; width: 52px; height: 4px; border: 2px solid var(--ub-lacquer); outline: 1px solid var(--ub-brass); background: #46321f; }
+.unrung-bell-tag i { display: block; height: 100%; background: var(--ub-red-lit); transform-origin: left; }
+.unrung-bell-tag.is-open div, .unrung-bell-tag.is-fatal div { outline: 2px solid var(--ub-gilt); height: 6px; top: -10px; }
+.unrung-bell-tag b { top: -38px; left: -30px; width: 60px; font: 700 0.75rem/1.4 var(--ub-sans); text-align: center; }
+/* Open is a gilt slip with dark words; Down is bigger and vermilion. */
+.unrung-bell-tag b:not(:empty) { left: -23px; width: 46px; background: var(--ub-gilt); color: var(--ub-ink); border: 2px solid var(--ub-lacquer); }
+.unrung-bell-tag.is-fatal b:not(:empty) { left: -27px; width: 54px; top: -40px; background: var(--ub-red); color: var(--ub-pale); outline: 2px solid var(--ub-pale); font-size: 0.875rem; }
+/* Aiming: brass corners that close in as the shot charges. */
+.unrung-bell-reticle { position: absolute; left: 50%; top: 50%; }
+.unrung-bell-reticle i {
+  --c: var(--ub-pale);
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  background:
+    linear-gradient(var(--c) 0 0) left top / 10px 3px, linear-gradient(var(--c) 0 0) left top / 3px 10px,
+    linear-gradient(var(--c) 0 0) right top / 10px 3px, linear-gradient(var(--c) 0 0) right top / 3px 10px,
+    linear-gradient(var(--c) 0 0) left bottom / 10px 3px, linear-gradient(var(--c) 0 0) left bottom / 3px 10px,
+    linear-gradient(var(--c) 0 0) right bottom / 10px 3px, linear-gradient(var(--c) 0 0) right bottom / 3px 10px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(1px 1px 0 var(--ub-ink)) drop-shadow(-1px -1px 0 var(--ub-ink));
+  transform: scale(calc(1.6 - 0.6 * var(--charge, 0)));
+}
+.unrung-bell-reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -3px; border: 1px solid var(--ub-ink); background: #fff; }
+.unrung-bell-reticle.is-full i { --c: var(--ub-qi); transform: none; outline: 2px solid var(--ub-qi); outline-offset: 2px; }
+.unrung-bell-reticle span { position: absolute; top: 30px; transform: translateX(-50%); padding: 2px 8px; background: var(--ub-lacquer); border: 1px solid var(--ub-brass); color: var(--ub-pale); font-size: 0.75rem; white-space: nowrap; }
+/* Bottom centre: hint, prompt, boss */
+.unrung-bell-low {
+  position: absolute;
+  left: 50%;
+  bottom: var(--edge-bottom);
+  width: min(540px, 100% - 520px);
+  min-width: 280px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+/* Talismans: torn paper with the bell seal. */
+.unrung-bell-hint, .unrung-bell-prompt {
+  max-width: 100%;
+  padding: 1px 6px 3px;
+  border: 6px solid transparent;
+  border-image: var(--ubc-paper) 8 fill / 16px stretch;
+  color: var(--ub-ink);
+  font: italic 0.9375rem/1.35 var(--ub-serif);
+  text-align: center;
+  text-wrap: balance;
+}
+.unrung-bell-hint::before, .unrung-bell-prompt::before { content: ''; display: inline-block; width: 24px; height: 24px; margin-right: 8px; vertical-align: middle; background: var(--ubc-stamp) center / 100% 100%; }
+.unrung-bell-hint { opacity: 0; transform: translateY(6px); transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out); }
+.unrung-bell-hint.is-on { opacity: 1; transform: none; }
+.unrung-bell-hint:empty { display: none; }
+.unrung-bell-prompt { display: flex; align-items: center; gap: 10px; font-style: normal; }
+.unrung-bell-prompt::before { margin: 0; flex: none; }
+.unrung-bell-prompt kbd { font-size: 0.8125rem; color: var(--ub-ink); border-color: var(--ub-ink); }
+/* The boss: a bronze beam on a lacquer board. */
+.unrung-bell-boss { width: 100%; padding: 0 6px 1px; border: 6px solid transparent; border-image: var(--ubc-board) 8 fill / 16px stretch; color: var(--ub-pale); }
+.unrung-bell-boss__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 10px; min-height: 24px; margin-bottom: 3px; }
+.unrung-bell-boss__name { font: 1.0625rem/1.2 var(--ub-serif); letter-spacing: 0.04em; }
+.unrung-bell-boss__state { margin-right: 4px; padding: 1px 8px; font-size: 0.75rem; font-weight: 700; color: var(--ub-red-lit); }
+.unrung-bell-boss__state:empty { display: none; }
+.unrung-bell-boss .unrung-bell-meter--health { height: 10px; margin: 2px 20px; background: #2c3a31; box-shadow: 0 -3px 0 var(--ub-bronze), 0 3px 0 var(--ub-bronze); }
+.unrung-bell-boss .unrung-bell-meter--health::before, .unrung-bell-boss .unrung-bell-meter--health::after { top: -6px; width: 24px; height: 22px; background-image: var(--ubc-beam-l); }
+.unrung-bell-boss .unrung-bell-meter--health::before { left: -21px; }
+.unrung-bell-boss .unrung-bell-meter--health::after { right: -21px; background-image: var(--ubc-beam-r); }
+/* Poise: a crack of light opening from the middle of the beam. */
+.unrung-bell-boss .unrung-bell-meter--poise {
+  height: 6px;
+  margin: 7px auto 0;
+  width: 60%;
+  background: none;
+  clip-path: polygon(0 33%, 8% 33%, 8% 0, 17% 0, 17% 50%, 31% 50%, 31% 17%, 44% 17%, 44% 67%, 58% 67%, 58% 0, 66% 0, 66% 50%, 82% 50%, 82% 17%, 91% 17%, 91% 50%, 100% 50%, 100% 83%, 82% 83%, 82% 100%, 66% 100%, 58% 100%, 44% 100%, 31% 83%, 17% 83%, 8% 67%, 0 67%);
+}
+.unrung-bell-boss .unrung-bell-meter--poise i { clip-path: inset(0 calc(var(--gone, 0%) / 2)); }
+.unrung-bell-boss .unrung-bell-meter--poise .unrung-bell-meter__fill { background: #fff3cf; }
+.unrung-bell-boss .unrung-bell-meter--poise .unrung-bell-meter__trail { background: var(--ub-brass); }
+.unrung-bell-boss .unrung-bell-meter--poise .unrung-bell-meter__regain { display: none; }
+.unrung-bell-boss.is-open .unrung-bell-meter--poise, .unrung-bell-boss.is-fatal .unrung-bell-meter--poise { width: 100%; height: 8px; }
+/* The cue to act: the whole board is framed and the words become a plate. */
+.unrung-bell-boss.is-open { outline: 4px solid var(--ub-gilt); box-shadow: 0 0 0 6px var(--ub-lacquer); }
+.unrung-bell-boss.is-fatal { outline: 4px solid var(--ub-red); box-shadow: 0 0 0 6px var(--ub-pale), 0 0 0 8px var(--ub-lacquer); }
+.unrung-bell-boss:is(.is-open, .is-fatal) .unrung-bell-boss__state { font-size: 0.875rem; }
+.unrung-bell-boss.is-open .unrung-bell-boss__state { background: var(--ub-gilt); color: var(--ub-ink); }
+.unrung-bell-boss.is-fatal .unrung-bell-boss__state { background: var(--ub-red); color: #fff; outline: 2px solid var(--ub-pale); text-transform: uppercase; letter-spacing: 0.04em; animation: unrung-bell-strike 700ms var(--ease-in-out) infinite; }
+@keyframes unrung-bell-strike { 50% { scale: 1.08; } }
+/* Chain of parries: a rack of five chime bells, small to large. */
+.unrung-bell-chain {
+  position: absolute;
+  left: calc(50% + 88px);
+  top: 38%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 2px;
+  border: 4px solid transparent;
+  border-image: var(--ubc-tag) 5 fill / 10px stretch;
+  color: var(--ub-gilt);
+  opacity: 0;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+.unrung-bell-chain.is-on { opacity: 1; }
+.unrung-bell-chain__notes { display: flex; align-items: flex-start; gap: 2px; height: 33px; border-top: 3px solid var(--ub-brass); }
+.unrung-bell-chain__notes i { --w: 11px; position: relative; width: var(--w); height: calc(var(--w) * 13 / 11); margin-top: 3px; background: var(--ubc-bell-off) center / 100% 100%; }
+.unrung-bell-chain__notes i::before { content: ''; position: absolute; left: calc(50% - 1px); bottom: 100%; width: 2px; height: 3px; background: var(--ub-rope); }
+.unrung-bell-chain__notes i:nth-child(2) { --w: 13px; }
+.unrung-bell-chain__notes i:nth-child(3) { --w: 16px; }
+.unrung-bell-chain__notes i:nth-child(4) { --w: 19px; }
+.unrung-bell-chain__notes i:nth-child(5) { --w: 22px; }
+.unrung-bell-chain__notes i.is-rung { background-image: var(--ubc-bell-on); }
+/* A struck bell also shows its clapper: not colour alone. */
+.unrung-bell-chain__notes i.is-rung::after { content: ''; position: absolute; left: calc(50% - 2px); top: 100%; width: 4px; height: 4px; background: var(--ub-gilt); }
+.unrung-bell-chain b { font: italic 1.625rem/1 var(--ub-serif); min-width: 1.2em; font-variant-numeric: tabular-nums; }
+.unrung-bell-chain.is-pop b { animation: unrung-bell-pop 260ms var(--ease-out); }
+.unrung-bell-focus.is-pop { animation: unrung-bell-pop 260ms var(--ease-out); }
+.unrung-bell-hud .is-empty { animation: unrung-bell-no 260ms var(--ease-in-out); }
+/* Names: a signboard on two ropes. */
+.unrung-bell-banner {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: max-content;
+  min-width: min(440px, 100% - 32px);
+  max-width: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 24px 6px;
+  border: 8px solid transparent;
+  border-image: var(--ubc-board) 8 fill / 16px stretch;
+  color: var(--ub-gilt);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  translate: -50% -8px;
+  transition: opacity var(--dur-4) var(--ease-out), translate var(--dur-4) var(--ease-out), visibility var(--dur-4);
+}
+.unrung-bell-banner.is-on { opacity: 1; visibility: visible; translate: -50% 0; }
+.unrung-bell-banner::before, .unrung-bell-banner::after { content: ''; position: absolute; bottom: calc(100% + 8px); width: 12px; height: 36px; background: var(--ubc-rope) center bottom / 12px 24px repeat-y; }
+.unrung-bell-banner::before { left: 36px; }
+.unrung-bell-banner::after { right: 36px; }
+.unrung-bell-banner strong { font: 400 clamp(1.5rem, 1rem + 3vw, 2.75rem)/1.2 var(--ub-serif); letter-spacing: 0.08em; text-wrap: balance; text-shadow: 2px 2px 0 #000; }
+.unrung-bell-banner small { font: italic 0.9375rem/1.4 var(--ub-serif); color: var(--ub-dim); }
+.unrung-bell-banner small:empty { display: none; }
+.unrung-bell-banner[data-kind='death'] strong { color: var(--ub-red-lit); }
+/* Pickups: a written slip of paper. */
+.unrung-bell-card {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  width: min(360px, 100% - 32px);
+  padding: 6px 42px 10px 8px;
+  border: 10px solid transparent;
+  border-image: var(--ubc-paper) 8 fill / 16px stretch;
+  color: var(--ub-ink);
+  pointer-events: auto;
+  animation: unrung-bell-in var(--dur-3) var(--ease-out);
+}
+.unrung-bell-card::after { content: ''; position: absolute; right: 6px; bottom: 2px; width: 24px; height: 24px; background: var(--ubc-stamp) center / 100% 100%; }
+.unrung-bell-card h2 { font: 1.125rem/1.3 var(--ub-serif); margin-bottom: 6px; }
+.unrung-bell-card p { font: 0.9375rem/1.5 var(--ub-serif); }
+.unrung-bell-card__close { position: absolute; top: -6px; right: -4px; display: grid; place-items: center; width: var(--tap-lg); height: var(--tap-lg); border: 0; background: transparent; color: var(--ub-ink); cursor: pointer; }
+.unrung-bell-card__close:active { background: rgb(34 30 46 / 0.18); transform: scale(0.96); }
+.unrung-bell-hud .unrung-bell-card__close:focus-visible { outline: 2px solid var(--ub-ink); outline-offset: -4px; }
+/* A name or a card takes the floor; the rest waits its turn. */
+.unrung-bell-low { transition: opacity var(--dur-3) var(--ease-out); }
+.unrung-bell-hud:has(.unrung-bell-banner.is-on) .unrung-bell-low { opacity: 0; }
+.unrung-bell-hud:has(.unrung-bell-card:not([hidden])) :is(.unrung-bell-hint, .unrung-bell-banner[data-kind='area']) { visibility: hidden; }
+/* On a phone there's only room for one of them. */
+.unrung-bell-hud[data-device='touch']:has(.unrung-bell-card:not([hidden])) .unrung-bell-banner { visibility: hidden; }
+.unrung-bell-grab { position: absolute; left: 50%; top: var(--edge-top); transform: translateX(-50%); padding: 3px 12px; border: 4px solid transparent; border-image: var(--ubc-tag) 5 fill / 10px stretch; color: var(--ub-pale); font-size: 0.875rem; white-space: nowrap; }
+.unrung-bell-hud.is-over :is(.unrung-bell-kit, .unrung-bell-embers, .unrung-bell-low, .unrung-bell-marks, .unrung-bell-chain, .unrung-bell-vitals) { visibility: hidden; }
+/* ---------- Pause, always to hand ---------- */
+.unrung-bell-pause {
+  position: absolute;
+  top: var(--edge-top);
+  right: var(--edge-right);
+  width: var(--tap-lg);
+  height: var(--tap-lg);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 4px solid transparent;
+  border-image: var(--ubc-tag) 5 fill / 10px stretch;
+  background: transparent;
+  color: var(--ub-pale);
+  cursor: pointer;
+  touch-action: none;
+}
+@media (hover: hover) {
+  .unrung-bell-pause:hover { border-image-source: var(--ubc-slip); color: var(--ub-gilt); }
+  .unrung-bell-card__close:hover { background: rgb(34 30 46 / 0.1); }
+}
+.unrung-bell-pause:active { border-image-source: var(--ubc-red-down); transform: scale(0.96); }
+/* Ink alone vanishes on lacquer and pale alone on snow: wear both. */
+.unrung-bell .unrung-bell-pause:focus-visible, .unrung-bell .unrung-bell-btn:focus-visible { outline: 2px solid var(--ub-pale); outline-offset: 2px; box-shadow: 0 0 0 6px var(--ub-ink); }
+/* ---------- Touch ---------- */
+.unrung-bell-touch { position: absolute; inset: 0; pointer-events: none; }
+.unrung-bell-stick {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  translate: calc(env(safe-area-inset-left) + 76px) calc(-96px - env(safe-area-inset-bottom));
+  width: 0;
+  height: 0;
+}
+.unrung-bell-stick.is-held { top: 0; translate: none; }
+/* A studded drum hoop. */
+.unrung-bell-stick::before {
+  content: '';
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  margin: -58px;
+  border: 2px solid var(--ub-brass);
+  outline: 2px solid var(--ub-lacquer);
+  border-radius: 50%;
+  --stud: var(--ub-pale) 0 0;
+  background:
+    linear-gradient(var(--stud)) 50% 4px / 6px 6px, linear-gradient(var(--stud)) 50% calc(100% - 4px) / 6px 6px,
+    linear-gradient(var(--stud)) 4px 50% / 6px 6px, linear-gradient(var(--stud)) calc(100% - 4px) 50% / 6px 6px,
+    rgb(28 23 32 / 0.34);
+  background-repeat: no-repeat;
+}
+.unrung-bell-stick.is-sprint::before { border: 5px solid var(--ub-red); margin: -61px; }
+.unrung-bell-stick__knob { position: absolute; width: 40px; height: 40px; margin: -20px; background: var(--ubc-drum) center / 100% 100%; }
+.unrung-bell-stick.is-held .unrung-bell-stick__knob { background-image: var(--ubc-drum-down); }
+.unrung-bell-stick span { position: absolute; transform: translate(-50%, -50%); color: var(--ub-pale); font-size: 0.6875rem; font-weight: 650; }
+.unrung-bell-stick.is-held span { opacity: 0; }
+/* Drumheads. */
+.unrung-bell-btn {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ubc-drum) center / 100% 100%;
+  color: var(--ub-pale);
+  font: 650 0.6875rem/1.15 var(--ub-sans);
+  text-shadow: 1px 1px 0 #000;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  isolation: isolate;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.unrung-bell-btn--parry { background-image: var(--ubc-drum-gilt); color: var(--ub-gilt); }
+.unrung-bell-btn.is-held, .unrung-bell-btn:active { background-image: var(--ubc-drum-down); color: var(--ub-gilt); transform: scale(0.94); }
+.unrung-bell-btn__note:empty { display: none; }
+.unrung-bell-btn__note { font-weight: 600; font-size: 0.625rem; font-variant-numeric: tabular-nums; }
+/* Spent: greyed hide and a broken ring. */
+.unrung-bell-btn.is-spent { color: var(--ub-dim); }
+.unrung-bell-btn.is-spent::before { content: ''; position: absolute; inset: 5px; border: 2px dashed var(--ub-dim); border-radius: inherit; background: rgb(96 92 102 / 0.35); z-index: -1; }
+.unrung-bell-btn.is-spent .icon { opacity: 0.55; }
+.unrung-bell-cluster { position: absolute; right: calc(env(safe-area-inset-right) + 8px); bottom: calc(env(safe-area-inset-bottom) + 8px); width: 0; height: 0; }
+.unrung-bell-btn--big { width: 80px; height: 80px; font-size: 0.8125rem; }
+.unrung-bell-btn--mid { width: 62px; height: 62px; }
+.unrung-bell-btn--strike { right: 0; bottom: 70px; }
+.unrung-bell-btn--parry { right: 88px; bottom: 26px; }
+.unrung-bell-btn--heavy { right: 9px; bottom: 0; }
+.unrung-bell-btn--dodge { right: 100px; bottom: 114px; }
+.unrung-bell-btn--shoot { right: 20px; bottom: 158px; }
+.unrung-bell-row {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 8px);
+  bottom: calc(env(safe-area-inset-bottom) + 236px);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* The small row are lacquer tags, so their pixels stay square. */
+.unrung-bell-btn--small { position: relative; width: 50px; height: 50px; font-size: 0.625rem; border: 4px solid transparent; border-radius: 0; background: none; border-image: var(--ubc-tag) 5 fill / 10px stretch; }
+.unrung-bell-btn--small.is-held, .unrung-bell-btn--small:active { background: none; border-image-source: var(--ubc-red-down); }
+.unrung-bell-btn--small.is-spent { border-image-source: var(--ubc-slip); }
+.unrung-bell-btn--small.is-spent::before { inset: -1px; }
+.unrung-bell-btn--small[aria-pressed='true'] { border-image-source: var(--ubc-red); }
+.unrung-bell-btn--small[aria-pressed='true']::after { content: ''; position: absolute; top: -8px; width: 8px; height: 8px; background: var(--ub-gilt); outline: 2px solid var(--ub-lacquer); rotate: 45deg; }
+.unrung-bell-btn--small .icon { width: 15px; height: 15px; }
+.unrung-bell-btn--small .unrung-bell-btn__note { font-size: 0.5625rem; line-height: 1; }
+/* The contextual button is a paper talisman, like the prompt it stands in for. */
+.unrung-bell-btn--interact {
+  right: calc(env(safe-area-inset-right) + 8px);
+  bottom: calc(env(safe-area-inset-bottom) + 298px);
+  flex-direction: row;
+  gap: 8px;
+  min-height: 48px;
+  max-width: calc(100% - 16px);
+  padding: 2px 12px;
+  border: 6px solid transparent;
+  border-radius: 0;
+  border-image: var(--ubc-paper) 8 fill / 16px stretch;
+  background: none;
+  color: var(--ub-ink);
+  font: 0.9375rem/1.2 var(--ub-serif);
+  text-shadow: none;
+  image-rendering: pixelated;
+  animation: unrung-bell-in var(--dur-3) var(--ease-out);
+}
+.unrung-bell-btn--interact.is-held, .unrung-bell-btn--interact:active { background: none; color: var(--ub-red); }
+.unrung-bell-btn--interact::after { content: ''; flex: none; width: 24px; height: 24px; background: var(--ubc-stamp) center / 100% 100%; }
+.unrung-bell-sheet__body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 3px; margin: -3px; }
+.unrung-bell-sheet__body > * { flex: none; }
+/* ---------- Narrow and short screens ---------- */
+/* Wide screens: the bottom centre fits between the kit and the embers. */
+@media (max-width: 899px) {
+  .unrung-bell-low { width: min(460px, 100% - 32px); bottom: calc(var(--edge-bottom) + 130px); min-width: 0; }
+}
+/* Touch keeps the thumbs' half clear: boss and hints go up top. */
+.unrung-bell-hud[data-device='touch'] .unrung-bell-low {
+  top: calc(var(--edge-top) + 112px);
+  bottom: auto;
+  width: min(460px, 100% - 24px);
+  min-width: 0;
+  flex-direction: column-reverse;
+}
+.unrung-bell-hud[data-device='touch'] .unrung-bell-banner { top: 30%; }
+.unrung-bell-hud[data-device='touch'] .unrung-bell-chain { left: auto; right: var(--edge-right); top: calc(var(--edge-top) + 56px); }
+.unrung-bell-hud[data-device='touch'] .unrung-bell-card { top: calc(var(--edge-top) + 100px); z-index: 1; }
+/* A narrow window with a keyboard: keep the pill and the embers off the meters and the kit. */
+@media (max-width: 420px) {
+  .unrung-bell-grab { top: calc(var(--edge-top) + 90px); }
+  .unrung-bell-hud:not([data-device='touch']) .unrung-bell-embers { bottom: auto; top: calc(var(--edge-top) + var(--tap-lg) + 6px); }
+}
+@media (max-width: 359px) {
+  .unrung-bell-row { gap: 6px; }
+  .unrung-bell-btn--small { width: 46px; height: 46px; }
+  .unrung-bell-vitals { width: 190px; }
+}
+/* Short upright phones: the boss and hint have to clear the thumb buttons. */
+@media (orientation: portrait) and (max-height: 640px) {
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-embers { left: auto; right: var(--edge-right); top: calc(var(--edge-top) + var(--tap-lg) + 4px); }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-embers__word { display: none; }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-low { top: calc(var(--edge-top) + 82px); gap: 4px; }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-chain { top: calc(var(--edge-top) + 148px); }
+  .unrung-bell-hud[data-device='touch']:has(.unrung-bell-chain.is-on) .unrung-bell-hint { visibility: hidden; }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-hint { padding: 0; border-width: 4px; font-size: 0.8125rem; }
+  .unrung-bell-boss { padding-block: 0; border-width: 4px; }
+  .unrung-bell-boss__head { min-height: 20px; margin-bottom: 1px; }
+  .unrung-bell-boss__name { font-size: 0.875rem; }
+  .unrung-bell-boss__state { font-size: 0.6875rem; }
+}
+/* Landscape phones: the small row drops beside the cluster; menus go two-up. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .unrung-bell-row { right: calc(env(safe-area-inset-right) + 196px); bottom: calc(env(safe-area-inset-bottom) + 8px); gap: 6px; }
+  .unrung-bell-btn--small { width: 46px; height: 46px; }
+  .unrung-bell-btn--interact { right: calc(env(safe-area-inset-right) + 196px); bottom: calc(env(safe-area-inset-bottom) + 64px); max-width: 45%; }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-low { top: var(--edge-top); width: min(400px, 100% - 460px); min-width: 240px; left: calc(50% + 30px); }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-card { top: var(--edge-top); }
+  .unrung-bell-hud[data-device='touch'] .unrung-bell-banner { top: 24%; }
+  .unrung-bell-banner { padding-block: 6px; }
+}

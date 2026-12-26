@@ -1,5 +1,5 @@
 /** Everything drawn over the fight: meters, marks, prompts, teaching hints and cards. It reads the view, never writes. */
-import { Flame, FlaskRound, Ghost, Hand, X } from 'lucide';
+import { FlaskRound, Ghost, Hand, X } from 'lucide';
 import type * as THREE from 'three';
 import { Vector3 } from 'three';
 import { el } from '../../../lib/dom';
@@ -37,15 +37,15 @@ class Meter {
     this.hold -= dt;
     if (value >= this.ghost) this.ghost = value;
     else if (this.hold <= 0) this.ghost = Math.max(value, this.ghost - dt * 0.7);
-    this.scale(0, this.fill, value);
-    this.scale(1, this.regain, Math.min(1, value + regain));
-    this.scale(2, this.trail, this.ghost);
+    this.clip(0, this.fill, value);
+    this.clip(1, this.regain, Math.min(1, value + regain));
+    this.clip(2, this.trail, this.ghost);
   }
-  private scale(i: number, node: HTMLElement, v: number): void {
+  private clip(i: number, node: HTMLElement, v: number): void {
     const q = Math.round(Math.max(0, Math.min(1, v)) * 500) / 500;
     if (this.drawn[i] === q) return;
     this.drawn[i] = q;
-    node.style.transform = `scaleX(${q})`;
+    node.style.setProperty('--gone', `${Math.round((1 - q) * 1000) / 10}%`);
   }
 }
 
@@ -125,7 +125,7 @@ export class Hud {
     this.focus.setAttribute('role', 'img');
     this.vitals.append(this.health.node, this.stamina.node, el('div', { className: 'unrung-bell-vitals__row' }, this.qi, this.focus));
     this.kit.append(this.gourd.node, this.tool.node, this.still.node, this.spirit.node);
-    this.embers.append(icon(Flame, 14), this.embersCount, el('span', { className: 'unrung-bell-embers__word' }, 'embers'), this.embersGain);
+    this.embers.append(el('i', { className: 'unrung-bell-embers__lantern' }), this.embersCount, el('span', { className: 'unrung-bell-embers__word' }, 'embers'), this.embersGain);
     this.boss.append(el('div', { className: 'unrung-bell-boss__head' }, this.bossName, this.bossState), this.bossHealth.node, this.bossPoise.node);
     this.prompt.append(this.promptKey, this.promptLabel);
     this.low.append(this.hint, this.prompt, this.boss);
@@ -168,8 +168,10 @@ export class Hud {
     for (let i = 0; i < 3; i++) {
       const bead = this.focus.children[i] as HTMLElement;
       const part = Math.round(Math.max(0, Math.min(1, hero.focus - i)) * 20) / 20;
-      attr(bead, 'data-part', String(part));
-      (bead.firstElementChild as HTMLElement).style.transform = `scaleY(${part})`;
+      if (bead.dataset.part !== String(part)) {
+        bead.dataset.part = String(part);
+        (bead.firstElementChild as HTMLElement).style.setProperty('--gone', `${Math.round((1 - part) * 100)}%`);
+      }
       bead.classList.toggle('is-full', part >= 1);
     }
     attr(this.focus, 'aria-label', `Focus ${Math.floor(hero.focus)} of 3`);

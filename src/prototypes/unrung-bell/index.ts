@@ -5,7 +5,10 @@ import { Sound } from './audio';
 import { load, store } from './save';
 import { createGame } from './sim/game';
 import css from './style.css?inline';
+import hudCss from './ui/hud.css?inline';
+import menusCss from './ui/menus.css?inline';
 import type { Game, GameEvent, GameView, Input, ViewPart } from './types';
+import { craft } from './ui/craft';
 import { Hud } from './ui/hud';
 import { Controls } from './ui/input';
 import { Menus } from './ui/menus';
@@ -22,10 +25,11 @@ import { WorldView } from './view/world';
 const LAST_LOOK = { dead: 2.4, won: 7 };
 
 export function mount(stage: HTMLElement, { signal }: MountContext): () => void {
-  useStyles(css, signal);
+  useStyles(`${css}\n${hudCss}\n${menusCss}`, signal);
   const canvas = el('canvas', { className: 'unrung-bell-canvas' });
   const root = el('div', { className: 'unrung-bell' }, canvas);
   stage.append(root);
+  craft(root, signal);
 
   const saved = load();
   const keep = () => store(saved);
