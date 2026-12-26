@@ -843,6 +843,11 @@
   background: var(--df-chip);
 }
 
+/* A thumb that slides off a button mustn't start a scroll, which would cancel the touch. */
+.deepfreight-hud button {
+  touch-action: none;
+}
+
 .deepfreight-stick {
   position: absolute;
   top: -60px;
@@ -852,6 +857,25 @@
   background: rgb(16 28 49 / 0.35);
   box-shadow: inset 0 0 0 4px rgb(255 238 213 / 0.6);
   pointer-events: none;
+}
+/* Waiting, above the scrip and freight. Held, it's wherever the thumb came down. */
+.deepfreight-stick:not(.is-held) {
+  top: auto;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  left: calc(20px + env(safe-area-inset-left));
+  opacity: 0.6;
+}
+.deepfreight:has(.deepfreight-traywrap.is-open) .deepfreight-stick:not(.is-held) {
+  visibility: hidden;
+}
+/* No height above them on a phone held sideways: beside the freight, over the hull. */
+@media (max-height: 480px) {
+  .deepfreight-stick:not(.is-held) {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    left: calc(236px + env(safe-area-inset-left));
+    scale: 0.75;
+    transform-origin: 0 100%;
+  }
 }
 .deepfreight-stick__knob {
   position: absolute;

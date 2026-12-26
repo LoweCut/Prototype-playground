@@ -205,7 +205,7 @@ export class Menus {
     const list = el('dl', { className: 'deepfreight-help' });
     for (const [term, text] of HELP) list.append(el('dt', {}, term), el('dd', {}, text));
     const keys = el('ul', { className: 'deepfreight-keys' }, ...KEYS.map(([key, what]) => el('li', {}, Object.assign(keycap(key), { ariaHidden: null }), ` ${what}`)));
-    const touch = el('p', { className: 'deepfreight-touchhelp' }, icon(Smartphone, 18), 'Left thumb sails. Right thumb looks about and does the pressing.');
+    const touch = el('p', { className: 'deepfreight-touchhelp' }, icon(Smartphone, 18), 'Drag anywhere to sail. The other thumb looks about and does the pressing.');
     return { body: this.dialog('How to play', 'in six easy regrets', list, keys, touch, back), focus: back };
   }
 

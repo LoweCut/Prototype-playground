@@ -38,7 +38,7 @@ const mmss = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(
 export const threatName = (threat: number): string => THREAT_NAMES[Math.min(THREAT_NAMES.length - 1, Math.floor(threat) - 1)] ?? THREAT_NAMES[0]!;
 
 const HINTS: { id: string; key: string; touch: string }[] = [
-  { id: 'sail', key: 'WASD to sail. Drag to look about.', touch: 'Drag on the left to sail, on the right to look.' },
+  { id: 'sail', key: 'WASD to sail. Drag to look about.', touch: 'Drag anywhere to sail. A second thumb looks about.' },
   { id: 'fish', key: 'Stop by a ripple and press E to fish.', touch: 'Stop by a ripple, then tap Fish.' },
   { id: 'sell', key: 'Sell your fish at the dock.', touch: 'Sell your fish at the dock.' },
   { id: 'pod', key: 'Spend scrip on a pod. Finders keepers.', touch: 'Spend scrip on a pod. Finders keepers.' },

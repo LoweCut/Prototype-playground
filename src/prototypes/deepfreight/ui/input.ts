@@ -18,6 +18,15 @@ const MOVES: Record<string, readonly [number, number]> = {
 };
 const PAD = { interact: 0, ability: 2, hold: 3, boost: 7, pause: 9 };
 
+/** None where a page isn't allowed to ask, as in some embedded browsers. */
+function gamepads(): (Gamepad | null)[] {
+  try {
+    return [...(navigator.getGamepads?.() ?? [])];
+  } catch {
+    return [];
+  }
+}
+
 /** Screen-space steering (right, up) to world space. The camera looks along (sin yaw, cos yaw), so its right is (-cos yaw, sin yaw). */
 export function steer(right: number, up: number, yaw: number): { moveX: number; moveZ: number } {
   const s = Math.sin(yaw), c = Math.cos(yaw);
@@ -34,15 +43,19 @@ export class Controls {
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
   private drag = { id: -1, x: 0, y: 0 };
+  /** The latest finger down, and the button under it. */
+  private press: { id: number; x: number; y: number; button: HTMLButtonElement | null } = { id: -1, x: 0, y: 0, button: null };
+  /** A button whose next real click has been dealt with already. */
+  private muted: { button: HTMLButtonElement | null; until: number } = { button: null, until: 0 };
   private look = { yaw: 0, pitch: 0 };
   private boostPointer = -1;
   private pad: boolean[] = [];
   private padLook = { x: 0, y: 0 };
   private lastLook = performance.now();
   private base = el('div', { className: 'deepfreight-stick', hidden: true }, el('div', { className: 'deepfreight-stick__knob' }));
+  private knob = this.base.firstElementChild as HTMLElement;
 
   constructor(private stage: HTMLElement, private canvas: HTMLCanvasElement, private actions: ControlActions, signal: AbortSignal) {
-    const knob = this.base.firstElementChild as HTMLElement;
     this.base.setAttribute('aria-hidden', 'true');
     stage.append(this.base, this.boostButton);
     this.setTouch(matchMedia('(pointer: coarse)').matches);
@@ -56,29 +69,32 @@ export class Controls {
     on(window, 'pointerdown', (event) => this.setTouch(event.pointerType !== 'mouse'));
 
     on(canvas, 'contextmenu', (event) => event.preventDefault());
-    on(canvas, 'pointerdown', (event) => {
+    // Some phones scroll, zoom or cancel a drag in spite of `touch-action`.
+    for (const type of ['touchstart', 'touchmove'] as const) canvas.addEventListener(type, (event) => { if (this.enabled && event.cancelable) event.preventDefault(); }, { signal, passive: false });
+    on(stage, 'pointerdown', (event) => {
       if (!this.enabled) return;
-      if (document.activeElement instanceof HTMLElement && stage.contains(document.activeElement)) document.activeElement.blur();
-      if (this.onReel) return this.onReel();
-      const at = canvas.getBoundingClientRect();
-      const x = event.clientX - at.left, y = event.clientY - at.top;
-      if (event.pointerType !== 'mouse' && x < at.width / 2 && this.stick.id < 0) {
-        this.stick = { id: event.pointerId, x, y, dx: 0, dy: 0 };
-        this.base.style.transform = `translate(${x}px, ${y}px)`;
-        knob.style.transform = '';
-        this.base.hidden = false;
-      } else if (this.drag.id < 0) this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      else return;
-      canvas.setPointerCapture(event.pointerId);
+      // The first finger down is the only one: whatever was held before got lost (a call, a system swipe).
+      if (event.pointerType !== 'mouse' && event.isPrimary) this.letGo();
+      const pressed = (event.target as Element).closest?.('button') ?? null;
+      this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, button: pressed };
+      if (event.target === canvas) this.begin(event);
     });
-    on(canvas, 'pointermove', (event) => {
+    on(window, 'pointermove', (event) => {
+      const { press } = this;
+      // The freight button lies where a thumb rests: dragging from it steers.
+      if (this.enabled && !this.onReel && event.pointerId === press.id && press.button?.matches('.deepfreight-traytoggle') && event.pointerType !== 'mouse'
+        && this.stick.id < 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+        this.muted = { button: press.button, until: performance.now() + 1e4 };
+        press.button = null;
+        this.takeStick(event.pointerId, press.x, press.y);
+      }
       if (event.pointerId === this.stick.id) {
         const at = canvas.getBoundingClientRect(), s = this.stick;
         s.dx = event.clientX - at.left - s.x;
         s.dy = event.clientY - at.top - s.y;
         const length = Math.hypot(s.dx, s.dy);
         if (length > STICK) (s.dx *= STICK / length), (s.dy *= STICK / length);
-        knob.style.transform = `translate(${s.dx}px, ${s.dy}px)`;
+        this.knob.style.transform = `translate(${s.dx}px, ${s.dy}px)`;
       } else if (event.pointerId === this.drag.id) {
         const speed = event.pointerType === 'mouse' ? 0.0045 : 0.0075;
         this.look.yaw -= (event.clientX - this.drag.x) * speed;
@@ -87,25 +103,62 @@ export class Controls {
         this.drag.y = event.clientY;
       }
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      on(canvas, type, (event) => {
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      on(window, type, (event) => {
         if (event.pointerId === this.stick.id) this.dropStick();
         if (event.pointerId === this.drag.id) this.drag.id = -1;
-      });
-      on(this.boostButton, type, (event) => {
         if (event.pointerId === this.boostPointer) this.holdBoost(-1);
+        if (this.muted.until > performance.now() + 500) this.muted.until = performance.now() + 500;
+        // Phones make no click of a second finger's tap, so buttons would be dead while the first one steers.
+        const { button } = this.press;
+        if (type !== 'pointerup' || event.pointerId !== this.press.id || !button || button === this.boostButton || event.pointerType === 'mouse' || event.isPrimary || !this.enabled) return;
+        const box = button.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return;
+        button.click();
+        this.muted = { button, until: performance.now() + 500 };
       });
     }
+    // The browser's own click after one of the above would press twice.
+    stage.addEventListener('click', (event) => {
+      if (!event.isTrusted || performance.now() > this.muted.until || !this.muted.button?.contains(event.target as Node)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { signal, capture: true });
     on(this.boostButton, 'pointerdown', (event) => {
       if (this.boostPointer >= 0) return;
       this.holdBoost(event.pointerId);
-      this.boostButton.setPointerCapture(event.pointerId);
     });
     on(this.boostButton, 'contextmenu', (event) => event.preventDefault());
   }
 
+  /** A finger or mouse button on the sea. */
+  private begin(event: PointerEvent): void {
+    const { stage, canvas, stick, drag } = this;
+    if (document.activeElement instanceof HTMLElement && stage.contains(document.activeElement)) document.activeElement.blur();
+    if (this.onReel) return this.onReel();
+    const id = event.pointerId, x = event.clientX, y = event.clientY, left = (at: number) => at < canvas.clientWidth / 2;
+    // The first finger sails, wherever it lands. The next looks about, unless the two came down the wrong way round.
+    if (event.pointerType === 'mouse') this.drag = { id, x, y };
+    else if (stick.id < 0) this.takeStick(id, x, y);
+    else if (drag.id < 0 && left(x) && !left(stick.x)) {
+      this.drag = { id: stick.id, x: stick.x + stick.dx, y: stick.y + stick.dy };
+      this.takeStick(id, x, y);
+    } else if (drag.id < 0) this.drag = { id, x, y };
+    // Keeps a mouse drag going outside the window. Touches don't need it, and it throws if the finger is already up.
+    if (event.pointerType === 'mouse') canvas.setPointerCapture(id);
+  }
+  private takeStick(id: number, clientX: number, clientY: number): void {
+    const at = this.canvas.getBoundingClientRect(), x = clientX - at.left, y = clientY - at.top;
+    this.stick = { id, x, y, dx: 0, dy: 0 };
+    this.base.style.transform = `translate(${x}px, ${y}px)`;
+    this.knob.style.transform = '';
+    this.base.classList.add('is-held');
+  }
+
   /** Once a frame. Also polls the gamepad and fires its buttons. */
   read(cameraYaw: number): Input {
+    // On touch the float waits where a thumb would look for it.
+    this.base.hidden = !this.enabled || !!this.onReel || !this.stage.classList.contains('is-touch');
     let right = 0, up = 0;
     let boost = this.boostPointer >= 0 || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     for (const code of this.keys) {
@@ -114,7 +167,7 @@ export class Controls {
     }
     if (this.stick.id >= 0) (right += this.stick.dx / STICK), (up -= this.stick.dy / STICK);
 
-    const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
+    const pad = gamepads().find((p) => p?.connected && p.mapping === 'standard');
     this.padLook.x = this.padLook.y = 0;
     if (pad) {
       const axis = (i: number) => {
@@ -152,11 +205,15 @@ export class Controls {
   /** Let go of everything: call it when a menu or panel opens. */
   reset(): void {
     this.keys.clear();
+    if (this.drag.id >= 0 && this.canvas.hasPointerCapture(this.drag.id)) this.canvas.releasePointerCapture(this.drag.id);
+    this.letGo();
+    this.base.hidden = true;
+    this.look = { yaw: 0, pitch: 0 };
+  }
+  private letGo(): void {
     this.dropStick();
     this.holdBoost(-1);
-    if (this.drag.id >= 0 && this.canvas.hasPointerCapture(this.drag.id)) this.canvas.releasePointerCapture(this.drag.id);
-    this.drag.id = -1;
-    this.look = { yaw: 0, pitch: 0 };
+    this.drag.id = this.press.id = -1;
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -188,7 +245,8 @@ export class Controls {
   }
   private dropStick(): void {
     this.stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
-    this.base.hidden = true;
+    this.base.style.transform = this.knob.style.transform = '';
+    this.base.classList.remove('is-held');
   }
   private holdBoost(id: number): void {
     this.boostPointer = id;
