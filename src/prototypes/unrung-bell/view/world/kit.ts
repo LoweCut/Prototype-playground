@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { inkShader } from '../ink';
 import { paint } from '../style';
 
-export type Surface = 'plain' | 'glow' | 'concrete' | 'earth' | 'tiles' | 'planks';
+export type Surface = 'plain' | 'glow' | 'lava' | 'concrete' | 'earth' | 'tiles' | 'planks';
 
 /** A repeatable 0-1 stream, so the mountain is the same every visit. */
 export function seeded(seed: number): () => number {
@@ -102,6 +102,24 @@ export function scenery<T extends THREE.Material>(material: T, sway = 0): T {
   return material;
 }
 
+/** Unlit falls of molten rock: bright tongues sliding down a sheet. Vertex colour gives the heat. */
+function molten(): THREE.Material {
+  const material = scenery(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const base = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    shader.fragmentShader = `uniform float uClock;\n${shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float across = (vAt.x + vAt.z) * 2.1;
+        float run = vAt.y * 0.55 + uClock * 2.0;
+        float tongue = sin(across + sin(run * 0.7) * 1.3) + sin(run * 1.9 + across * 0.6);
+        diffuseColor.rgb *= 0.55 + 0.45 * step(-0.35, tongue) + 0.55 * step(1.15, tongue);
+      }`)}`;
+  };
+  material.customProgramCacheKey = () => 'lava';
+  return material;
+}
+
 export class Kit {
   private surfaces = new Map<Surface, THREE.Material>();
   private owned: { dispose(): void }[] = [];
@@ -111,12 +129,13 @@ export class Kit {
   material(surface: Surface): THREE.Material {
     let m = this.surfaces.get(surface);
     if (!m) {
-      if (surface === 'glow') m = new THREE.MeshBasicMaterial({ vertexColors: true });
+      if (surface === 'lava') m = molten();
+      else if (surface === 'glow') m = scenery(new THREE.MeshBasicMaterial({ vertexColors: true }));
       else {
         const map = surface === 'plain' ? null : this.own(textures[surface]());
-        m = new THREE.MeshLambertMaterial({ vertexColors: true, map, flatShading: true, side: THREE.DoubleSide });
+        m = scenery(new THREE.MeshLambertMaterial({ vertexColors: true, map, flatShading: true, side: THREE.DoubleSide }));
       }
-      this.surfaces.set(surface, this.own(scenery(m)));
+      this.surfaces.set(surface, this.own(m));
     }
     return m;
   }
@@ -188,7 +207,7 @@ export class Builder {
       for (const g of list) g.dispose();
       const mesh = new THREE.Mesh(kit.own(merged), kit.material(surface));
       mesh.matrixAutoUpdate = false;
-      mesh.castShadow = mesh.receiveShadow = surface !== 'glow';
+      mesh.castShadow = mesh.receiveShadow = surface !== 'glow' && surface !== 'lava';
       into.add(mesh);
     }
     this.lists.clear();
