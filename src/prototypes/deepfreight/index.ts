@@ -125,6 +125,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     finish();
   }, { signal });
 
+  // `?check` in the address shows what the phone is sending, for when something works everywhere but there.
+  const check = new URLSearchParams(location.search).has('check') ? el('pre', { className: 'deepfreight-check' }) : null;
+  let fps = 60;
+  if (check) root.append(check);
+
   function begin(captain: CaptainId, stage = 0): void {
     game = createGame({ seed: newSeed(), captain, stage });
     shown = game.view;
@@ -165,7 +170,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
 
   function loop(now: number): void {
     frame = requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // Up to a fifth of a second is caught up on, so a slow phone gets a choppy sea and not a slow boat.
+    const dt = Math.max(0, Math.min(0.2, (now - last) / 1000));
     last = now;
     looped += dt;
     const view = playing ? game.view : shown;
@@ -222,6 +228,12 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       panels.update(view, dt);
     }
     sound.update(view, dt);
+    if (check) {
+      fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+      const { boat: b } = view;
+      check.textContent = `Check ${Math.round(fps)} fps · ${view.mode}${still ? ' held' : ''} · ${root.clientWidth}×${root.clientHeight}\n${controls.report}\n`
+        + `steer ${input.moveX.toFixed(2)}, ${input.moveZ.toFixed(2)} · speed ${b.speed.toFixed(1)} · at ${b.x.toFixed(0)}, ${b.z.toFixed(0)}\n${navigator.userAgent}`;
+    }
   }
 
   const resize = new ResizeObserver(() => pixel.resize(root.clientWidth, root.clientHeight));

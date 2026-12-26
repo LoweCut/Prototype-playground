@@ -3,6 +3,7 @@ import { el } from '../lib/dom';
 import { icon } from '../lib/icon';
 import { libraryLink } from '../lib/library';
 import './shell.css';
+import { keepUpToDate } from './update';
 import type { PrototypeMeta, PrototypeModule } from './types';
 
 const SITE = 'Prototype playground';
@@ -154,3 +155,4 @@ window.addEventListener('hashchange', () => {
   app.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
 });
 route();
+if (import.meta.env.PROD) keepUpToDate();
