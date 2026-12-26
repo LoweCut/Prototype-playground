@@ -143,6 +143,8 @@ export const RECIPES: Record<string, Recipe> = {
   drink: make(-21, 1.1, (o) => { for (const [at, f] of [[0.1, 300], [0.36, 340], [0.62, 390]] as const) { partial(o, f, 1, 0.045, { at, to: f * 1.8, glide: 0.05, attack: 0.01 }); noise(o, 0.07, 0.4, 0.02, 700, { at }); } noise(o, 0.35, 0.35, 0.1, 1400, { at: 0.72, type: 'band', q: 1, attack: 0.1 }); }, 2),
   empty: make(-27, 0.25, (o) => { wood(o, 150, 1); wood(o, 126, 0.8, 0.09); }, 1),
   tick: make(-31, 0.08, (o) => wood(o, 900, 1, 0, 0.012), 2),
+  // The beat before a blow lands: one dry clack, unlike any tell.
+  cue: make(-22, 0.1, (o) => { wood(o, 1500, 1, 0, 0.016); noise(o, 0.02, 0.5, 0.004, 3800, { type: 'band', q: 2 }); }, 2),
   tool: make(-26, 0.2, (o) => { wood(o, 420, 0.8); wood(o, 640, 0.7, 0.06); }, 1),
   ready: make(-23, 0.45, (o) => { wood(o, note(17), 0.7, 0, 0.09); partial(o, note(17) * 2.01, 0.3, 0.1); }, 1),
   focus: make(-24, 0.7, (o) => { partial(o, note(5), 0.8, 0.22, { to: note(10), glide: 0.15, attack: 0.08 }); noise(o, 0.5, 0.4, 0.16, 500, { type: 'band', q: 2, to: 2500, attack: 0.15 }); }, 1),

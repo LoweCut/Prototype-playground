@@ -1,6 +1,7 @@
 import type { ActionView, FoeKind, FoeState, Level, SpawnSpec, Vec } from '../../types';
 import type { Foe, HitOnFoe, World } from '../ports';
 import type { KindSpec, Move, Strung } from './data';
+import { FATAL } from '../tuning';
 
 const HERO_RADIUS = 0.35;
 /** No turning this close to the blow, so a late step aside is honest. */
@@ -57,6 +58,7 @@ export class Enemy implements Foe {
   private flinches = 0;
   private wasParried = false;
   private seized = false;
+  private returning = false;
   private pendingShift = false;
   private drinkSeen = false;
   private slideX = 0; private slideZ = 0; private slide = 0;
@@ -252,9 +254,14 @@ export class Enemy implements Foe {
   private roam(dt: number, world: World, dist: number, bearing: number): void {
     const hero = world.hero;
     const away = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
-    if (!this.boss && (away > 28 || dist > 30)) {
+    // Once it has given up it goes all the way back, or it would dither at the edge of its leash.
+    if (!this.boss && (away > 28 || dist > 30)) this.returning = true;
+    if (this.returning && (away < 1 || (dist < 8 && away < 20))) {
+      this.returning = false;
+      if (away < 1 && dist >= 8) { this.awake = false; this.health = this.maxHealth; this.poise = 0; this.set('idle'); return; }
+    }
+    if (this.returning) {
       const hx = this.home.x - this.pos.x, hz = this.home.z - this.pos.z;
-      if (away < 1) { this.awake = false; this.health = this.maxHealth; this.poise = 0; this.set('idle'); return; }
       this.turn(Math.atan2(hx, hz), 6, dt);
       this.walk(hx / away, hz / away, this.spec.speed, dt, world);
       return;
@@ -365,7 +372,7 @@ export class Enemy implements Foe {
     if (this.flying.length && Math.min(...mine) < Math.max(...this.flying) + 0.4) return false;
     for (const other of world.foes) {
       if (other === this || !(other instanceof Enemy)) continue;
-      for (const list of [other.planned, other.flying]) if (list.some((t) => mine.some((m) => Math.abs(m - t) < 0.3))) return false;
+      for (const list of [other.planned, other.flying]) if (list.some((t) => mine.some((m) => Math.abs(m - t) < 0.34))) return false;
     }
     return true;
   }
@@ -544,9 +551,12 @@ export class Enemy implements Foe {
 
   hit(hit: HitOnFoe, world: World): number {
     if (!this.alive() || this.state === 'shift' || this.state === 'intro') return 0;
+    // The veil works both ways: a boss can't be worn down from outside its arena.
+    const a = this.arena, hero = world.hero.pos;
+    if (a && Math.hypot(hero.x - a.x, hero.z - a.z) > a.radius + 0.5) return 0;
     const fatal = hit.how === 'fatal';
     let damage = hit.damage;
-    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * 0.25) : Math.max(damage, this.health);
+    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * FATAL.boss) : Math.max(damage, this.health);
     damage = Math.min(damage, this.health);
     this.health -= damage;
     this.sinceDamage = 0;

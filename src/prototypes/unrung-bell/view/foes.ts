@@ -1,6 +1,6 @@
 /** Every foe's body: made, pooled, placed, animated and marked with what state it's in. */
 import * as THREE from 'three';
-import type { FoeKind, FoeView, GameEvent, GameView, ViewPart } from '../types';
+import type { ActionView, FoeKind, FoeView, GameEvent, GameView, ViewPart } from '../types';
 import { paint } from './style';
 import { abbot } from './characters/foes/abbot';
 import { belleater } from './characters/foes/belleater';
@@ -10,12 +10,12 @@ import { drummer } from './characters/foes/drummer';
 import { general } from './characters/foes/general';
 import { howler } from './characters/foes/howler';
 import { lantern } from './characters/foes/lantern';
-import { Animator, type PoseInput } from './characters/poses';
+import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
 
 const MAKE: Record<FoeKind, () => Body> = { howler, lantern, crane, drummer, general, abbot, belleater };
 const FAR = 55, NEAR = 30;
-const PALE = new THREE.Color('#dfe6f5'), RED = new THREE.Color(FURY), WHITE = new THREE.Color('#ffffff');
+const PALE = new THREE.Color('#dfe6f5'), DUSK = new THREE.Color('#ffc9a0'), SLATE = new THREE.Color('#2a3358'), EMBER = new THREE.Color('#ff9a3c'), RED = new THREE.Color(FURY), WHITE = new THREE.Color('#ffffff');
 const SCRAPS = 220;
 
 interface Slot {
@@ -76,6 +76,8 @@ export class FoeBodies implements ViewPart {
   private pose = {} as Pose;
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
+  private probe = new THREE.Vector3();
+  private shove = {} as ActionView;
   private matrix = new THREE.Matrix4();
   private quat = new THREE.Quaternion();
   private scale = new THREE.Vector3();
@@ -248,6 +250,8 @@ export class FoeBodies implements ViewPart {
         input.time = foe.time;
         input.length = foe.length;
         input.action = action;
+        // The Abbot's robe hides his legs: his shove is read off the censer staff instead.
+        if (foe.kind === 'abbot' && action?.anim === 'kick') input.action = Object.assign(this.shove, action, { anim: 'thrust' as const });
         input.lookYaw = 0;
         if (state === 'move') input.lookYaw = THREE.MathUtils.clamp(wrap(Math.atan2(view.hero.pos.x - foe.pos.x, view.hero.pos.z - foe.pos.z) - foe.yaw), -1, 1);
         if (state === 'dying') {
@@ -283,16 +287,28 @@ export class FoeBodies implements ViewPart {
       }
     }
     group.updateWorldMatrix(true, true);
+    this.reachFor(slot, foe, view);
 
     // How it's marked.
     slot.flash = Math.max(0, slot.flash - dt);
     const winding = action !== null && action.phase === 'windup';
     const fury = !!action?.fury && action.phase !== 'recover';
-    tint.uFlash.value = glowTint.uFlash.value = weaponTint.uFlash.value = slot.flash > 0 ? 0.85 : 0;
+    tint.uFlash.value = glowTint.uFlash.value = weaponTint.uFlash.value = slot.flash > 0 ? (slot.flash > 0.09 ? 0.45 : 0.7) : 0;
     tint.uHeld.value = glowTint.uHeld.value = weaponTint.uHeld.value = still ? 0.9 : 0;
     tint.uDissolve.value = glowTint.uDissolve.value = weaponTint.uDissolve.value = dissolve;
     outline.visible = false;
-    tint.uRim.value = glowTint.uRim.value = weaponTint.uRim.value = 0;
+    // Dark foes stand on dark ground in the temple and by night: a pale edge and a little lift part them from it.
+    const night = view.area === 'temple' || view.area === 'lake';
+    tint.uRimColor.value.copy(view.area === 'temple' ? DUSK : PALE);
+    tint.uRim.value = night ? 0.5 : 0.25;
+    tint.uLift.value = night ? 0.35 : 0.08;
+    weaponTint.uLift.value = tint.uLift.value;
+    glowTint.uRim.value = 0;
+    // A paper bird against a white sky needs the opposite: a dark edge.
+    if (foe.kind === 'crane' && view.area === 'stairs') { tint.uRimColor.value.copy(SLATE); tint.uRim.value = 0.9; tint.uLift.value = 0; }
+    // The weapon whitens as the blow is drawn back, so the thing that will hit is the thing you watch.
+    weaponTint.uRimColor.value.copy(PALE);
+    weaponTint.uRim.value = winding && !still ? 0.25 + action.k * 0.9 : night ? 0.3 : 0;
     if (fury) {
       tint.uRimColor.value.copy(RED);
       glowTint.uRimColor.value.copy(RED);
@@ -312,20 +328,22 @@ export class FoeBodies implements ViewPart {
     const since = winding ? action.k * action.duration : 9;
     const glint = slot.glint;
     const pop = action?.fury ? 0.42 : 0.24;
-    glint.visible = winding && (since < pop || action!.fury) && !still;
+    glint.visible = winding && !still;
     if (glint.visible) {
       body.tip.getWorldPosition(glint.position);
       const t = Math.min(1, since / pop);
       const burst = this.reduced ? 0.7 : Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.1));
-      const s = action!.fury ? (since < pop ? 0.55 + burst * 0.85 : 0.6) : 0.18 + burst * 0.5;
-      glint.scale.setScalar(s * Math.max(1, size));
+      const s = action!.fury ? (since < pop ? 0.55 + burst * 0.85 : 0.6) : since < pop ? 0.18 + burst * 0.5 : 0.16 + action!.k * 0.12;
+      // A shot or a spell has no weapon to watch, so its light swells instead.
+      const cast = action!.anim === 'shoot' || action!.anim === 'throw' || action!.anim === 'cast';
+      glint.scale.setScalar((cast ? 0.25 + action!.k * action!.k * 0.75 : s) * Math.max(1, size));
       const material = glint.material as THREE.SpriteMaterial;
-      material.color.copy(action!.fury ? RED : WHITE);
+      material.color.copy(action!.fury ? RED : cast ? EMBER : WHITE);
       material.rotation = this.reduced ? 0 : t * 0.8;
     }
 
     // Ribbon behind a swing.
-    const swinging = action !== null && action.phase === 'active' && action.reach > 0 && !still;
+    const swinging = action !== null && action.reach > 0 && !still && (action.phase === 'active' || (action.phase === 'windup' && (1 - action.k) * action.duration < swingLead(action)));
     slot.trail.setColor(action?.fury ? FURY : '#cfd6ff');
     body.base.getWorldPosition(this.v1);
     body.tip.getWorldPosition(this.v2);
@@ -335,6 +353,41 @@ export class FoeBodies implements ViewPart {
     const shade = body.shade * size * Math.max(0.4, 1 - high * 0.13) * (1 - dissolve);
     slot.shadow.position.set(foe.pos.x, ground + 0.025, foe.pos.z);
     slot.shadow.scale.setScalar(shade);
+  }
+
+  /**
+   * The sim's blow is a circle and an arc; the pose is only a swing. Lean the whole body into it, so whatever
+   * strikes arrives on the hero the moment the blow lands.
+   */
+  private reachFor(slot: Slot, foe: FoeView, view: GameView): void {
+    const action = foe.action;
+    if (!action || action.reach <= 0 || foe.state !== 'strike') return;
+    const lead = swingLead(action), left = (1 - action.k) * action.duration;
+    let weight = 0;
+    if (action.phase === 'windup') weight = THREE.MathUtils.clamp(1 - left / (lead * 1.8), 0, 1);
+    else if (action.phase === 'active') weight = action.anim === 'charge' ? 1 : 1 - THREE.MathUtils.smoothstep(action.k, 0.4, 1);
+    if (weight <= 0) return;
+    const hero = view.hero.pos, { body } = slot, { group } = body;
+    const dx = hero.x - foe.pos.x, dz = hero.z - foe.pos.z, far = Math.hypot(dx, dz);
+    if (far > action.reach + 1.2 || far < 0.2) return;
+    const a = this.v1, b = this.v2;
+    if (action.anim === 'kick' && foe.kind !== 'abbot') { body.bone('footR').getWorldPosition(a); b.copy(a); }
+    else { body.base.getWorldPosition(a); body.tip.getWorldPosition(b); }
+    // The part of the weapon nearest the hero, favouring its business end.
+    let best = 1e9, px = 0, pz = 0;
+    for (let i = 3; i <= 10; i++) {
+      this.probe.lerpVectors(a, b, i / 10);
+      const d = Math.hypot(this.probe.x - hero.x, this.probe.z - hero.z) + (10 - i) * 0.04;
+      if (d < best) { best = d; px = this.probe.x - foe.pos.x; pz = this.probe.z - foe.pos.z; }
+    }
+    const out = Math.hypot(px, pz);
+    const turn = out > 0.3 ? THREE.MathUtils.clamp(wrap(Math.atan2(dx, dz) - Math.atan2(px, pz)), -0.8, 0.8) : 0;
+    // Never so far that the body itself runs the hero over.
+    const step = THREE.MathUtils.clamp(far - out, -0.6, Math.max(0, far - foe.radius * 0.8 - 0.3));
+    group.rotation.y += turn * weight;
+    group.position.x += (dx / far) * step * weight;
+    group.position.z += (dz / far) * step * weight;
+    group.updateWorldMatrix(true, true);
   }
 
   private line(outline: THREE.SkinnedMesh, width: { value: number }, colour: THREE.Color, w: number): void {

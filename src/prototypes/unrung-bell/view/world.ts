@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { GameEvent, GameView, Level, ViewPart } from '../types';
 import { buildGround } from './world/ground';
-import { Builder, clock, Kit, wobble } from './world/kit';
+import { Builder, clock, Kit, sight, wobble } from './world/kit';
 import { Live } from './world/live';
 import { buildProps, type Stalk } from './world/props';
 import { Sky } from './world/sky';
@@ -20,6 +20,8 @@ export class WorldView implements ViewPart {
   private sky: Sky;
   private live: Live;
   private chunks = new Map<number, Chunk>();
+  /** 0-1: the sky warming once the bell has rung. */
+  private dawn = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(level: Level, scene: THREE.Scene) {
@@ -108,7 +110,9 @@ export class WorldView implements ViewPart {
     const calm = this.calm.matches;
     clock.value = calm ? 0 : time;
     const hero = view.hero.pos;
-    this.sky.update(hero);
+    sight.value.set(hero.x, hero.y, hero.z);
+    this.dawn = view.mode === 'won' ? Math.min(1, this.dawn + dt / 5.5) : 0;
+    this.sky.update(hero, this.dawn);
     const reach = this.sky.far + 8;
     for (const c of this.chunks.values()) c.group.visible = Math.abs(c.mid - hero.z) < reach + SPAN / 2;
     this.live.update(view, dt, time, reach, calm);

@@ -21,8 +21,8 @@ const gLeap = move('leap', 'leap', 0.85, 3.0, 20, { force: 0.7, push: 1.5, lunge
 const gSpin = move('wheel', 'spin', 0.55, 3.0, 15, { arc: Math.PI, push: 1 });
 
 export const general: KindSpec = {
-  name: 'The Threadbare General', health: 900, radius: 0.55, height: 2.1, head: 0.26, worth: 500, boss: true, light: false,
-  speed: 3.6, range: 3.0, poiseMul: 0.65,
+  name: 'The Threadbare General', health: 2300, radius: 0.55, height: 2.1, head: 0.26, worth: 500, boss: true, light: false,
+  speed: 3.6, range: 3.0, poiseMul: 0.4,
   strings: [
     string('pair', 0, 4.5, 3, 1.3, [step(gL, 0.25), step(gRq)]),
     string('reap', 0, 4.5, 3, 1.6, [step(gR, 0.18), step(gLq, 0.18), step(gHeld)]),
@@ -39,29 +39,29 @@ export const general: KindSpec = {
 
 // ---- The Faceless Abbot: beads to send back, ground to keep off, a short censer staff up close.
 
-const beads = (at: number[]): Volley => ({ kind: 'bead', speed: 9, damage: 11, radius: 0.22, homing: 1.1, force: 0.3, at });
+const beads = (at: number[]): Volley => ({ kind: 'bead', speed: 9, damage: 14, radius: 0.22, homing: 1.1, force: 0.3, at });
 const volley = (name: string, windup: number, at: number[]) => move(name, 'cast', windup, 0, 0, { active: at[at.length - 1]! + 0.2, volley: beads(at) });
 const aThree = volley('threeAndOne', 0.8, [0, 0.45, 0.9, 1.75]);
 const aPairs = volley('pairs', 0.75, [0, 0.35, 1.25, 1.6]);
 const aTwo = volley('parting', 0.55, [0, 0.55]);
 const aSeven = volley('seven', 0.9, [0, 0.36, 0.72, 1.5, 1.86, 2.22, 3.1]);
 const aFive = volley('five', 0.8, [0, 0.5, 1.0, 1.5, 2.45]);
-const aR = move('censerR', 'slashR', 0.65, 3.0, 16, { lunge: lunge(1.6, 0.25) });
-const aL = move('censerL', 'slashL', 0.45, 3.0, 16, { lunge: lunge(1.6) });
-const aChop = move('censerDrop', 'overhead', 1.0, 3.2, 24, { force: 0.8, down: true, lunge: lunge(2, 0.25) });
-const aWheel = move('censerWheel', 'spin', 0.5, 3.0, 17, { arc: Math.PI, push: 1.5 });
-const aPoke = move('censerPoke', 'thrust', 0.9, 3.5, 20, { arc: 0.6, lunge: lunge(2.5, 0.25) });
-const ash: GroundSpec = { kind: 'ash', where: 'self', radius: 3.0, warn: 1.0, life: 2.5, damage: 8 };
-const aAsh = move('ashSleeve', 'sweep', 0.65, 3.0, 14, { arc: 1.8, push: 2, ground: [ash] });
-const aFire = move('pyre', 'cast', 0.9, 0, 0, { active: 0.3, ground: [{ kind: 'fire', where: 'hero', radius: 1.6, warn: 1.0, life: 2, damage: 16, extra: 3 }] });
-const aShove = move('shove', 'kick', 0.55, 2.4, 10, { push: 3 });
+const aR = move('censerR', 'slashR', 0.65, 3.0, 22, { lunge: lunge(1.6, 0.25) });
+const aL = move('censerL', 'slashL', 0.45, 3.0, 22, { lunge: lunge(1.6) });
+const aChop = move('censerDrop', 'overhead', 1.0, 3.2, 31, { force: 0.8, down: true, lunge: lunge(2, 0.25) });
+const aWheel = move('censerWheel', 'spin', 0.5, 3.0, 23, { arc: Math.PI, push: 1.5 });
+const aPoke = move('censerPoke', 'thrust', 0.9, 3.5, 26, { arc: 0.6, lunge: lunge(2.5, 0.25) });
+const ash: GroundSpec = { kind: 'ash', where: 'self', radius: 3.0, warn: 1.0, life: 2.5, damage: 11 };
+const aAsh = move('ashSleeve', 'sweep', 0.65, 3.0, 17, { arc: 1.8, push: 2, ground: [ash] });
+const aFire = move('pyre', 'cast', 0.9, 0, 0, { active: 0.3, ground: [{ kind: 'fire', where: 'hero', radius: 1.6, warn: 1.0, life: 2, damage: 22, extra: 3 }] });
+const aShove = move('shove', 'kick', 0.55, 2.4, 13, { push: 3 });
 const aBlinkIn = move('veilIn', 'cast', 0.55, 0, 0, { active: 0.15, blink: 3.0 });
 const aBlinkOut = move('veilOut', 'cast', 0.45, 0, 0, { active: 0.15, blink: 9 });
-const aGrab = move('embrace', 'grab', 1.1, 2.8, 34, { fury: true, force: 1, down: true, arc: 0.8, lunge: lunge(5, 0.3) });
+const aGrab = move('embrace', 'grab', 1.1, 2.8, 44, { fury: true, force: 1, down: true, arc: 0.8, lunge: lunge(5, 0.3) });
 
 export const abbot: KindSpec = {
-  name: 'The Faceless Abbot', health: 1100, radius: 0.7, height: 3.0, head: 0.34, worth: 700, boss: true, light: false,
-  speed: 2.6, range: 6, poiseMul: 0.6,
+  name: 'The Faceless Abbot', health: 2900, radius: 0.7, height: 3.0, head: 0.34, worth: 700, boss: true, light: false,
+  speed: 2.6, range: 6, poiseMul: 0.45,
   strings: [
     string('threeAndOne', 4, 30, 3, 1.5, [step(aThree)], { phase: 1, punish: true }),
     string('pairs', 3.5, 30, 2.5, 1.5, [step(aPairs)]),
@@ -79,25 +79,25 @@ export const abbot: KindSpec = {
 
 // ---- Old Bell-Eater: weight first, then the cracked bell's long rhythms.
 
-const bR = move('pawR', 'slashR', 0.75, 3.6, 18, { push: 1, lunge: lunge(2.0, 0.28) });
-const bL = move('pawL', 'slashL', 0.48, 3.6, 18, { push: 1, lunge: lunge(2.0, 0.25) });
-const bRq = move('quickPawR', 'slashR', 0.42, 3.6, 16, { lunge: lunge(1.8, 0.22) });
-const bLq = move('quickPawL', 'slashL', 0.42, 3.6, 16, { lunge: lunge(1.8, 0.22) });
-const bChop = move('hammer', 'overhead', 0.8, 3.6, 22, { force: 0.6, lunge: lunge(1.8, 0.28) });
-const bSlam = move('heldSlam', 'slam', 1.1, 3.8, 28, { force: 0.9, down: true, lunge: lunge(2.5, 0.3), ground: [wave(8, 0.45, 16)] });
-const bSweep = move('lowSweep', 'sweep', 0.5, 3.8, 18, { arc: 2.0, lunge: lunge(1.6, 0.25) });
-const bPounce = move('pounce', 'leap', 1.0, 3.4, 24, { force: 0.8, down: true, arc: 1.6, lunge: lunge(14, 0.6, 2.5), ground: [wave(7, 0.25, 14)] });
-const bSpin = move('roll', 'spin', 0.65, 3.6, 18, { arc: Math.PI, push: 2 });
-const bToll = move('toll', 'roar', 1.0, 0, 0, { active: 1.0, ground: [wave(11, 0, 16), wave(11, 0.85, 16)] });
-const disc = (at: number[]): Volley => ({ kind: 'ring', speed: 10, damage: 16, radius: 0.5, homing: 0.5, force: 0.4, at });
+const bR = move('pawR', 'slashR', 0.75, 3.6, 23, { push: 1, lunge: lunge(2.0, 0.28) });
+const bL = move('pawL', 'slashL', 0.48, 3.6, 23, { push: 1, lunge: lunge(2.0, 0.25) });
+const bRq = move('quickPawR', 'slashR', 0.42, 3.6, 22, { lunge: lunge(1.8, 0.22) });
+const bLq = move('quickPawL', 'slashL', 0.42, 3.6, 22, { lunge: lunge(1.8, 0.22) });
+const bChop = move('hammer', 'overhead', 0.8, 3.6, 28, { force: 0.6, lunge: lunge(1.8, 0.28) });
+const bSlam = move('heldSlam', 'slam', 1.1, 3.8, 35, { force: 0.9, down: true, lunge: lunge(2.5, 0.3), ground: [wave(8, 0.45, 22)] });
+const bSweep = move('lowSweep', 'sweep', 0.5, 3.8, 23, { arc: 2.0, lunge: lunge(1.6, 0.25) });
+const bPounce = move('pounce', 'leap', 1.0, 3.4, 31, { force: 0.8, down: true, arc: 1.6, lunge: lunge(14, 0.6, 2.5), ground: [wave(7, 0.25, 18)] });
+const bSpin = move('roll', 'spin', 0.65, 3.6, 23, { arc: Math.PI, push: 2 });
+const bToll = move('toll', 'roar', 1.0, 0, 0, { active: 1.0, ground: [wave(11, 0, 22), wave(11, 0.85, 22)] });
+const disc = (at: number[]): Volley => ({ kind: 'ring', speed: 10, damage: 22, radius: 0.5, homing: 0.5, force: 0.4, at });
 const discs = (name: string, windup: number, at: number[]) => move(name, 'throw', windup, 0, 0, { active: at[at.length - 1]! + 0.2, volley: disc(at) });
 const bDiscs = discs('discs', 0.85, [0, 0.6, 1.7]);
 const bCarillon = discs('carillon', 0.95, [0, 0.45, 0.9, 1.35, 2.4]);
-const bCharge = move('charge', 'charge', 1.15, 2.6, 34, { fury: true, force: 1, down: true, arc: 1.2, active: 0.8, rush: 14, push: 3 });
-const bRedSlam = move('knell', 'slam', 1.1, 3.9, 34, { fury: true, force: 1, down: true, lunge: lunge(3, 0.3), ground: [wave(9, 0.5, 16)] });
+const bCharge = move('charge', 'charge', 1.15, 2.6, 42, { fury: true, force: 1, down: true, arc: 1.2, active: 0.8, rush: 14, push: 3 });
+const bRedSlam = move('knell', 'slam', 1.1, 3.9, 42, { fury: true, force: 1, down: true, lunge: lunge(3, 0.3), ground: [wave(9, 0.5, 22)] });
 
 export const belleater: KindSpec = {
-  name: 'Old Bell-Eater', health: 1750, radius: 1.3, height: 3.6, head: 0.55, worth: 1200, boss: true, light: false,
+  name: 'Old Bell-Eater', health: 3800, radius: 1.3, height: 3.6, head: 0.55, worth: 1200, boss: true, light: false,
   speed: 3.2, range: 3.6, poiseMul: 0.5,
   strings: [
     string('paws', 0, 5.5, 3, 1.8, [step(bR, 0.2), step(bL, 0.25), step(bSlam)]),
@@ -106,9 +106,9 @@ export const belleater: KindSpec = {
     string('discs', 5.5, 30, 3, 1.3, [step(bDiscs)], { phase: 1, punish: true }),
     string('pounce', 5.5, 30, 3, 1.5, [step(bPounce, 0.5), step(bL)], { punish: true }),
     string('roll', 0, 4.5, 1, 1.5, [step(bSpin, 0.25), step(bL)], { turn: true }),
-    string('peal', 0, 6, 4, 2.0, [step(bR, 0.15), step(bLq, 0.15), step(bRq, 0.15), step(bLq, 0.15), step(bSlam)], { phase: 2 }),
-    string('stampede', 5, 30, 3, 1.8, [step(bCharge, 0.4), step(bChop)], { phase: 2, punish: true }),
-    string('carillon', 5.5, 30, 2.5, 1.5, [step(bCarillon)], { phase: 2 }),
-    string('knell', 0, 6.5, 3, 2.0, [step(bChop, 0.2), step(bSweep, 0.25), step(bRedSlam)], { phase: 2 }),
+    string('peal', 0, 6, 4, 2.4, [step(bR, 0.15), step(bLq, 0.15), step(bRq, 0.15), step(bLq, 0.15), step(bSlam)], { phase: 2 }),
+    string('stampede', 5, 30, 3, 2.2, [step(bCharge, 0.4), step(bChop)], { phase: 2, punish: true }),
+    string('carillon', 5.5, 30, 2.5, 1.9, [step(bCarillon)], { phase: 2 }),
+    string('knell', 0, 6.5, 3, 2.4, [step(bChop, 0.2), step(bSweep, 0.25), step(bRedSlam)], { phase: 2 }),
   ],
 };

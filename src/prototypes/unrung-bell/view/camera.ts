@@ -5,6 +5,7 @@
  * the distance, so sim/shots can aim along the same line.
  */
 import * as THREE from 'three';
+import { bell } from '../sim/level';
 import type { FoeView, GameView } from '../types';
 import type { Feel } from './feel';
 
@@ -53,6 +54,8 @@ export class ChaseCamera {
   private aim = new Spring();
   private fatal = new Spring();
   private clearance = 1;
+  /** Seconds since the bell was rung. */
+  private rung = 0;
   private fatalYaw = 0;
   private cine = 0;
   private cineFoe = -1;
@@ -96,7 +99,7 @@ export class ChaseCamera {
     if (foe && !aiming) {
       const dx = foe.pos.x - hero.pos.x, dz = foe.pos.z - hero.pos.z, d = Math.hypot(dx, dz);
       const tall = Math.max(0, foe.height - 1.9);
-      dist += tall * 0.85 + Math.min(d, 9) * 0.1 + foe.radius * 0.4;
+      dist += tall * 0.65 + Math.min(d, 9) * 0.1 + foe.radius * 0.35;
       side = 1.0 - portrait * 0.5;
       // Ease round towards the foe, sighting from over the shoulder so the hero doesn't cover it.
       // Close in, the bearing swings wildly, so it barely counts.
@@ -107,7 +110,9 @@ export class ChaseCamera {
       // Pitch so the foe sits above the middle of the screen and the hero below it.
       eye = 2.8 + tall * 0.55;
       const toFoe = Math.atan2(foe.pos.y + foe.height * 0.55 - (hero.pos.y + eye), dist + Math.max(d, 1.5));
-      const wantPitch = Math.min(0.25, Math.max(-0.5, toFoe - 0.035 - portrait * 0.04));
+      // However high the foe, her feet stay on the screen.
+      const highest = Math.min(0.25, 0.44 + portrait * 0.1 - Math.atan2(eye, dist));
+      const wantPitch = Math.min(highest, Math.max(-0.5, toFoe - 0.035 - portrait * 0.04));
       this.pitch += (wantPitch - this.pitch) * (1 - Math.exp(-dt / 0.18));
     }
     if (aiming) {
@@ -151,17 +156,25 @@ export class ChaseCamera {
     // Walls pull the camera in at once and let it out gently.
     const open = view.level.clear(x, z, this.pos.x, this.pos.z, 0.25);
     this.clearance = open < this.clearance ? open : this.clearance + (open - this.clearance) * (1 - Math.exp(-dt / 0.3));
+    let squeezed = 0;
     if (this.clearance < 0.999) {
       const k = Math.max(0.12, this.clearance);
       this.pos.sub(this.a).multiplyScalar(k).add(this.a);
-      this.pos.y += (1 - k) * 0.5;
+      // With its back to a wall it goes up and looks down, rather than into the back of her head.
+      squeezed = smooth(0.25, 0.9, 1 - k) * (1 - aim) * (1 - fatal);
+      this.pos.y += (1 - k) * 0.5 + squeezed * 1.7;
     }
     const floor = view.level.height(this.pos.x, this.pos.z) + 0.35;
     if (this.pos.y < floor) this.pos.y = floor;
     this.look.set(sin * cp, sp, cos * cp).multiplyScalar(10).add(this.pos);
+    // Tall screens keep the thumbs' buttons below her. Not while aiming: that ray must stay true.
+    this.look.y -= portrait * 0.55 * (1 - aim) + squeezed * 5;
 
     this.watchBoss(view);
     if (this.cine > 0) this.pushIn(view, dt);
+
+    this.rung = view.mode === 'won' ? this.rung + dt : 0;
+    if (this.rung > 0) this.ending(view, portrait);
 
     let fov = FOV + (AIM_FOV - FOV) * aim;
     // Portrait: open up the height so the sides aren't a slit.
@@ -186,7 +199,7 @@ export class ChaseCamera {
     this.pos.z = hero.pos.z + (this.pos.z - hero.pos.z) * k;
     // Looking to one side of the hero puts them off-centre: right of the menu on wide screens, low on tall ones.
     const aside = wide ? -1.5 : 0;
-    this.look.set(hero.pos.x - cos * aside + sin * 2, hero.pos.y + (wide ? 1.35 : 2.5), hero.pos.z + sin * aside + cos * 2);
+    this.look.set(hero.pos.x - cos * aside + sin * 2, hero.pos.y + (wide ? 1.35 : 0.35), hero.pos.z + sin * aside + cos * 2);
     this.yaw = yaw;
     this.pitch = -0.17;
     this.fresh = true;
@@ -196,6 +209,18 @@ export class ChaseCamera {
     camera.lookAt(this.look);
     this.setFov(camera, this.fov);
     void dt;
+  }
+
+  /** Draw back and tip up: her small below, the bell swinging in its frame, the warming sky behind, the waves going out. */
+  private ending(view: GameView, portrait: number): void {
+    const w = smooth(0, 2.4, this.rung), drift = smooth(1, 7, this.rung);
+    const ground = view.level.height(bell.x, bell.z);
+    // From down the causeway, the way she came.
+    const far = 12 + portrait * 6 + drift * 4;
+    this.b.set(bell.x + 2.2 - drift * 1.4, ground + 1.7 + drift * 2.2, bell.z - far);
+    this.pos.lerp(this.b, w);
+    this.a.set(bell.x, ground + 4.2 + portrait * 0.6, bell.z);
+    this.look.sub(this.pos).setLength(this.a.distanceTo(this.pos)).add(this.pos).lerp(this.a, w);
   }
 
   /** A boss entering or changing gets a brief low push-in; the stick keeps working throughout. */

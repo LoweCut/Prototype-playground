@@ -12,12 +12,26 @@ const hHook = move('hook', 'rise', 0.9, 2.1, 16, { force: 0.6, lunge: lunge(1.6,
 const hPounce = move('pounce', 'thrust', 0.75, 2.1, 14, { lunge: { dist: 4.5, lead: 0.3 } });
 
 export const howler: KindSpec = {
-  name: 'Paper howler', health: 60, radius: 0.4, height: 1.7, head: 0.22, worth: 40, boss: false, light: true,
+  name: 'Paper howler', health: 80, radius: 0.4, height: 1.7, head: 0.22, worth: 40, boss: false, light: true,
   speed: 3.6, range: 2.0, poiseMul: 1.3,
   strings: [
     string('twice', 0, 3.2, 3, 1.3, [step(hR, 0.2), step(hLate)]),
     string('thrice', 0, 3.0, 2, 1.4, [step(hOpen, 0.15), step(hR, 0.15), step(hHook)]),
     string('pounce', 3.0, 7, 2, 1.3, [step(hPounce, 0.2), step(hL)]),
+  ],
+};
+
+// The first one met: slow, one or two cuts, each plainly announced.
+const hSlow = move('feelCut', 'slashL', 0.8, 2.0, 10, { lunge: lunge(1.2, 0.25) });
+const hSlowR = move('cut', 'slashR', 0.8, 2.0, 10, { lunge: lunge(1.4, 0.25) });
+const hSlowLate = move('late', 'overhead', 1.15, 2.1, 14, { force: 0.6, lunge: lunge(1.6, 0.25) });
+
+export const firstHowler: KindSpec = {
+  ...howler, speed: 2.8,
+  strings: [
+    string('one', 0, 3.2, 2, 1.8, [step(hSlow)]),
+    string('two', 0, 3.2, 3, 1.8, [step(hSlowR, 0.5), step(hSlowLate)]),
+    string('pounceOne', 3.0, 7, 2, 1.8, [step(hPounce)]),
   ],
 };
 
@@ -29,7 +43,7 @@ const lTwo = move('embers', 'cast', 0.95, 0, 0, { active: 1.0, volley: ember([0,
 const lSwat = move('swat', 'slashR', 0.7, 1.6, 8);
 
 export const lantern: KindSpec = {
-  name: 'Lantern acolyte', health: 45, radius: 0.4, height: 1.7, head: 0.3, worth: 45, boss: false, light: true,
+  name: 'Lantern acolyte', health: 65, radius: 0.4, height: 1.7, head: 0.3, worth: 45, boss: false, light: true,
   speed: 2.2, range: 8, shy: 5, poiseMul: 1.4,
   strings: [
     string('ember', 2.5, 15, 3, 1.4, [step(lOne)]),
@@ -45,7 +59,7 @@ const cFeathers = move('feathers', 'throw', 0.75, 0, 0, { active: 0.5, volley: f
 const cSwoop = move('swoop', 'thrust', 0.95, 1.7, 14, { active: 0.2, dive: true, lunge: { dist: 9, lead: 0.4, stop: 1.0 } });
 
 export const crane: KindSpec = {
-  name: 'Folded crane', health: 30, radius: 0.6, height: 0.8, head: 0.3, worth: 35, boss: false, light: true,
+  name: 'Folded crane', health: 45, radius: 0.6, height: 0.8, head: 0.3, worth: 35, boss: false, light: true,
   speed: 3.4, range: 6.5, shy: 3.5, poiseMul: 1.5, hover: 3,
   strings: [
     string('feathers', 2, 14, 3, 1.0, [step(cFeathers)]),
@@ -64,7 +78,7 @@ const dFury = move('split', 'slam', 1.15, 3.1, 32, { fury: true, force: 1, down:
 const dBeat = move('beat', 'roar', 1.0, 0, 0, { active: 0.3, ground: [wave(7, 0, 15)] });
 
 export const drummer: KindSpec = {
-  name: 'Stone drummer', health: 170, radius: 0.8, height: 1.5, head: 0.3, worth: 120, boss: false, light: false,
+  name: 'Stone drummer', health: 300, radius: 0.8, height: 1.5, head: 0.3, worth: 120, boss: false, light: false,
   speed: 2.0, range: 2.8, poiseMul: 0.8,
   strings: [
     string('club', 0, 4, 3, 1.6, [step(dClub, 0.2), step(dBoom)]),

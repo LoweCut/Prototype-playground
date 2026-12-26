@@ -138,8 +138,8 @@ const STRIKES: Record<StrikeAnim, Strike> = {
   sweep: {
     w: { hips: [-0.12, -0.46, -0.05], hipsR: [0, -0.55, 0], spine: [0.52, -0.25, -0.14], chest: [0.1, -0.35, -0.1], head: [-0.35, 0.85, 0], r: [-0.85, -0.68, -0.05], dir: [-0.95, -0.12, -0.3], re: [-0.6, 0.2, -0.8], spread: 0.3, l: [0.2, -0.75, 0.6], fl: [0.3, 0, 0.18, 0.3], fr: [-0.36, 0, -0.16, -0.7] },
     m: { hips: [-0.04, -0.4, 0.05], hipsR: [0, -0.15, 0], spine: [0.42, 0, 0], head: [-0.35, 0.3, 0], r: [-0.6, -0.8, 0.55], dir: [-0.65, -0.3, 0.7], spread: 0.3 },
-    s: { hips: [0, -0.4, 0.12], hipsR: [0, 0.25, 0], spine: [0.45, 0.15, 0], chest: [0.1, 0.2, 0], head: [-0.35, -0.3, 0], r: [-0.12, -0.82, 0.72], dir: [0.15, -0.32, 0.93], spread: 0.4, fl: [0.3, 0, 0.26, 0.3], fr: [-0.3, 0, -0.2, -0.5] },
-    f: { hips: [0.08, -0.36, 0.1], hipsR: [0, 0.6, 0], spine: [0.4, 0.3, 0.1], chest: [0.1, 0.45, 0.08], head: [-0.3, -0.9, 0], r: [0.3, -0.74, 0.35], dir: [0.97, -0.24, -0.05], spread: 0.2, l: [0.7, -0.6, -0.2], fl: [0.3, 0, 0.26, 0.3], fr: [-0.3, 0, -0.2, -0.5] },
+    s: { hips: [0, -0.4, 0.12], hipsR: [0, 0.25, 0], spine: [0.45, 0.15, 0], chest: [0.1, 0.2, 0], head: [-0.35, -0.3, 0], r: [-0.12, -0.72, 0.72], dir: [0.15, -0.12, 0.98], spread: 0.4, fl: [0.3, 0, 0.26, 0.3], fr: [-0.3, 0, -0.2, -0.5] },
+    f: { hips: [0.08, -0.36, 0.1], hipsR: [0, 0.6, 0], spine: [0.4, 0.3, 0.1], chest: [0.1, 0.45, 0.08], head: [-0.3, -0.9, 0], r: [0.3, -0.68, 0.35], dir: [0.98, -0.1, -0.05], spread: 0.2, l: [0.7, -0.6, -0.2], fl: [0.3, 0, 0.26, 0.3], fr: [-0.3, 0, -0.2, -0.5] },
   },
   // Turns its back, weapon wrapped behind it, then whips right round.
   spin: {
@@ -159,8 +159,8 @@ const STRIKES: Record<StrikeAnim, Strike> = {
   leap: {
     w: { hips: [0, -0.4, -0.06], hipsR: [0.15, 0, 0], spine: [0.55, 0, 0], chest: [0.2, 0, 0], head: [-0.65, 0, 0], r: [-0.65, -0.65, -0.45], dir: [-0.25, -0.12, -0.96], re: [-0.8, 0, -0.6], on: 0, l: [0.65, -0.65, -0.45], fl: [0.22, 0, 0.06, 0.2], fr: [-0.22, 0, -0.14, -0.3] },
     m: { hips: [0, 0.6, 0.02], spine: [-0.15, 0, 0], chest: [-0.22, 0, 0], head: [0.15, 0, 0], r: [-0.34, 0.7, 0.05], dir: [-0.1, 0.25, -0.96], re: [-1, 0.2, 0.35], le: [1, 0.2, 0.35], on: 1, spread: 0.3, fl: [0.18, 0.75, -0.15, 0], fr: [-0.18, 0.6, -0.38, 0], flp: 0.6, frp: 0.8 },
-    s: { hips: [0, -0.22, 0.14], spine: [0.4, 0, 0], chest: [0.2, 0, 0], head: [-0.35, 0, 0], r: [-0.14, -0.42, 0.82], dir: [0, -0.4, 0.92], on: 1, spread: 0.45, l: [0.2, -0.55, 0.6], fl: [0.24, 0, 0.36, 0.2], fr: [-0.24, 0, -0.2, -0.4] },
-    f: { hips: [0, -0.34, 0.15], spine: [0.52, 0, 0], chest: [0.22, 0, 0], head: [-0.5, 0, 0], r: [-0.14, -0.72, 0.64], dir: [0, -0.52, 0.85], on: 1, spread: 0.45, l: [0.2, -0.8, 0.45], fl: [0.26, 0, 0.36, 0.2], fr: [-0.26, 0, -0.2, -0.4] },
+    s: { hips: [0, -0.22, 0.14], spine: [0.4, 0, 0], chest: [0.2, 0, 0], head: [-0.35, 0, 0], r: [-0.14, -0.42, 0.82], dir: [0, -0.22, 0.97], on: 1, spread: 0.45, l: [0.2, -0.55, 0.6], fl: [0.24, 0, 0.36, 0.2], fr: [-0.24, 0, -0.2, -0.4] },
+    f: { hips: [0, -0.34, 0.15], spine: [0.52, 0, 0], chest: [0.22, 0, 0], head: [-0.5, 0, 0], r: [-0.14, -0.72, 0.64], dir: [0, -0.3, 0.95], on: 1, spread: 0.45, l: [0.2, -0.8, 0.45], fl: [0.26, 0, 0.36, 0.2], fr: [-0.26, 0, -0.2, -0.4] },
   },
   // Head down, weapon couched under the arm, weight on the front foot; then runs in behind it.
   charge: {
@@ -281,7 +281,16 @@ function limb(upper: THREE.Object3D, lower: THREE.Object3D, a: number, b: number
 
 // ---------------------------------------------------------------- the animator
 
+/** Seconds before the active phase that the weapon is already on its way. 0 for casts and shots, which have nothing to land. */
+export function swingLead(action: ActionView): number {
+  if (action.move === 'heavycharge' || action.anim === 'shoot' || action.anim === 'throw' || action.anim === 'cast' || action.anim === 'roar') return 0;
+  const long = action.anim === 'spin' ? 0.2 : action.anim === 'leap' ? 0.24 : 0.1;
+  return Math.min(long, action.duration * 0.45);
+}
+
 export class Animator {
+  private swinging = false;
+  private readonly from2 = new Float32Array(SIZE);
   private readonly rig: Rig;
   private readonly style: PoseStyle;
   private readonly stance: Pose;
@@ -356,6 +365,7 @@ export class Animator {
     const moving = Math.min(1, input.speed / 0.6);
     this.moving += (moving - this.moving) * (this.started ? 1 - Math.exp(-dt * 14) : 1);
 
+    this.swinging = false;
     this.build(input, dt);
 
     if (this.fade > 0) {
@@ -511,6 +521,7 @@ export class Animator {
     const s = this.strikes.get(action.anim)!;
     const k = clamp(action.k, 0, 1);
     const charge = Math.max(action.charge, input.charge ?? 0);
+    const lead = swingLead(action);
     if (action.phase === 'windup') {
       // Most of the way there early, then a slow creep: a delayed blow reads as held, not stuck.
       const reach = easeOut(k / 0.62) * 0.94 + span(k, 0.55, 1) * 0.14;
@@ -521,10 +532,21 @@ export class Animator {
         const shake = Math.sin(this.clock * 55) * 0.016 * strain;
         p[CHEST + 2]! += shake; p[RH]! += shake; p[HEAD + 2]! -= shake;
       }
+      // The blow lands the moment the sim turns active, so the swing itself is the tail of the wind-up.
+      const left = (1 - k) * action.duration;
+      if (left < lead) {
+        this.swinging = true;
+        const u = 1 - left / lead;
+        this.from2.set(p);
+        // A spin has to come all the way round to arrive in front.
+        if (action.anim === 'spin') { if (u < 0.35) mix(p, this.from2, s.m, u / 0.35); else if (u < 0.7) mix(p, s.m, s.s, span(u, 0.35, 0.7)); else mix(p, s.s, s.f, span(u, 0.7, 1)); }
+        else if (u < 0.5) mix(p, this.from2, s.m, (u / 0.5) ** 1.6); else mix(p, s.m, s.s, span(u, 0.5, 1));
+      }
     } else if (action.phase === 'active') {
-      if (action.anim === 'spin') {
-        // The turn has to run at an even rate or the middle of it vanishes.
-        if (k < 0.3) mix(p, s.w, s.m, k / 0.3); else if (k < 0.75) mix(p, s.m, s.s, span(k, 0.3, 0.75)); else mix(p, s.s, s.f, easeOut(span(k, 0.75, 1)));
+      if (lead > 0) {
+        this.swinging = k < 0.4;
+        // Held at full stretch for a beat, so the contact can be seen.
+        mix(p, action.anim === 'spin' ? s.f : s.s, s.f, easeOut(span(k, 0.3, 1)));
       } else if (k < 0.18) mix(p, s.w, s.m, (k / 0.18) ** 1.5);
       else if (k < 0.4) mix(p, s.m, s.s, span(k, 0.18, 0.4));
       else mix(p, s.s, s.f, easeOut(span(k, 0.4, 1)));
@@ -642,7 +664,7 @@ export class Animator {
     out[RH]! -= this.style.armSpread ?? 0; out[LH]! += this.style.armSpread ?? 0;
 
     const stiff = 34 - this.style.weight * 18;
-    const snap = !this.started || input.state === 'hurt' || input.state === 'parry';
+    const snap = !this.started || input.state === 'hurt' || input.state === 'parry' || this.swinging;
     for (let i = 0; i < 6; i++) {
       const at = i < 3 ? CHEST + i : HEAD + i - 3;
       if (snap) { this.spring[i]! = out[at]!; this.velocity[i]! = 0; continue; }

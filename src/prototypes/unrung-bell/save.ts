@@ -2,13 +2,13 @@ import type { Settings } from './ui/menus';
 import type { Save } from './types';
 
 const KEY = 'unrung-bell';
-export interface Stored { game: Save | null; settings: Settings; hints: string[] }
+export interface Stored { game: Save | null; settings: Settings }
 
 export function load(): Stored {
-  const fresh: Stored = { game: null, settings: { sound: true, shake: true, sensitivity: 1, invertY: false }, hints: [] };
+  const fresh: Stored = { game: null, settings: { sound: true, shake: true, sensitivity: 1, invertY: false } };
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Stored> | null;
-    return { game: kept?.game?.version === 1 ? kept.game : null, settings: { ...fresh.settings, ...kept?.settings }, hints: kept?.hints ?? [] };
+    return { game: kept?.game?.version === 1 ? kept.game : null, settings: { ...fresh.settings, ...kept?.settings } };
   } catch {
     return fresh;
   }

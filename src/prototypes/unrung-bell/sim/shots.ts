@@ -258,7 +258,8 @@ export class Shots {
     p.x += s.vel.x * h; p.y += s.vel.y * h; p.z += s.vel.z * h;
     if (s.side === 'hero') {
       const met = this.meet(ax, ay, az, p.x, p.y, p.z, s.radius);
-      if (met) {
+      // A wall between here and the foe stops it first.
+      if (met && !this.w.level.blocked(ax, az, ax + (p.x - ax) * met.t, az + (p.z - az) * met.t)) {
         p.x = ax + (p.x - ax) * met.t; p.y = ay + (p.y - ay) * met.t; p.z = az + (p.z - az) * met.t;
         this.land(s, met);
         return false;

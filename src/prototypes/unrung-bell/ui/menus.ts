@@ -3,7 +3,8 @@ import { Check, Flame, Gamepad2, Keyboard, MoveLeft, Play, RotateCcw, Smartphone
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { libraryLink } from '../../../lib/library';
-import type { GameView, SparkId, SparkInfo } from '../types';
+import { HERO, PARRY, TOOLS } from '../sim/tuning';
+import type { GameView, SparkId, SparkInfo, ToolId } from '../types';
 import { standardPad } from './input';
 
 export interface Settings { sound: boolean; shake: boolean; sensitivity: number; invertY: boolean }
@@ -39,6 +40,23 @@ const BINDINGS: readonly (readonly [string, string, string, string])[] = [
   ['Use, rest, fatal blow', 'E', 'A', 'The button that appears'],
   ['Pause', 'Esc or P', 'Start', 'Pause, top right'],
 ];
+const ms = (s: number) => Math.round(s * 1000);
+/** What each spark does, in numbers: the shrine shows these under the names. */
+const SPARK_NUMBERS: Record<SparkId, string> = {
+  vigour: `Health ${HERO.health} → ${HERO.health + 25}`,
+  breath: `Stamina ${HERO.stamina} → ${HERO.stamina + 25}, returns 30% faster`,
+  gourd: `Gourd sips ${HERO.gourd} → ${HERO.gourd + 1}`,
+  resonance: 'Qi from a perfect parry 1 → 2',
+  longbell: `Parry window ${ms(PARRY.window)} → ${ms(PARRY.window + PARRY.longbell)} ms`,
+  returning: 'Sent-back shots: damage +70%, poise +33%',
+  quiver: `Most qi held ${HERO.qi} → ${HERO.qi + 2}`,
+  splitting: 'Needles per shot 3 → 5',
+  saltpetre: 'Fire lance damage and blast +30%',
+  barbs: `Thread damage ${TOOLS.thread.damage} → 22, poise it cracks tripled`,
+  mountain: 'Focus heavy damage +30%',
+  afterimage: 'Focus from a perfect dodge 1 → 2; dodge safe 40 ms longer',
+};
+const SPARK_TOOL: Partial<Record<SparkId, ToolId>> = { saltpetre: 'lance', barbs: 'thread' };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export class Menus {
@@ -80,6 +98,8 @@ export class Menus {
     this.layer.dataset.menu = name;
     this.layer.hidden = false;
     this.root.classList.add('unrung-bell--menu');
+    // A redraw of the same sheet mustn't fade in again.
+    if (same) this.layer.classList.remove('is-in');
     this.layer.replaceChildren(this.build(name));
     const body = this.layer.querySelector('.unrung-bell-sheet__body');
     if (body) body.scrollTop = scrolled;
@@ -238,7 +258,9 @@ export class Menus {
       ? el('b', {}, icon(Check, 16), 'Kindled')
       : el('b', {}, icon(Flame, 14), String(spark.cost), ...(short > 0 ? [el('small', {}, `${short} short`)] : []));
     const node = el('button', { type: 'button', className: 'unrung-bell-spark' },
-      el('span', {}, el('strong', {}, spark.name), el('small', {}, spark.text)), price);
+      el('span', {}, el('strong', {}, spark.name), el('small', {}, SPARK_NUMBERS[spark.id])), price);
+    const tool = SPARK_TOOL[spark.id];
+    if (tool && this.data.view && !this.data.view.hero.tools.includes(tool)) node.querySelector('small')!.append(` (${tool} not found yet)`);
     node.dataset.key = spark.id;
     node.classList.toggle('is-owned', spark.owned);
     node.classList.toggle('is-short', !spark.owned && short > 0);

@@ -8,12 +8,14 @@ import { Score, type Mood } from './audio/music';
 import type { GameEvent, GameView, Vec } from './types';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** Seconds before a blow lands that the beat sounds: a quick ear answering it falls inside the parry window. */
+const BEAT = 0.28;
 /** Made one a frame after starting, so the first parry and hit never wait on synthesis. */
 const WARM: readonly (readonly [string, number])[] = [
   ...CHAIN.flatMap((_, i) => [[`parry${i}`, 0], [`parry${i}`, 1]] as const),
   ['guard', 0], ['guard', 1], ['guard', 2], ['hitLight', 0], ['hitLight', 1], ['hitLight', 2], ['hitLight', 3],
   ['swingLight', 0], ['swingLight', 1], ['swingLight', 2], ['swingMid', 0], ['swingHeavy', 0], ['hitHeavy', 0],
-  ['deepbell', 0], ['fury', 0], ['hurt', 0], ['needle', 0], ['needle', 1], ['deadbell', 0],
+  ['deepbell', 0], ['fury', 0], ['hurt', 0], ['needle', 0], ['needle', 1], ['deadbell', 0], ['cue', 0],
 ];
 
 export class Sound {
@@ -30,6 +32,8 @@ export class Sound {
   /** Which way the listener faces, following the camera as best it can be told. */
   private yaw = 0;
   private charging = 0;
+  /** Strikes (`f` + foe id) and shots (`s` + id) whose beat has sounded. */
+  private beaten = new Set<string>();
 
   /** The factory lets a test render through an OfflineAudioContext. */
   constructor(private readonly make: () => BaseAudioContext = () => new AudioContext()) {}
@@ -250,7 +254,37 @@ export class Sound {
     }
   }
 
-  update(view: GameView, dt: number): void {
+  /**
+   * The tell says what is coming; this says when. Read from the view, not scheduled ahead, so a strike
+   * that is parried, held or interrupted never beats.
+   */
+  private beats(view: GameView): void {
+    const hero = view.hero.pos, live = new Set<string>();
+    const beat = (key: string, at: Vec, fury: boolean) => {
+      live.add(key);
+      if (this.beaten.has(key)) return;
+      this.beaten.add(key);
+      const p = this.place(at, view);
+      this.mix!.play('cue', { rank: 7, pan: p.pan, gain: Math.max(0.6, p.gain), rate: fury ? 0.7 : 1 });
+    };
+    for (const f of view.foes) {
+      const a = f.action;
+      if (f.state !== 'strike' || !a || a.phase !== 'windup' || a.reach <= 0) continue;
+      // Too far off to be meant for her.
+      if ((1 - a.k) * a.duration <= BEAT && Math.hypot(f.pos.x - hero.x, f.pos.z - hero.z) < a.reach + 5) beat(`f${f.id}`, f.pos, a.fury);
+    }
+    for (const s of view.shots) {
+      if (s.side !== 'foe') continue;
+      const dx = hero.x - s.pos.x, dz = hero.z - s.pos.z, d = Math.hypot(dx, dz);
+      if (dx * s.vel.x + dz * s.vel.z > 0 && d - 0.5 <= BEAT * Math.hypot(s.vel.x, s.vel.z)) beat(`s${s.id}`, s.pos, s.fury);
+      else if (this.beaten.has(`s${s.id}`)) live.add(`s${s.id}`);
+    }
+    // A foe's next strike gets its own beat once this wind-up is over.
+    for (const key of this.beaten) if (!live.has(key)) this.beaten.delete(key);
+  }
+
+  /** `yaw` is where the camera looks; without it the ears follow the hero and her lock. */
+  update(view: GameView, dt: number, yaw?: number): void {
     const mix = this.mix;
     if (!mix) return;
     const now = mix.ctx.currentTime, hero = view.hero;
@@ -258,7 +292,8 @@ export class Sound {
     // Under lock-on the camera looks past the hero at the foe; otherwise it trails the hero.
     const lock = hero.lock === null ? undefined : view.foes.find((f) => f.id === hero.lock);
     const want = lock ? Math.atan2(lock.pos.x - hero.pos.x, lock.pos.z - hero.pos.z) : hero.yaw;
-    this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-dt * (lock ? 6 : 1.5)));
+    this.yaw = yaw ?? this.yaw + Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-dt * (lock ? 6 : 1.5)));
+    if (!this.paused && view.mode === 'play') this.beats(view);
 
     if (this.warm < WARM.length) mix.prepare(...(WARM[this.warm++]! as [string, number]));
     if (this.dead && view.mode !== 'dead') { this.dead = false; this.quietUntil = now + 3; }

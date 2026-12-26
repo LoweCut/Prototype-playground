@@ -13,7 +13,7 @@ export interface FxTargets { heroTip(out: THREE.Vector3): void; heroMuzzle(out: 
 const colour = (hex: string): THREE.Color => new THREE.Color(hex);
 const INK = colour('#17141f'), WHITE = colour('#ffffff'), GOLD = colour('#ffe9a8'), FURY = colour('#ff3b4a'), QI = colour('#7fe9ff');
 const GREY = colour('#9a98a4'), DULL = colour('#6f6c78'), DUST = colour('#8d877c'), SNOW = colour('#eef1f6'), ASH = colour('#5a5254');
-const SMOKE = colour('#3d3944'), EMBER = colour('#ff7a2f'), CREAM = colour('#fff6dc'), PAPER = colour('#f1ead8'), BLOOD = colour('#5e1420');
+const SMOKE = colour('#3d3944'), EMBER = colour('#ff7a2f'), CREAM = colour('#fff6dc'), PAPER = colour('#f1ead8'), VERMILION = colour('#e0673a');
 const BRONZE = colour('#e0b56a'), BEAD = colour('#f3d9b0'), PETAL = colour('#f2b9c4'), LEAF = colour('#cfe8b0'), WATER = colour('#cfdde6');
 const SCORCH = colour('#1c1718'), GHOST = colour('#cfd4f2'), FOOT = colour('#59627a'), PINK = colour('#ffd9d4');
 
@@ -210,7 +210,8 @@ void main() {
     const tone = s.returned || ours ? GOLD : s.fury ? PINK : s.kind === 'feather' ? PAPER : s.kind === 'bead' ? BEAD : s.kind === 'ring' ? BRONZE : CREAM;
     const rim = s.fury && !ours ? FURY : INK;
     // Drawn bigger than they hit: a shot has to be read from across the arena.
-    const r = Math.max(0.24, s.radius * 1.5);
+    // Her own are only drawn for show, never read for timing, so they stay small and out of the way.
+    const r = Math.max(0.24, s.radius * 1.5) * (ours && !s.returned ? 0.55 : 1);
     if (s.kind === 'lantern') {
       this.body(this.ember, s, r * 0.72, this.now * 7 + s.id, tone, rim);
       this.sharp.add(x, y, z, r * 3.6, r * 3.6, 0.16, TILE.ring, MODE.face, s.returned ? GOLD : s.fury ? FURY : EMBER, 0.95);
@@ -410,10 +411,11 @@ void main() {
         case 'hurt': {
           const { x, y, z } = e.at;
           this.dir.set(e.dirX, 0.2, e.dirZ).normalize();
-          this.flash(x, y, z, 0.8 + e.power * 0.7, BLOOD, TILE.splat, 0.22);
-          this.sparks(x, y, z, this.dir, 8 + Math.round(e.power * 8), BLOOD, 6, 0.35, 0.11);
+          // No gore: a hit knocks paper and petals off her, which drift down and are gone.
+          this.flash(x, y, z, 0.7 + e.power * 0.6, VERMILION, TILE.burst, 0.16);
+          this.sparks(x, y, z, this.dir, 6 + Math.round(e.power * 6), VERMILION, 6, 0.28, 0.08);
           this.sparks(x, y, z, this.dir, 5, WHITE, 7, 0.18, 0.06);
-          this.stain(x + e.dirX * 0.8, z + e.dirZ * 0.8, 0.5 + e.power * 0.6, BLOOD);
+          for (let i = 0; i < 6 + e.power * 8; i++) this.chip(x, y, z, this.dir, i % 3 ? PAPER : VERMILION, rand(0.08, 0.14));
           break;
         }
         case 'dodge':
@@ -588,10 +590,10 @@ void main() {
     const { x, y, z } = e.at;
     const grow = 1 + Math.min(8, e.chain) * 0.07 + (e.fury ? 0.3 : 0);
     const along = this.toHero(e.foe, view)!;
-    const star = this.bright.spawn(x, y, z, TILE.star, GOLD, 2.9 * grow, 0.28);
-    star.to = 1.3; star.rot = rand(0.25, 0.55) * (Math.random() < 0.5 ? -1 : 1); star.hold = 0.55;
-    const spikes = this.bright.spawn(x, y, z, TILE.burst, GOLD, 1.9 * grow, 0.19);
-    spikes.to = 0.9; spikes.rot = rand(0, 1); spikes.hold = 0.5;
+    const star = this.bright.spawn(x, y, z, TILE.star, GOLD, 2.0 * grow, 0.24);
+    star.to = 0.8; star.rot = rand(0.25, 0.55) * (Math.random() < 0.5 ? -1 : 1); star.hold = 0.55;
+    const spikes = this.bright.spawn(x, y, z, TILE.burst, GOLD, 1.3 * grow, 0.19);
+    spikes.to = 0.6; spikes.rot = rand(0, 1); spikes.hold = 0.5;
     this.flash(x, y, z, 0.75 * grow, WHITE, TILE.disc, 0.08);
     this.ring(x, y, z, 1.2, 4.6 * grow, 0.45, GOLD, MODE.face, 0.085);
     if (e.chain >= 3 || e.fury) this.ring(x, y, z, 0.3, 3.2 * grow, 0.55, WHITE, MODE.face, 0.06, 0.09);
@@ -637,13 +639,13 @@ void main() {
     this.dir.set(x - h.x, 0.3, z - h.z).normalize();
     const cut = this.bright.spawn(x, y, z, TILE.slash, WHITE, 2.7, 0.34);
     cut.rot = -0.55; cut.to = 3.3; cut.hold = 0.4;
-    const ink = this.dust.spawn(x, y, z, TILE.splat, BLOOD, 2.6, 0.55);
-    ink.to = 3.2;
+    const ink = this.dust.spawn(x, y, z, TILE.splat, INK, 1.2, 0.25);
+    ink.to = 1.8; ink.alpha = 0.7;
     this.flash(x, y, z, 1.8, GOLD, TILE.star, 0.3);
     this.ring(x, y, z, 0.6, 4, 0.45, WHITE, MODE.face, 0.08);
     this.sparks(x, y, z, this.dir, 22, CREAM, 10, 0.5, 0.09);
-    for (let i = 0; i < 16; i++) this.chip(x, y, z, this.dir, i % 3 ? BLOOD : INK, rand(0.1, 0.22));
-    this.stain(x + this.dir.x, z + this.dir.z, 1.6, BLOOD);
+    for (let i = 0; i < 16; i++) this.chip(x, y, z, this.dir, i % 3 ? PAPER : i % 2 ? INK : VERMILION, rand(0.1, 0.22));
+    this.stain(x + this.dir.x, z + this.dir.z, 1.1, SCORCH);
   }
 
   /** Two circles and a mess: dark, then white, then smoke that hangs. */
@@ -651,7 +653,7 @@ void main() {
     const r = Math.max(1, radius), floor = this.view!.level.height(x, z);
     const white = this.bright.spawn(x, y, z, TILE.disc, CREAM, r * 1.25, 0.08);
     white.hold = 1;
-    this.flash(x, y, z, r * 2.4, GOLD, TILE.burst, 0.2);
+    this.flash(x, y, z, r * 1.8, GOLD, TILE.burst, 0.2);
     const dark = this.dust.spawn(x, y, z, TILE.puff, SMOKE, r * 1.6, 0.35);
     dark.to = r * 2.2;
     this.ring(x, floor + 0.1, z, 0.8, r * 2.5, 0.4, CREAM, MODE.ground, 0.1);

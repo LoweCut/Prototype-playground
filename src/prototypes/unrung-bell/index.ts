@@ -5,7 +5,7 @@ import { Sound } from './audio';
 import { load, store } from './save';
 import { createGame } from './sim/game';
 import css from './style.css?inline';
-import type { Game, GameEvent, ViewPart } from './types';
+import type { Game, GameEvent, GameView, Input, ViewPart } from './types';
 import { Hud } from './ui/hud';
 import { Controls } from './ui/input';
 import { Menus } from './ui/menus';
@@ -30,7 +30,7 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   const saved = load();
   const keep = () => store(saved);
   let game: Game = createGame({ save: saved.game });
-  let playing = false, frame = 0, last = performance.now(), over = 0;
+  let playing = false, frozen = false, frame = 0, last = performance.now(), over = 0;
   /** Seconds shown so far, and seconds simulated: the second stands still in a hit-stop. */
   let clock = 0, simClock = 0;
 
@@ -153,6 +153,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     // Slow phones catch up to a tenth of a second a frame: choppy, not slow motion.
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
+    if (!frozen) tick(dt, true);
+  }
+
+  /** One frame of everything. `extra` is for scripted play in dev builds. */
+  function tick(dt: number, draw: boolean, extra?: Partial<Input>): void {
     const { view } = game;
     const held = menus.current === 'pause' || menus.current === 'controls';
     const live = held ? 0 : dt;
@@ -166,7 +171,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       if (!menus.current) chase.turn(look.yaw, saved.settings.invertY ? -look.pitch : look.pitch);
       simDt = feel.step(live);
       // Even a held frame reads the controls, so a press inside a hit-stop isn't lost.
-      if (!held) game.step(simDt, controls.read(chase.yaw, chase.pitch));
+      if (!held) {
+        const input = controls.read(chase.yaw, chase.pitch);
+        if (extra && !menus.current) Object.assign(input, extra);
+        game.step(simDt, input);
+      }
       const events = game.drain();
       feel.handle(events, view);
       if (events.length) handle(events);
@@ -187,9 +196,10 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     simClock += simDt;
     hero.fade = playing ? chase.closeness : 0;
     for (const part of parts) part.update(view, simDt, simClock);
-    screen.render(clock, feel);
-    if (playing) hud.update(view, screen.camera, live, controls.device);
-    sound.update(view, dt);
+    if (draw) screen.render(clock, feel);
+    else screen.camera.updateMatrixWorld();
+    if (playing) hud.update(view, screen.camera, live, controls.device, controls.loose);
+    sound.update(view, dt, playing ? chase.yaw : undefined);
   }
 
   const resize = new ResizeObserver(() => screen.resize(root.clientWidth, root.clientHeight));
@@ -205,7 +215,25 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
     { signal },
   );
 
-  if (import.meta.env.DEV) Object.assign(window, { unrung: { get game() { return game; }, menus, chase, feel, screen, controls } });
+  if (import.meta.env.DEV) {
+    /** Simulate without waiting: the whole loop at 60 steps a second, drawing only the last. Presses in `input` apply to the first step. */
+    const advance = (seconds: number, input?: Partial<Input> | ((view: GameView) => Partial<Input> | undefined)) => {
+      const n = Math.max(1, Math.round(seconds * 60));
+      const once = typeof input === 'object' ? { ...input } : undefined;
+      for (let i = 0; i < n; i++) {
+        tick(1 / 60, i === n - 1, typeof input === 'function' ? input(game.view) : once);
+        if (once) for (const key of Object.keys(once) as (keyof Input)[]) if (key.endsWith('Pressed') || key === 'tool' || key === 'nextTool' || key === 'lockShift') delete once[key];
+      }
+      last = performance.now();
+    };
+    Object.assign(window, {
+      unrung: {
+        get game() { return game; }, menus, chase, feel, screen, controls, advance,
+        /** Stop real time from moving the game, so only `advance` does. */
+        freeze(on = true) { frozen = on; },
+      },
+    });
+  }
   chase.snap(game.view);
   menus.show('title');
   frame = requestAnimationFrame(loop);

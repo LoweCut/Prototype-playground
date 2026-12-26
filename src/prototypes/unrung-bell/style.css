@@ -110,15 +110,15 @@
 .unrung-bell-lock::before {
   content: '';
   position: absolute;
-  width: 14px;
-  height: 14px;
-  margin: -9px;
+  width: 8px;
+  height: 8px;
+  margin: -6px;
   border: 2px solid #fff;
   outline: 2px solid var(--ub-ink);
   background: var(--ub-red);
   transform: rotate(45deg);
 }
-.unrung-bell-lock.is-open::before { background: #fff; width: 20px; height: 20px; margin: -12px; }
+.unrung-bell-lock.is-open::before { background: #fff; width: 14px; height: 14px; margin: -9px; }
 .unrung-bell-tag > * { position: absolute; left: -27px; }
 .unrung-bell-tag div { top: -6px; width: 52px; height: 4px; border: 1px solid var(--ub-ink); background: var(--ub-paper-solid); }
 .unrung-bell-tag i { display: block; height: 100%; background: var(--ub-red); transform-origin: left; }
@@ -244,13 +244,18 @@
 }
 .unrung-bell-card h2 { font: 1.125rem/1.3 var(--ub-serif); margin-bottom: 6px; }
 .unrung-bell-card p { font: 0.9375rem/1.5 var(--ub-serif); }
-.unrung-bell-card__close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: var(--tap); height: var(--tap); border: 0; background: transparent; color: var(--ub-ink); border-radius: 50%; cursor: pointer; }
+.unrung-bell-card__close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: var(--tap-lg); height: var(--tap-lg); border: 0; background: transparent; color: var(--ub-ink); border-radius: 50%; cursor: pointer; }
 .unrung-bell-card__close:active { background: rgb(34 30 46 / 0.14); transform: scale(0.96); }
 
 /* A name or a card takes the floor; the rest waits its turn. */
 .unrung-bell-low { transition: opacity var(--dur-3) var(--ease-out); }
 .unrung-bell-hud:has(.unrung-bell-banner.is-on) .unrung-bell-low { opacity: 0; }
-.unrung-bell-hud:has(.unrung-bell-card:not([hidden])) .unrung-bell-hint { visibility: hidden; }
+.unrung-bell-hud:has(.unrung-bell-card:not([hidden])) :is(.unrung-bell-hint, .unrung-bell-banner[data-kind='area']) { visibility: hidden; }
+/* On a phone there's only room for one of them. */
+.unrung-bell-hud[data-device='touch']:has(.unrung-bell-card:not([hidden])) .unrung-bell-banner { visibility: hidden; }
+
+.unrung-bell-grab { position: absolute; left: 50%; top: var(--edge-top); transform: translateX(-50%); padding: 6px 14px; background: var(--ub-paper); border-radius: 999px; font-size: 0.875rem; white-space: nowrap; }
+.unrung-bell-hud.is-over :is(.unrung-bell-kit, .unrung-bell-embers, .unrung-bell-low, .unrung-bell-marks, .unrung-bell-chain, .unrung-bell-vitals) { visibility: hidden; }
 
 /* ---------- Pause, always to hand ---------- */
 .unrung-bell-pause {
@@ -550,6 +555,11 @@
   .unrung-bell-sheet { padding: 18px 16px 14px; }
   .unrung-bell-menu[data-menu='shrine'] header { flex-wrap: wrap; gap: 4px 12px; }
   .unrung-bell-menu { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+}
+/* A narrow window with a keyboard: keep the pill and the embers off the meters and the kit. */
+@media (max-width: 420px) {
+  .unrung-bell-grab { top: calc(var(--edge-top) + 90px); }
+  .unrung-bell-hud:not([data-device='touch']) .unrung-bell-embers { bottom: auto; top: calc(var(--edge-top) + var(--tap-lg) + 6px); }
 }
 @media (max-width: 359px) {
   .unrung-bell-row { gap: 6px; }

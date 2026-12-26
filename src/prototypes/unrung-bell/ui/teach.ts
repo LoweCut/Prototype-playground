@@ -3,9 +3,9 @@ import type { GameEvent, GameView } from '../types';
 import { keyName } from './hud';
 import type { Device } from './input';
 
-type Id = 'move' | 'parry' | 'fury' | 'returnshot' | 'shoot' | 'empty' | 'open' | 'fatal' | 'gourd' | 'dodge' | 'lock' | 'focus' | 'tool' | 'still' | 'spirit';
+type Id = 'move' | 'strike' | 'parry' | 'fury' | 'returnshot' | 'shoot' | 'empty' | 'open' | 'fatal' | 'gourd' | 'dodge' | 'lock' | 'focus' | 'tool' | 'still' | 'spirit';
 /** Higher interrupts lower: what's about to hurt comes first. */
-const RANK: Record<Id, number> = { fatal: 9, fury: 8, open: 7, parry: 6, returnshot: 5, gourd: 4, spirit: 3, tool: 3, empty: 3, shoot: 3, still: 2, focus: 2, dodge: 2, lock: 1, move: 0 };
+const RANK: Record<Id, number> = { fatal: 9, fury: 8, open: 7, parry: 6, returnshot: 5, gourd: 4, spirit: 3, tool: 3, empty: 3, shoot: 3, still: 2, focus: 2, dodge: 2, lock: 1, strike: 1, move: 0 };
 const STORE = 'unrung-bell:learnt';
 const LASTS = 7; // seconds on screen
 const STALE = 6; // a moment this old has passed
@@ -18,6 +18,7 @@ export class Teacher {
   private left = 0;
   private gap = 0;
   private from: { x: number; z: number } | null = null;
+  private hits = 0;
 
   constructor() {
     try {
@@ -39,7 +40,7 @@ export class Teacher {
 
   event(e: GameEvent, view: GameView): void {
     switch (e.type) {
-      case 'notice': this.want('parry'); this.want('lock'); break;
+      case 'notice': this.want('parry'); break;
       case 'tell': this.want(e.fury ? 'fury' : 'parry'); break;
       case 'parry':
         this.learnt('parry');
@@ -55,12 +56,17 @@ export class Teacher {
       case 'reel': this.want('open'); break;
       case 'topple': this.learnt('open'); this.want('fatal'); break;
       case 'fatal': this.learnt('fatal'); break;
-      case 'hurt': if (this.done.has('parry')) this.want('dodge'); break;
+      // Not a second lesson while the first is still being learnt.
+      case 'hurt': if (this.done.has('parry') && ++this.hits >= 2) this.want('dodge'); break;
       case 'perfectdodge': case 'dodge': this.learnt('dodge'); break;
       case 'lock': if (e.foe !== null) this.learnt('lock'); break;
       case 'drink': this.learnt('gourd'); break;
-      case 'focus': this.want('focus'); break;
-      case 'swing': if (e.who === 'hero' && e.move.startsWith('heavy')) this.learnt('focus'); break;
+      case 'focus': if (this.done.has('parry')) this.want('focus'); break;
+      case 'swing':
+        if (e.who !== 'hero') break;
+        this.learnt('strike');
+        if (e.move.startsWith('heavy')) this.learnt('focus');
+        break;
       case 'pickup': if (e.kind === 'tool') this.want('tool'); break;
       case 'tool': this.learnt('tool'); break;
       case 'boss': if (e.stage === 'enter') this.want('still'); break;
@@ -78,13 +84,19 @@ export class Teacher {
       this.from ??= { x: hero.pos.x, z: hero.pos.z };
       this.want('move');
       if (Math.hypot(hero.pos.x - this.from.x, hero.pos.z - this.from.z) > 4) this.learnt('move');
+    } else if (!this.done.has('strike')) this.want('strike');
+    // Locking on matters once there's a choice of targets, or a boss.
+    if (!this.done.has('lock') && hero.lock === null) {
+      let awake = 0;
+      for (const foe of view.foes) if (foe.awake && foe.state !== 'dead') awake++;
+      if (awake > 1 || view.boss !== null) this.want('lock');
     }
     if (hero.health < hero.maxHealth * 0.5 && hero.gourd > 0) this.want('gourd');
 
     this.gap -= dt;
     let best: Id | null = null;
     for (const [id, age] of this.queue) {
-      if (age > STALE && id !== 'move') { this.queue.delete(id); continue; }
+      if (age > STALE && id !== 'move' && id !== 'strike') { this.queue.delete(id); continue; }
       this.queue.set(id, age + dt);
       if (!best || RANK[id] > RANK[best]) best = id;
     }
@@ -95,7 +107,7 @@ export class Teacher {
       this.gap = 1.5;
     }
     if (best && (this.now ? RANK[best] > RANK[this.now] + 1 : this.gap <= 0 || RANK[best] >= 6)) {
-      if (this.now === 'move') this.queue.set('move', 0);
+      if (this.now === 'move' || this.now === 'strike') this.queue.set(this.now, 0);
       this.now = best;
       this.queue.delete(best);
       this.left = LASTS;
@@ -108,6 +120,7 @@ export class Teacher {
 function words(id: Id, d: Device): string {
   switch (id) {
     case 'move': return `Move: ${keyName('move', d)}`;
+    case 'strike': return `Strike with the staff · ${keyName('strike', d)}`;
     case 'parry': return `Parry as the blow lands · ${keyName('parry', d)}`;
     case 'fury': return "Red can't be blocked. Parry it or get away";
     case 'returnshot': return 'Parry a shot to send it back';

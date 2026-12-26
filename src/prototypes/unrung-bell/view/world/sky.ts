@@ -17,6 +17,8 @@ const MOODS: Record<AreaId, Mood> = {
   temple: { top: 0x241a36, horizon: 0x8a4f5c, near: 12, far: 80, hemiSky: 0xb98a9c, hemiGround: 0x3a2a30, hemi: 1.8, sun: 0xff9a55, power: 2.0, from: [0.2, 0.45, 1], disc: 0xff7a2f, size: 0.19, at: [-0.15, 0.13, 1], shape: 0x3b2438 },
   lake: { top: 0x0b0d1a, horizon: 0x2b3354, near: 30, far: 190, hemiSky: 0x9aa6d4, hemiGround: 0x1d2034, hemi: 1.6, sun: 0xf3ead2, power: 1.5, from: [0.15, 0.6, 1], disc: 0xf3ead2, size: 0.2, at: [0.12, 0.36, 1], shape: 0x151a30 },
 };
+/** The lake as the bell brings the morning back. */
+const DAWN = { top: 0x46548c, horizon: 0xf2ac86, disc: 0xfff2cc, sun: 0xffc9a0, hemiSky: 0xffdcc4, hemiGround: 0x4a3c58, hemi: 2.1, power: 2.0 };
 const ORDER: AreaId[] = ['grove', 'stairs', 'temple', 'lake'];
 /** Where one mood hands over to the next, along z (the path only ever goes up z). */
 const BORDERS = [163, 276, 402], SOFT = 16;
@@ -190,7 +192,7 @@ export class Sky {
     make(41.4, 0x04050b, 1);
   }
 
-  update(hero: { x: number; y: number; z: number }): void {
+  update(hero: { x: number; y: number; z: number }, dawn = 0): void {
     const w = this.w;
     weights(hero.z, w);
     const u = this.uniforms;
@@ -211,6 +213,14 @@ export class Sky {
     }
     at.normalize();
     u.uSize.value = size;
+    if (dawn > 0) {
+      const k = dawn * dawn * (3 - 2 * dawn);
+      const warm = (into: THREE.Color, hex: number): void => void into.lerp(this.a.set(hex), k);
+      warm(u.uTop.value, DAWN.top); warm(u.uHorizon.value, DAWN.horizon); warm(u.uDisc.value, DAWN.disc);
+      warm(this.sun.color, DAWN.sun); warm(this.hemi.color, DAWN.hemiSky); warm(this.hemi.groundColor, DAWN.hemiGround);
+      hemi += (DAWN.hemi - hemi) * k;
+      power += (DAWN.power - power) * k;
+    }
     this.fog.color.copy(u.uHorizon.value);
     this.fog.near = near;
     this.fog.far = this.far = far;

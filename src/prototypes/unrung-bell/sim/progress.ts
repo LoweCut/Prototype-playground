@@ -45,6 +45,8 @@ export interface Progress {
   cleared: Set<string>;
   deaths: number;
   time: number;
+  /** Perfect parries over the whole climb, for the last card. */
+  parries: number;
 }
 
 export function loadProgress(save: Save | null | undefined, level: Level): Progress {
@@ -59,12 +61,15 @@ export function loadProgress(save: Save | null | undefined, level: Level): Progr
     cleared: new Set(s?.cleared ?? []),
     deaths: s?.deaths ?? 0,
     time: s?.time ?? 0,
+    parries: (s as { parries?: number } | null)?.parries ?? 0,
   };
 }
 
 /** `dropped` is what still lies where the hero fell; a reload hands it back rather than losing it. */
 export function toSave(p: Progress, dropped: number): Save {
-  return {
+  // `parries` rides along beyond the contract's `Save`; JSON keeps it.
+  const save: Save & { parries: number } = {
+    parries: p.parries,
     version: 1,
     shrine: p.shrine,
     litShrines: [...p.litShrines],
@@ -76,4 +81,5 @@ export function toSave(p: Progress, dropped: number): Save {
     deaths: p.deaths,
     time: Math.round(p.time),
   };
+  return save;
 }

@@ -456,7 +456,7 @@ export class Hero {
     let weakHair = false;
     if (tool === 'needles' && v.qi < TOOLS.needles.cost) { weakHair = true; this.spend(TOOLS.empty.stamina); }
     else v.qi -= TOOLS[tool].cost;
-    this.cooldown[tool] = TOOLS[tool].cooldown;
+    this.cooldown[tool] = weakHair ? TOOLS.empty.cooldown : TOOLS[tool].cooldown;
     if (aimed) v.yaw = pad.input.aimYaw;
     this.w.shots.fire(this.w, { tool, charge, weakHair, aim: aimed ? pad.input : null, target: aimed ? null : this.locked() });
     this.fired = true;
@@ -485,7 +485,7 @@ export class Hero {
       if (!alive(f) || !f.awake) return false;
       const dx = f.pos.x - v.pos.x, dz = f.pos.z - v.pos.z;
       const d = Math.hypot(dx, dz) - f.radius;
-      return d < STILL.radius && (d < STILL.near || Math.abs(wrap(Math.atan2(dx, dz) - v.yaw)) < STILL.cone);
+      return d < STILL.radius && (d < STILL.near || Math.abs(wrap(Math.atan2(dx, dz) - v.yaw)) < STILL.cone) && !this.w.level.blocked(v.pos.x, v.pos.z, f.pos.x, f.pos.z);
     });
   }
 
@@ -503,7 +503,7 @@ export class Hero {
       if (!alive(f)) continue;
       const dx = f.pos.x - s.x, dz = f.pos.z - s.z;
       const along = dx * fx + dz * fz, across = Math.abs(dx * fz - dz * fx);
-      if (along < -f.radius || along > g.length + f.radius || across > g.width + f.radius) continue;
+      if (along < -f.radius || along > g.length + f.radius || across > g.width + f.radius || this.w.level.blocked(s.x, s.z, f.pos.x, f.pos.z)) continue;
       f.hit({ damage: g.damage, poise: g.poise, dirX: fx, dirZ: fz, power: 0.7, how: 'spirit', weak: false, topples: false, at: { x: f.pos.x, y: f.pos.y + f.height * 0.5, z: f.pos.z } }, this.w);
     }
     if (++s.next >= g.hits.length) this.spirit = null;
@@ -520,6 +520,9 @@ export class Hero {
         if (!this.perfected && this.t <= DODGE.perfect) {
           this.perfected = true;
           this.addFocus(this.has('afterimage') ? 2 : 1);
+          // Slipping a blow close in is an answer too, and keeps a dodger's arm loaded. From range it isn't.
+          const by = w.foes.find((f) => f.id === blow.foe);
+          if (by && Math.hypot(by.pos.x - v.pos.x, by.pos.z - v.pos.z) - by.radius < DODGE.qiRange) v.qi = Math.min(v.maxQi, v.qi + DODGE.qi);
           w.emit({ type: 'perfectdodge', at: { ...v.pos }, yaw: v.yaw });
         }
         return 'missed';

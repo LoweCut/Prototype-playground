@@ -18,6 +18,9 @@ export class Live {
   private bell = new THREE.Group();
   private bellHung = false;
   private ringing = 0;
+  /** Seconds since it was rung, and the rings of sound going out over the water. */
+  private rung = 0;
+  private waves: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private atLake = false;
   private light = new THREE.PointLight(0xffa35a, 0, 11, 1.6);
 
@@ -109,6 +112,14 @@ export class Live {
     this.bell.add(bronze);
     this.bell.position.set(bell.x, level.height(bell.x, bell.z) + 5.9, bell.z);
     this.bell.visible = false;
+    const hoop = kit.own(new THREE.RingGeometry(0.955, 1, 72).rotateX(-Math.PI / 2));
+    for (let i = 0; i < 5; i++) {
+      const wave = new THREE.Mesh(hoop, kit.own(new THREE.MeshBasicMaterial({ color: 0xffe9c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+      wave.position.set(bell.x, level.height(bell.x, bell.z) + 0.12, bell.z);
+      wave.visible = false;
+      this.waves.push(wave);
+      this.group.add(wave);
+    }
     this.group.add(this.remains, this.bell, this.light);
   }
 
@@ -197,7 +208,16 @@ export class Live {
     if (view.prompt?.kind === 'bell' || view.foes.some((f) => f.kind === 'belleater' && f.state === 'dead')) this.bellHung = true;
     this.bell.visible = this.bellHung;
     this.ringing = Math.max(0, this.ringing - dt);
-    this.bell.rotation.x = calm ? 0 : Math.sin(time * 3.2) * 0.22 * Math.min(1, this.ringing / 4);
+    this.rung = view.mode === 'won' ? this.rung + dt : 0;
+    this.bell.rotation.x = calm ? 0 : Math.sin(this.rung * 3.4) * 0.34 * Math.min(1, this.ringing / 4);
+    // One ring a stroke, each still travelling when the next leaves.
+    this.waves.forEach((wave, i) => {
+      const t = (this.rung - 0.45 - i * 1.15) / 3.6;
+      wave.visible = view.mode === 'won' && t > 0 && t < 1;
+      if (!wave.visible) return;
+      wave.scale.setScalar(1.5 + (calm ? 0.35 : t) * 75);
+      wave.material.opacity = 0.85 * (1 - t);
+    });
   }
 
   dispose(): void {

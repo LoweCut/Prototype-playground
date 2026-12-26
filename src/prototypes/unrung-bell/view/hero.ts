@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { GameEvent, GameView, ViewPart } from '../types';
 import { buildSui, HEAD_RADIUS, type Face, type Sui } from './characters/hero';
-import { Animator, type PoseInput } from './characters/poses';
+import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
 import { paint } from './style';
 
@@ -164,6 +164,8 @@ export class HeroBody implements ViewPart {
   readonly group = new THREE.Group();
   /** 0 solid to 1 gone, for when the camera is close. */
   fade = 0;
+  /** Light of her own by dusk and night, or she is lost against the floor. */
+  private bright = 0;
 
   private readonly body = new THREE.Group();
   /** Turns about the middle of the body, for the dodge tumble. */
@@ -297,6 +299,7 @@ export class HeroBody implements ViewPart {
     this.animator.update(input, dt);
     sui.skirt();
     this.roll(hero.state === 'dodge' ? hero.time / hero.length : 0, input.heading);
+    this.lunge(view);
 
     this.expression(view, dt);
 
@@ -318,11 +321,15 @@ export class HeroBody implements ViewPart {
 
     this.flash = Math.max(0, this.flash - dt * 6);
     const charged = hero.action && hero.action.phase === 'windup' && hero.action.charge >= 0.99 ? 0.12 + Math.sin(time * 30) * 0.05 : 0;
+    const dusk = view.area === 'temple' ? 0.5 : view.area === 'lake' ? 0.34 : 0;
+    this.bright += (dusk - this.bright) * (1 - Math.exp(-dt / 0.6));
+    sui.self.value = this.bright;
     for (const m of this.surfaces) {
       const face = m.emissiveMap !== null;
+      if (face) m.emissiveIntensity = 0.16 + this.bright;
       // The scarf keeps some light of its own: thin cloth must stay vermilion from either side.
       const own = m === this.cloth ? 0.3 : 0;
-      if (!face) m.emissive.setRGB(this.flash * 0.75 + charged + own, this.flash * 0.3 + charged * 0.9 + own * 0.12, this.flash * 0.25 + charged * 0.6 + own * 0.05);
+      if (!face) m.emissive.setRGB(this.flash * 0.22 + charged + own, this.flash * 0.07 + charged * 0.9 + own * 0.12, this.flash * 0.04 + charged * 0.6 + own * 0.05);
       const see = solid < 0.995;
       if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
       m.opacity = solid;
@@ -339,7 +346,8 @@ export class HeroBody implements ViewPart {
     this.shadow.scale.setScalar(Math.max(0.3, 0.78 - air * 0.6));
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 1 - crumble;
 
-    const swinging = hero.action !== null && hero.action.phase === 'active' && hero.action.anim !== 'shoot' && hero.action.anim !== 'cast';
+    const act = hero.action;
+    const swinging = act !== null && act.anim !== 'shoot' && act.anim !== 'cast' && (act.phase === 'active' || (act.phase === 'windup' && (1 - act.k) * act.duration < swingLead(act)));
     this.trail.setColor(hero.action && hero.action.charge > 0.5 ? '#ffd9a0' : '#cfe0ff');
     this.trail.update(this.base(_a), this.tip(_b), swinging || (hero.state === 'fatal' && hero.time > hero.length * 0.4 && hero.time < hero.length * 0.55), dt);
 
@@ -354,6 +362,26 @@ export class HeroBody implements ViewPart {
     this.ghost.visible = this.ghostAge < 0.45;
     this.ghostMaterial.opacity = 0.4 * Math.max(0, 1 - this.ghostAge / 0.45);
     this.crumble(crumble);
+  }
+
+  /** The sim's reach is longer than her arms and staff: she steps into the blow so it is seen to arrive. */
+  private lunge(view: GameView): void {
+    const hero = view.hero, act = hero.action;
+    if (!act || act.reach <= 0 || act.anim === 'shoot' || act.anim === 'throw' || act.anim === 'cast' || act.move === 'heavycharge') return;
+    const lead = swingLead(act);
+    const weight = act.phase === 'windup' ? THREE.MathUtils.clamp(1 - ((1 - act.k) * act.duration) / (lead * 1.8), 0, 1)
+      : act.phase === 'active' ? 1 : 1 - THREE.MathUtils.smoothstep(act.k, 0, 0.7);
+    let best = 1e9, dx = 0, dz = 0, gap = 0;
+    for (const f of view.foes) {
+      if (f.state === 'dead' || f.state === 'dying') continue;
+      const x = f.pos.x - hero.pos.x, z = f.pos.z - hero.pos.z, d = Math.hypot(x, z);
+      const facing = (x * Math.sin(hero.yaw) + z * Math.cos(hero.yaw)) / (d || 1);
+      if (facing < 0.5 || d - f.radius > act.reach + 0.3 || d >= best) continue;
+      best = d; dx = x / d; dz = z / d; gap = d - f.radius - 1.1;
+    }
+    const step = THREE.MathUtils.clamp(gap, 0, 0.8) * weight;
+    this.body.position.x += dx * step;
+    this.body.position.z += dz * step;
   }
 
   /** A monkey's dodge is a tumble: once over, along the way it's going, hopping to clear the ground. */

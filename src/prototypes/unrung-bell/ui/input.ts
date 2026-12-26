@@ -189,6 +189,8 @@ export class Controls {
   }
 
   get device(): Device { return this.dev; }
+  /** Playing with a mouse that isn't captured (Esc, P, a browser cooldown): the screen should say how to get it back. */
+  get loose(): boolean { return this.on && this.dev === 'keys' && !this.lockRefused && document.pointerLockElement !== this.canvas; }
   onDevice(listener: (device: Device) => void): void {
     this.listeners.push(listener);
     listener(this.dev);

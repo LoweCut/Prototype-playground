@@ -51,6 +51,9 @@ export const clock = { value: 0 };
 /** Dreamcast wobble: clip positions snap to a coarse grid. */
 const SNAP = 'gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(240.0, 135.0) + 0.5) / vec2(240.0, 135.0) * gl_Position.w;';
 
+/** Where the hero stands, so that whatever comes between her and the camera can thin out. */
+export const sight = { value: new THREE.Vector3(0, -1000, 0) };
+
 export function wobble<T extends THREE.Material>(material: T, sway = 0): T {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uClock = clock;
@@ -62,7 +65,23 @@ export function wobble<T extends THREE.Material>(material: T, sway = 0): T {
       transformed.x += sin(uClock * 0.8 + phase) * high * high * ${sway.toFixed(2)};
       transformed.z += cos(uClock * 0.63 + phase) * high * high * ${(sway * 0.6).toFixed(2)};
       #endif`);
-    shader.vertexShader = `uniform float uClock;\n${vs.replace('#include <project_vertex>', `#include <project_vertex>\n${SNAP}`)}`;
+    shader.uniforms.uSight = sight;
+    shader.vertexShader = `uniform float uClock;\nvarying vec3 vAt;\n${vs.replace('#include <project_vertex>', `#include <project_vertex>\n${SNAP}
+      vec4 at = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+      at = instanceMatrix * at;
+      #endif
+      vAt = (modelMatrix * at).xyz;`)}`;
+    // Poles, trunks and pillars on the line to her are dithered away. Only above her shins, so floors stay.
+    shader.fragmentShader = `uniform vec3 uSight;\nvarying vec3 vAt;\n${shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      {
+        vec3 to = uSight + vec3(0.0, 1.0, 0.0) - cameraPosition;
+        float t = dot(vAt - cameraPosition, to) / dot(to, to);
+        if (t > 0.0 && t < 0.92 && vAt.y > uSight.y + 0.5) {
+          float off = length(vAt - cameraPosition - to * t);
+          if (off < 1.3 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.0058)))) < 0.85 * smoothstep(1.3, 0.8, off)) discard;
+        }
+      }`)}`;
   };
   material.customProgramCacheKey = () => `bell-${sway}`;
   return material;

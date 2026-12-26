@@ -69,7 +69,6 @@ class Sim implements Game, Host {
   private bossPhase = 1;
   private readonly bossSaid = new Set<string>();
   private remains: { pos: Vec; amount: number } | null = null;
-  private parries = 0;
   private lockHidden = 0;
   private stride = 0;
   private kills: number[] = [];
@@ -100,7 +99,7 @@ class Sim implements Game, Host {
       get shrine() { return sim.prog.shrine; },
       get time() { return sim.prog.time; },
       get deaths() { return sim.prog.deaths; },
-      get parries() { return sim.parries; },
+      get parries() { return sim.prog.parries; },
     };
     this.resetWorld();
     this.wake();
@@ -119,7 +118,7 @@ class Sim implements Game, Host {
       this.bossSaid.add(key);
     }
     this.events.push(event);
-    if (event.type === 'parry') this.parries++;
+    if (event.type === 'parry') this.prog.parries++;
     if (event.type === 'kill') {
       this.kills.push(event.foe);
       if (event.embers > 0) {
@@ -354,7 +353,7 @@ class Sim implements Game, Host {
     const v = this.hero;
     const lost = this.prog.embers;
     // Dying empty-handed leaves the old pile where it was.
-    if (lost > 0) this.remains = { pos: { ...v.pos }, amount: lost };
+    if (lost > 0) this.remains = { pos: this.reachable(v.pos), amount: lost };
     this.prog.embers = 0;
     v.embers = 0;
     this.prog.deaths++;
@@ -362,6 +361,20 @@ class Sim implements Game, Host {
     this.prompt = null;
     this.setLock(null);
     this.emit({ type: 'death', at: { ...v.pos }, lost });
+  }
+
+  /** Where to leave the pile: fallen in an unbeaten arena, it waits outside the gate, not under the boss. */
+  private reachable(at: Vec): Vec {
+    for (const e of this.level.encounters) {
+      const a = e.arena;
+      if (!e.boss || !a || this.prog.cleared.has(e.id) || Math.hypot(at.x - a.x, at.z - a.z) > a.radius + 0.5) continue;
+      const gate = this.level.gates.find((g) => g.encounter === e.id && g.kind === 'fog' && g.id.endsWith('-in'));
+      if (!gate) break;
+      const dx = gate.x - a.x, dz = gate.z - a.z, d = Math.hypot(dx, dz) || 1;
+      const x = gate.x + (dx / d) * 1.6, z = gate.z + (dz / d) * 1.6;
+      return { x, y: this.level.height(x, z), z };
+    }
+    return { ...at };
   }
 
   private arenas(): void {

@@ -112,26 +112,27 @@ void main() {
   c *= 1.0 - smoothstep(0.15, 0.85, edge) * uLow * 0.6;
 
   // Parry: one short push of colour and warmth, strongest where it is not the middle.
-  c = mix(vec3(luma), c, 1.0 + uParry * 0.55);
-  c = (c - 0.5) * (1.0 + uParry * 0.14) + 0.5;
-  c += vec3(0.1, 0.075, 0.015) * uParry * (0.45 + edge);
+  c = mix(vec3(luma), c, 1.0 + uParry * 0.25);
+  c = (c - 0.5) * (1.0 + uParry * 0.06) + 0.5;
+  c += vec3(0.045, 0.034, 0.008) * uParry * (0.45 + edge);
 
   c *= 1.0 - smoothstep(0.3, 1.1, edge) * 0.24; // vignette
 
-  // Hurt: a dark red bite at the edges, not a flash.
-  float bite = smoothstep(0.42, 1.05, edge + (noise(uv * vec2(aspect, 1.0) * 14.0) - 0.5) * 0.3);
-  c = mix(c, vec3(0.45, 0.02, 0.05), bite * uHurt * 0.8);
+  // Hurt: a vermilion bite at the edges, not a flash, and smooth enough not to read as spatter.
+  float bite = smoothstep(0.45, 1.05, edge + (noise(uv * vec2(aspect, 1.0) * 14.0) - 0.5) * 0.08);
+  c = mix(c, vec3(0.55, 0.16, 0.06), bite * uHurt * 0.75);
 
   // Death: ink soaks in from the edges until the page is nearly black.
   if (uDeath > 0.0) {
     vec2 q = uv * vec2(aspect, 1.0);
     float n = noise(q * 3.5) * 0.6 + noise(q * 11.0) * 0.28 + noise(q * 33.0) * 0.12;
-    float reach = uDeath * 1.9 - (1.0 - edge) * 0.75 - n * 0.55;
+    // The ink closes a frame round her and stops there: the fall is the thing to see.
+    float reach = uDeath * 1.1 - (1.0 - edge) * 1.15 - n * 0.35;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(c, vec3(l) * 0.8, min(1.0, uDeath * 1.6));
+    c = mix(c, vec3(l) * 0.85, min(1.0, uDeath * 1.6));
     c = mix(c, vec3(0.32, 0.3, 0.36) * l, smoothstep(-0.16, -0.02, reach)); // the wet rim of the wash
     c = mix(c, vec3(0.055, 0.045, 0.078), smoothstep(-0.02, 0.05, reach));
-    c *= 1.0 - 0.35 * smoothstep(0.6, 1.0, uDeath);
+    c *= 1.0 - 0.15 * smoothstep(0.6, 1.0, uDeath);
   }
 
   // Ordered 4x4 dither into a reduced palette.

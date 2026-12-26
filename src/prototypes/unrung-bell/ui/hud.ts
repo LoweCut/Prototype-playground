@@ -82,6 +82,8 @@ export class Hud {
   private bossPoise = new Meter('poise');
 
   private low = el('div', { className: 'unrung-bell-low' });
+  private grab = el('p', { className: 'unrung-bell-grab', hidden: true }, 'Click to take the mouse');
+  private looseFor = 0;
   private hint = el('p', { className: 'unrung-bell-hint' });
   private prompt = el('p', { className: 'unrung-bell-prompt', hidden: true });
   private promptKey = el('kbd', {});
@@ -138,7 +140,7 @@ export class Hud {
     this.said.setAttribute('role', 'status');
     this.marks.setAttribute('aria-hidden', 'true');
     this.marks.append(this.lock);
-    this.layer.append(this.marks, this.vitals, this.kit, this.embers, this.reticle, this.chain, this.banner, this.card, this.low, this.said);
+    this.layer.append(this.marks, this.vitals, this.kit, this.embers, this.reticle, this.chain, this.banner, this.card, this.grab, this.low, this.said);
     root.append(this.layer);
     signal.addEventListener('abort', () => this.dispose(), { once: true });
   }
@@ -146,8 +148,12 @@ export class Hud {
   show(on: boolean): void { this.layer.hidden = !on; }
   dispose(): void { this.layer.remove(); }
 
-  update(view: GameView, camera: THREE.PerspectiveCamera, dt: number, device: Device): void {
+  update(view: GameView, camera: THREE.PerspectiveCamera, dt: number, device: Device, loose = false): void {
     const hero = view.hero;
+    this.layer.classList.toggle('is-over', view.mode === 'dead' || view.mode === 'won');
+    // A capture asked for by a click takes a moment: don't flash the words.
+    this.looseFor = loose && view.mode === 'play' ? this.looseFor + dt : 0;
+    this.grab.hidden = this.looseFor < 0.4;
     attr(this.layer, 'data-device', device);
     this.health.set(hero.health / hero.maxHealth, hero.regain / hero.maxHealth, dt);
     this.stamina.set(hero.stamina / hero.maxStamina, 0, dt);
@@ -222,7 +228,7 @@ export class Hud {
           else if (event.stage === 'shift') this.announce(event.name, event.title, 2.4, 'boss');
           else this.announce(event.name, 'Falls silent', 3.4, 'boss');
           break;
-        case 'death': this.announce(event.lost > 0 ? `${event.lost} embers left where you fell` : '', 'The bell is silent', 6, 'death'); break;
+        case 'death': this.closeCard(); this.announce(event.lost > 0 ? `${event.lost} embers left where you fell` : '', 'The bell is silent', 6, 'death'); break;
         case 'won': this.announce('', 'The bell rings', 5, 'area'); break;
         case 'shrine': if (event.first) this.announce('Shrine', 'A lamp is lit', 2.6, 'area'); break;
         case 'pickup': this.openCard(event.title, event.text, event.kind === 'note' ? 14 : 7); break;

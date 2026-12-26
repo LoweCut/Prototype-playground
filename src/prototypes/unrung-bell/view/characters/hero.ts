@@ -241,6 +241,8 @@ export interface Sui {
   rig: Rig;
   /** Every solid surface, so it can flash and fade as one. */
   materials: THREE.MeshLambertMaterial[];
+  /** 0-1: how much she shows her own colours whatever the light. */
+  self: { value: number };
   face(face: Face): void;
   /** Opens the arm for a tool: 0 closed, 1 fully out. */
   arm(tool: ToolId | null, open: number): void;
@@ -261,6 +263,12 @@ export function buildSui(): Sui {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   const materials = [material, cloth];
+  // Light of her own in her own colours, so a plum dusk or a blue night doesn't swallow her.
+  const self = { value: 0 };
+  for (const m of materials) m.onBeforeCompile = (shader) => {
+    shader.uniforms.uSelf = self;
+    shader.fragmentShader = `uniform float uSelf;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uSelf;');
+  };
   const hang = (parent: THREE.Object3D, bag: Bag, use: THREE.Material = material): THREE.Mesh => {
     const g = bag.geometry();
     geometries.push(g);
@@ -542,7 +550,7 @@ export function buildSui(): Sui {
 
   let shown: Face = 'open';
   return {
-    rig, materials, staff, staffTip, staffBase, muzzle, gourdHip, gourdHand, skirt, arm: setArm,
+    rig, materials, self, staff, staffTip, staffBase, muzzle, gourdHip, gourdHand, skirt, arm: setArm,
     face(face: Face): void {
       if (face === shown) return;
       shown = face;
