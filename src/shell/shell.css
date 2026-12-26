@@ -426,3 +426,27 @@ textarea {
     transform: translateY(8px);
   }
 }
+
+/* ---------- Newer version ---------- */
+
+.update {
+  position: fixed;
+  top: var(--edge-top);
+  right: var(--edge-right);
+  left: var(--edge-left);
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+.update p {
+  margin: 0;
+}

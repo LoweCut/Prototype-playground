@@ -843,6 +843,21 @@
   background: var(--df-chip);
 }
 
+.deepfreight-check {
+  position: absolute;
+  top: 32%;
+  right: 8px;
+  left: 8px;
+  z-index: 5;
+  margin: 0;
+  padding: 8px;
+  background: rgb(16 28 49 / 0.8);
+  color: var(--df-cream);
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
 /* A thumb that slides off a button mustn't start a scroll, which would cancel the touch. */
 .deepfreight-hud button {
   touch-action: none;

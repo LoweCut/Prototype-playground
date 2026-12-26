@@ -131,7 +131,6 @@ export class Feel {
 
   /** The time to simulate this frame. Keep reading input, and keep the effects running on real time. */
   step(dt: number): number {
-    dt = Math.min(dt, 0.05);
     this.t += dt;
     this.rest -= dt;
     this.shake = Math.max(0, this.shake - dt / 0.3);
