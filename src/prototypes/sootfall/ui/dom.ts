@@ -41,6 +41,17 @@ export function statText(item: Item): string | null {
 export const RARITY: Record<Rarity, string> = { common: 'Common', rare: 'Rare', unique: 'Unique' };
 export const KIND: Record<ItemKind, string> = { melee: 'Weapon', armour: 'Outfit', ranged: 'Thrower', keepsake: 'Keepsake' };
 
+const KIND_GROUPS: [ItemKind, string][] = [['melee', 'Weapons'], ['armour', 'Outfits'], ['ranged', 'Throwers'], ['keepsake', 'Keepsakes']];
+const GRADE: Record<Rarity, number> = { common: 0, rare: 1, unique: 2 };
+
+/** Items under a heading for each kind there are any of, strongest first; the finer one wins a tie. */
+export function byKind(items: Item[]): { label: string; items: Item[] }[] {
+  return KIND_GROUPS.map(([kind, label]) => ({
+    label,
+    items: items.filter((i) => i.kind === kind).sort((a, b) => gap(b.power, a.power) || GRADE[b.rarity] - GRADE[a.rarity]),
+  })).filter((g) => g.items.length);
+}
+
 export const itemName = (item: Item): string => ITEMS[item.def].name;
 
 /** Pictures of items, cached because the bag asks often and the hook renders 3D. */

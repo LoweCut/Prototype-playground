@@ -7,7 +7,7 @@ import { itemMods, ITEMS, modLines, TEMPERS } from '../sim/items';
 import { powerScale, shownPower } from '../sim/progression';
 import type { DefId, GameView, Item, Mods } from '../types';
 import { meltText } from './shop';
-import { button, div, gap, itemName, KIND, num, RARITY, span, statText, whole } from './dom';
+import { button, byKind, div, gap, itemName, KIND, num, RARITY, span, statText, whole } from './dom';
 import { enchantedText, familyTag, familyTags, glowing } from './enchant';
 
 /** An item's mods, with the one flat amount among them (dodge damage) as strong as the item makes it. */
@@ -34,7 +34,7 @@ export class Bag {
   readonly root = div('bag');
   private readonly purse = span('bag-purse');
   private readonly worn = div('worn');
-  private readonly grid = div('grid');
+  private readonly carried = div('carried');
   private readonly detail = div('detail');
   private readonly scroll = div('bag-scroll');
   private readonly message = span('bag-message');
@@ -52,7 +52,7 @@ export class Bag {
     this.message.setAttribute('role', 'status');
     this.detail.setAttribute('role', 'region');
     this.detail.setAttribute('aria-label', 'Chosen item');
-    this.scroll.append(el('h3', {}, 'Worn'), this.worn, el('h3', {}, 'In the bag'), this.grid,
+    this.scroll.append(el('h3', {}, 'Worn'), this.worn, el('h3', {}, 'In the bag'), this.carried,
       el('p', { className: 'sootfall__note' }, 'Cinders are spent at the Pilot Light, between dungeons.'));
     this.root.append(
       div('bag-panel', div('bag-head', el('h2', {}, 'Bag'), this.purse, this.closeButton), this.message, this.scroll, this.detail),
@@ -66,7 +66,7 @@ export class Bag {
     this.open = false;
     this.arming = false;
     this.message.textContent = '';
-    this.selected = view.bag.find((i) => i.fresh)?.uid ?? view.loadout.melee.uid;
+    this.selected = byKind(view.bag).flatMap((g) => g.items).find((i) => i.fresh)?.uid ?? view.loadout.melee.uid;
     this.render();
     this.scroll.scrollTop = this.detail.scrollTop = 0;
     this.closeButton.focus({ preventScroll: true });
@@ -113,9 +113,12 @@ export class Bag {
     );
 
     const carried = this.all().filter((e) => !e.worn);
-    this.grid.replaceChildren(
+    this.carried.replaceChildren(
       ...(carried.length
-        ? carried.map((e) => this.tile(e.item))
+        ? byKind(carried.map((e) => e.item)).flatMap(({ label, items }) => [
+            el('h4', {}, label),
+            div('grid', ...items.map((item) => this.tile(item))),
+          ])
         : [div('empty', 'Nothing spare yet. Break pots, open chests and fight whatever’s in the way.')]),
     );
 

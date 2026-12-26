@@ -6,7 +6,7 @@ import { biomeAt } from '../sim/biomes';
 import { ITEMS } from '../sim/items';
 import { findPower } from '../sim/progression';
 import type { DefId, GameView, Item, ItemKind, Station, StationId, UpgradeId } from '../types';
-import { button, div, itemName, KIND, num, RARITY, span } from './dom';
+import { button, byKind, div, itemName, KIND, num, RARITY, span } from './dom';
 import { enchantedText, familyTags, glowing } from './enchant';
 
 export interface ShopActions {
@@ -167,7 +167,7 @@ export class Shop {
   }
 
   private melt(): HTMLElement[] {
-    const bag = [...this.view.bag].sort((a, b) => a.power - b.power);
+    const { bag } = this.view;
     const rules = el('p', { className: 'sootfall__note' }, 'Stronger gear pays more cinders. Every temper point you put in comes back, and rare or unique weapons, throwers and outfits give extra.');
     if (!bag.length) return [rules, div('empty', 'Nothing spare to melt. What you’re wearing is safe.')];
     const out: HTMLElement[] = [rules];
@@ -182,7 +182,7 @@ export class Shop {
       all.dataset.key = 'melt-all';
       out.push(all);
     }
-    for (const item of bag) {
+    const ware = (item: Item) => {
       const armed = this.arming === item.uid;
       const b = button(armed ? 'Press again' : 'Melt', Flame, '', () => {
         // Good finds take a second press; there's no undo.
@@ -196,8 +196,9 @@ export class Shop {
       });
       b.dataset.key = `melt-${item.uid}`;
       b.setAttribute('aria-label', `${armed ? 'Press again to melt' : 'Melt'} ${itemName(item)}${enchantedText(item)}`);
-      out.push(this.row(item, `Pays ${meltText(item)}`, b));
-    }
+      return this.row(item, `Pays ${meltText(item)}`, b);
+    };
+    for (const { label, items } of byKind(bag)) out.push(el('h3', {}, label), ...items.map(ware));
     return out;
   }
 
