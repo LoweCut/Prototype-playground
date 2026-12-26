@@ -218,24 +218,26 @@ export class Hud {
     if (this.chainLeft > 0 && (this.chainLeft -= dt) <= 0) this.chain.classList.remove('is-on');
     if (this.bannerLeft > 0 && (this.bannerLeft -= dt) <= 0) this.banner.classList.remove('is-on');
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.closeCard();
+    this.card.classList.toggle('is-going', this.cardLeft < 0.35);
+    this.card.classList.toggle('is-clickable', device === 'touch' || loose);
   }
 
   handle(events: readonly GameEvent[], view: GameView): void {
     for (const event of events) {
       this.teacher.event(event, view);
       switch (event.type) {
-        case 'area': this.announce('', event.name, 3.4, 'area'); break;
+        case 'area': this.announce('', event.name, 1.9, 'area'); break;
         case 'boss':
-          if (event.stage === 'enter') this.announce(event.title, event.name, 3.2, 'boss');
-          else if (event.stage === 'shift') this.announce(event.name, event.title, 2.4, 'boss');
-          else this.announce(event.name, 'Falls silent', 3.4, 'boss');
+          if (event.stage === 'enter') this.announce(event.title, event.name, 2, 'boss');
+          else if (event.stage === 'shift') this.announce(event.name, event.title, 1.7, 'boss');
+          else this.announce(event.name, 'Falls silent', 2.2, 'boss');
           break;
         case 'death': this.closeCard(); this.announce(event.lost > 0 ? `${event.lost} embers left where you fell` : '', 'The bell is silent', 6, 'death'); break;
         case 'won': this.announce('', 'The bell rings', 5, 'area'); break;
-        case 'shrine': if (event.first) this.announce('Shrine', 'A lamp is lit', 2.6, 'area'); break;
-        case 'pickup': this.openCard(event.title, event.text, event.kind === 'note' ? 14 : 7); break;
+        case 'shrine': if (event.first) this.announce('Shrine', 'A lamp is lit', 1.7, 'area'); break;
+        case 'pickup': this.openCard(event.title, event.text); break;
         case 'spiritgained':
-          this.openCard('A spirit follows you', `The ${event.spirit === 'general' ? 'General' : 'Abbot'} will fight once when you call.`, 7);
+          this.openCard('A spirit follows you', `The ${event.spirit === 'general' ? 'General' : 'Abbot'} will fight once when you call.`);
           break;
         case 'parry':
           this.chainLeft = 2.6;
@@ -372,11 +374,13 @@ export class Hud {
     this.bannerLeft = seconds;
     this.say(small ? `${big}. ${small}` : big);
   }
-  private openCard(title: string, body: string, seconds: number): void {
+  /** Up for as long as it takes to read once: with the mouse captured there's no closing it early. */
+  private openCard(title: string, body: string): void {
     this.cardTitle.textContent = title;
     this.cardText.textContent = body;
     this.card.hidden = false;
-    this.cardLeft = seconds;
+    this.card.classList.remove('is-going');
+    this.cardLeft = Math.min(7, 1.5 + `${title} ${body}`.split(' ').length * 0.17);
     this.say(`${title}. ${body}`);
   }
   private closeCard(): void {

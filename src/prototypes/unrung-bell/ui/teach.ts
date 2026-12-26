@@ -7,7 +7,7 @@ type Id = 'move' | 'strike' | 'parry' | 'fury' | 'returnshot' | 'shoot' | 'empty
 /** Higher interrupts lower: what's about to hurt comes first. */
 const RANK: Record<Id, number> = { fatal: 9, fury: 8, open: 7, parry: 6, returnshot: 5, gourd: 4, spirit: 3, tool: 3, empty: 3, shoot: 3, still: 2, focus: 2, dodge: 2, lock: 1, strike: 1, move: 0 };
 const STORE = 'unrung-bell:learnt';
-const LASTS = 7; // seconds on screen
+const LASTS = 4.5; // seconds on screen
 const STALE = 6; // a moment this old has passed
 
 export class Teacher {
