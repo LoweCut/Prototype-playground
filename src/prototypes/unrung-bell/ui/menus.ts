@@ -1,0 +1,396 @@
+/** Title, pause, shrine, death, winning and the controls sheet. */
+import { Check, Flame, Gamepad2, Keyboard, MoveLeft, Play, RotateCcw, Smartphone, Sunrise, type IconNode } from 'lucide';
+import { el } from '../../../lib/dom';
+import { icon } from '../../../lib/icon';
+import { libraryLink } from '../../../lib/library';
+import type { GameView, SparkId, SparkInfo } from '../types';
+import { standardPad } from './input';
+
+export interface Settings { sound: boolean; shake: boolean; sensitivity: number; invertY: boolean }
+export type MenuName = 'title' | 'pause' | 'shrine' | 'dead' | 'won' | 'controls';
+export interface MenuHandlers {
+  begin(fresh: boolean): void;
+  resume(): void;
+  leaveShrine(): void;
+  kindle(id: SparkId): boolean;
+  revive(): void;
+  restart(): void;
+  setting(name: keyof Settings, value: boolean | number): void;
+  press(kind: 'press' | 'open' | 'close' | 'kindle' | 'deny'): void;
+}
+export interface MenuData { view?: GameView; sparks?: SparkInfo[] }
+
+const GROUPS: readonly SparkInfo['group'][] = ['Body', 'Bell', 'Arm', 'Staff'];
+/** [what it does, keys and mouse, gamepad, touch] */
+const BINDINGS: readonly (readonly [string, string, string, string])[] = [
+  ['Move', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'],
+  ['Look', 'Mouse', 'Right stick', 'Drag on the right'],
+  ['Parry (hold to guard)', 'Right click', 'LB', 'Parry'],
+  ['Strike', 'Left click', 'RB', 'Strike'],
+  ['Heavy (hold to charge)', 'F', 'RT', 'Heavy'],
+  ['Dodge (hold to sprint)', 'Space, or Shift to sprint', 'B', 'Dodge; push the stick to its ring to sprint'],
+  ['Shoot (hold to aim)', 'Q', 'LT', 'Shoot; drag from it to aim'],
+  ['Change tool', '1 2 3 or wheel', 'D-pad left and right', 'The tool button'],
+  ['Lock on', 'Tab or middle click', 'R3', 'Lock'],
+  ['Move the lock', 'Z and X, or Shift + wheel', 'Flick right stick', 'Flick on the right'],
+  ['Gourd', 'R', 'X', 'Gourd'],
+  ['Hold Still', 'C', 'Y', 'Still'],
+  ['Spirit', 'V', 'D-pad up', 'Spirit'],
+  ['Use, rest, fatal blow', 'E', 'A', 'The button that appears'],
+  ['Pause', 'Esc or P', 'Start', 'Pause, top right'],
+];
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+export class Menus {
+  current: MenuName | null = null;
+  private layer = el('div', { className: 'unrung-bell-menu', hidden: true });
+  private data: MenuData = {};
+  /** Where the controls sheet was opened from. */
+  private behind: MenuName = 'title';
+  private sparks: SparkInfo[] = [];
+  private embers = 0;
+  private confirmFresh = false;
+  private pad: boolean[] = [];
+  private frame = 0;
+  private repeatAt = 0;
+  private root: HTMLElement;
+  private handlers: MenuHandlers;
+  private state: { hasSave: boolean; settings: Settings };
+
+  constructor(root: HTMLElement, handlers: MenuHandlers, state: { hasSave: boolean; settings: Settings }, signal: AbortSignal) {
+    this.root = root;
+    this.handlers = handlers;
+    this.state = state;
+    root.append(this.layer);
+    // Capture, so Esc is dealt with here before the game's own keys can pause again.
+    window.addEventListener('keydown', (e) => this.onKey(e), { signal, capture: true });
+    signal.addEventListener('abort', () => this.dispose(), { once: true });
+  }
+
+  show(name: MenuName, data: MenuData = {}): void {
+    const same = this.current === name;
+    if (name === 'controls' && this.current && !same) this.behind = this.current;
+    else if (name !== 'controls') this.data = data;
+    if (data.sparks) this.sparks = data.sparks;
+    if (data.view) this.embers = data.view.hero.embers;
+    const held = same ? (document.activeElement as HTMLElement | null)?.dataset.key : undefined;
+    const scrolled = same ? (this.layer.querySelector('.unrung-bell-sheet__body')?.scrollTop ?? 0) : 0;
+    this.current = name;
+    this.confirmFresh = false;
+    this.layer.dataset.menu = name;
+    this.layer.hidden = false;
+    this.root.classList.add('unrung-bell--menu');
+    this.layer.replaceChildren(this.build(name));
+    const body = this.layer.querySelector('.unrung-bell-sheet__body');
+    if (body) body.scrollTop = scrolled;
+    const focus = (held && this.layer.querySelector<HTMLElement>(`[data-key="${held}"]`)) || this.layer.querySelector<HTMLElement>('[data-first]');
+    focus?.focus({ preventScroll: true });
+    if (!same) {
+      this.layer.classList.remove('is-in');
+      void this.layer.offsetWidth;
+      this.layer.classList.add('is-in');
+      if (name === 'pause' || name === 'shrine') this.handlers.press('open');
+    }
+    // Buttons already held (the one that opened this) mustn't press anything.
+    this.pad = this.padState();
+    if (!this.frame) this.frame = requestAnimationFrame(this.poll);
+  }
+
+  hide(): void {
+    this.current = null;
+    this.layer.hidden = true;
+    this.layer.replaceChildren();
+    this.root.classList.remove('unrung-bell--menu');
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  dispose(): void {
+    this.hide();
+    this.layer.remove();
+  }
+
+  // ------------------------------------------------------------ screens
+
+  private build(name: MenuName): HTMLElement {
+    switch (name) {
+      case 'title': return this.title();
+      case 'pause': return this.pause();
+      case 'shrine': return this.shrine();
+      case 'dead': return this.dead();
+      case 'won': return this.won();
+      case 'controls': return this.controls();
+    }
+  }
+
+  private sheet(label: string, ...children: Node[]): HTMLElement {
+    const node = el('div', { className: 'unrung-bell-sheet' }, ...children);
+    node.setAttribute('role', 'dialog');
+    node.setAttribute('aria-label', label);
+    return node;
+  }
+
+  private button(key: string, label: string, glyph: IconNode, run: () => void, primary = false): HTMLButtonElement {
+    const node = el('button', { type: 'button', className: `unrung-bell-slip${primary ? ' unrung-bell-slip--primary' : ''}` }, icon(glyph), el('span', {}, label));
+    node.dataset.key = key;
+    if (primary) node.dataset.first = '';
+    node.addEventListener('click', run);
+    return node;
+  }
+  private library(): HTMLAnchorElement {
+    const link = libraryLink('unrung-bell-slip unrung-bell-slip--quiet');
+    link.dataset.key = 'library';
+    return link;
+  }
+  /** Close first, so whatever the handler opens stays open. */
+  private leave(kind: 'press' | 'close', act: () => void): void {
+    this.handlers.press(kind);
+    this.hide();
+    act();
+  }
+  private controlsButton(): HTMLButtonElement {
+    return this.button('controls', 'Controls', Keyboard, () => { this.handlers.press('press'); this.show('controls'); });
+  }
+
+  private title(): HTMLElement {
+    const begin = (fresh: boolean) => this.leave('press', () => this.handlers.begin(fresh));
+    const list = el('div', { className: 'unrung-bell-list' });
+    if (this.state.hasSave) {
+      const fresh = this.button('new', 'New climb', Sunrise, () => {
+        if (this.confirmFresh) return begin(true);
+        // Starting over throws the save away, so it takes two presses.
+        this.confirmFresh = true;
+        this.handlers.press('deny');
+        fresh.querySelector('span')!.textContent = 'Press again to erase the save';
+        fresh.classList.add('is-armed');
+      });
+      list.append(this.button('continue', 'Continue', Play, () => begin(false), true), fresh);
+    } else list.append(this.button('new', 'Begin the climb', Sunrise, () => begin(true), true));
+    list.append(this.controlsButton(), this.library());
+    return this.sheet('The Unrung Bell',
+      el('header', {},
+        el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has gone quiet'),
+        el('h1', {}, 'The Unrung Bell'),
+        el('p', { className: 'unrung-bell-lede' }, 'Parry until the air rings, spend the ringing, and climb.')),
+      list);
+  }
+
+  private pause(): HTMLElement {
+    const toggle = (name: 'sound' | 'shake' | 'invertY', label: string) => {
+      const mark = el('i', {}, icon(Check, 16));
+      const node = el('button', { type: 'button', className: 'unrung-bell-toggle' }, el('span', {}, label), mark);
+      node.dataset.key = name;
+      node.setAttribute('aria-pressed', String(this.state.settings[name]));
+      node.addEventListener('click', () => {
+        const on = !this.state.settings[name];
+        this.state.settings[name] = on;
+        node.setAttribute('aria-pressed', String(on));
+        this.handlers.setting(name, on);
+        this.handlers.press('press');
+      });
+      return node;
+    };
+    const value = el('output', {}, `${this.state.settings.sensitivity.toFixed(1)}×`);
+    const slider = el('input', { type: 'range', min: '0.4', max: '2', step: '0.1' });
+    slider.value = String(this.state.settings.sensitivity);
+    slider.dataset.key = 'sensitivity';
+    slider.addEventListener('input', () => {
+      const v = Number(slider.value);
+      this.state.settings.sensitivity = v;
+      value.textContent = `${v.toFixed(1)}×`;
+      this.handlers.setting('sensitivity', v);
+    });
+    const list = el('div', { className: 'unrung-bell-list' },
+      this.button('resume', 'Resume', Play, () => this.leave('close', () => this.handlers.resume()), true),
+      this.controlsButton());
+    const settings = el('fieldset', { className: 'unrung-bell-settings' },
+      el('legend', {}, 'Settings'),
+      toggle('sound', 'Sound'), toggle('shake', 'Screen shake'), toggle('invertY', 'Invert look'),
+      el('label', { className: 'unrung-bell-slider' }, el('span', {}, 'Look speed'), slider, value));
+    return this.sheet('Paused', el('header', {}, el('h2', {}, 'Paused')),
+      el('div', { className: 'unrung-bell-sheet__body' }, list, settings, this.library()));
+  }
+
+  private shrine(): HTMLElement {
+    const note = el('p', { className: 'unrung-bell-reason' });
+    note.setAttribute('role', 'status');
+    const groups = el('div', { className: 'unrung-bell-sparks' });
+    for (const group of GROUPS) {
+      const sparks = this.sparks.filter((s) => s.group === group);
+      if (!sparks.length) continue;
+      const section = el('section', {}, el('h3', {}, group));
+      for (const spark of sparks) section.append(this.spark(spark, note));
+      groups.append(section);
+    }
+    const leave = this.button('leave', 'Leave the shrine', MoveLeft, () => this.leave('close', () => this.handlers.leaveShrine()), true);
+    const id = this.data.view?.shrine ?? -1;
+    const name = this.data.view?.level.shrines.find((s) => s.id === id)?.name ?? 'Shrine';
+    const purse = el('p', { className: 'unrung-bell-purse' }, icon(Flame, 16), el('b', {}, String(this.embers)), ' embers');
+    return this.sheet('Shrine',
+      el('header', {}, el('div', {}, el('p', { className: 'unrung-bell-eyebrow' }, 'Rested'), el('h2', {}, name)), purse),
+      el('div', { className: 'unrung-bell-sheet__body' }, el('p', { className: 'unrung-bell-lede' }, 'Kindle a spark with your embers.'), groups),
+      el('footer', {}, note, leave));
+  }
+
+  private spark(spark: SparkInfo, note: HTMLElement): HTMLButtonElement {
+    const short = spark.cost - this.embers;
+    const price = spark.owned
+      ? el('b', {}, icon(Check, 16), 'Kindled')
+      : el('b', {}, icon(Flame, 14), String(spark.cost), ...(short > 0 ? [el('small', {}, `${short} short`)] : []));
+    const node = el('button', { type: 'button', className: 'unrung-bell-spark' },
+      el('span', {}, el('strong', {}, spark.name), el('small', {}, spark.text)), price);
+    node.dataset.key = spark.id;
+    node.classList.toggle('is-owned', spark.owned);
+    node.classList.toggle('is-short', !spark.owned && short > 0);
+    // Left focusable, so it can say why not.
+    if (spark.owned || short > 0) node.setAttribute('aria-disabled', 'true');
+    node.addEventListener('click', () => {
+      if (spark.owned) {
+        this.handlers.press('deny');
+        note.textContent = `${spark.name} is already kindled.`;
+      } else if (short > 0 || !this.handlers.kindle(spark.id)) {
+        this.handlers.press('deny');
+        note.textContent = short > 0 ? `${spark.name} needs ${short} more embers.` : `${spark.name} can't be kindled now.`;
+        node.classList.remove('is-denied');
+        void node.offsetWidth;
+        node.classList.add('is-denied');
+      } else {
+        this.handlers.press('kindle');
+        // The handler may have redrawn the menu with fresh numbers already.
+        if (node.isConnected) {
+          spark.owned = true;
+          this.embers -= spark.cost;
+          this.data.view = this.data.view && { ...this.data.view, hero: { ...this.data.view.hero, embers: this.embers } };
+          this.show('shrine', { view: this.data.view });
+        }
+        const said = this.layer.querySelector('.unrung-bell-reason');
+        if (said) said.textContent = `${spark.name} kindled.`;
+      }
+    });
+    return node;
+  }
+
+  private dead(): HTMLElement {
+    const lost = this.data.view?.remains?.amount ?? 0;
+    return this.sheet('The bell is silent',
+      el('header', {},
+        el('h2', {}, 'The bell is silent'),
+        el('p', { className: 'unrung-bell-lede' }, lost > 0 ? `${lost} embers lie where you fell. Walk back for them.` : 'Wake at the last shrine and try again.')),
+      el('div', { className: 'unrung-bell-list' },
+        this.button('revive', 'Rise again', RotateCcw, () => this.leave('press', () => this.handlers.revive()), true),
+        this.library()));
+  }
+
+  private won(): HTMLElement {
+    const view = this.data.view;
+    const stat = (name: string, value: string) => el('div', {}, el('dt', {}, name), el('dd', {}, value));
+    return this.sheet('The bell rings',
+      el('header', {},
+        el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has its hours back'),
+        el('h2', {}, 'The bell rings')),
+      el('dl', { className: 'unrung-bell-stats' },
+        stat('Time', clock(view?.time ?? 0)), stat('Deaths', String(view?.deaths ?? 0)), stat('Parries', String(view?.parries ?? 0))),
+      el('div', { className: 'unrung-bell-list' },
+        this.button('restart', 'Climb again', RotateCcw, () => this.leave('press', () => this.handlers.restart()), true),
+        this.library()));
+  }
+
+  private controls(): HTMLElement {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const columns: [string, IconNode, 1 | 2 | 3][] = [['Keys and mouse', Keyboard, 1], ['Gamepad', Gamepad2, 2], ['Touch', Smartphone, 3]];
+    let at: 1 | 2 | 3 = standardPad() ? 2 : touch ? 3 : 1;
+    const list = el('dl', { className: 'unrung-bell-bindings' });
+    const fill = () => list.replaceChildren(...BINDINGS.map((b) => el('div', {}, el('dt', {}, b[0]), el('dd', {}, b[at]))));
+    fill();
+    const tabs = el('div', { className: 'unrung-bell-tabs' });
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Device');
+    for (const [name, glyph, column] of columns) {
+      const tab = el('button', { type: 'button' }, icon(glyph, 16), el('span', {}, name));
+      tab.dataset.key = `tab-${column}`;
+      tab.setAttribute('aria-pressed', String(column === at));
+      tab.addEventListener('click', () => {
+        at = column;
+        for (const other of tabs.children) other.setAttribute('aria-pressed', String(other === tab));
+        fill();
+        this.handlers.press('press');
+      });
+      tabs.append(tab);
+    }
+    return this.sheet('Controls',
+      el('header', {}, el('h2', {}, 'Controls')),
+      tabs,
+      el('div', { className: 'unrung-bell-sheet__body' }, list),
+      el('footer', {}, this.button('back', 'Back', MoveLeft, () => this.back(), true)));
+  }
+
+  // ------------------------------------------------------------ keys and pad
+
+  private back(): void {
+    if (this.current === 'controls') {
+      this.handlers.press('close');
+      const from = this.behind;
+      this.show(from, this.data);
+      this.layer.querySelector<HTMLElement>('[data-key="controls"]')?.focus();
+    } else if (this.current === 'pause') this.leave('close', () => this.handlers.resume());
+    else if (this.current === 'shrine') this.leave('close', () => this.handlers.leaveShrine());
+  }
+
+  private focusables(): HTMLElement[] {
+    return [...this.layer.querySelectorAll<HTMLElement>('button, a[href], input')];
+  }
+  private step(way: number): void {
+    const all = this.focusables();
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const next = all[i < 0 ? 0 : (i + way + all.length) % all.length];
+    next?.focus();
+    next?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (!this.current || e.ctrlKey || e.metaKey || e.altKey) return;
+    const { code } = e;
+    const slider = (e.target as HTMLElement).tagName === 'INPUT';
+    if (code === 'Escape' || (code === 'KeyP' && this.current === 'pause')) {
+      if (!e.repeat) this.back();
+    } else if (code === 'Tab') this.step(e.shiftKey ? -1 : 1);
+    else if (code === 'ArrowDown' || (code === 'ArrowRight' && !slider)) this.step(1);
+    else if (code === 'ArrowUp' || (code === 'ArrowLeft' && !slider)) this.step(-1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** Up, down, left, right, A, B, Start. */
+  private padState(): boolean[] {
+    const pad = standardPad();
+    if (!pad) return [];
+    const b = (i: number) => !!pad.buttons[i]?.pressed;
+    const x = pad.axes[0] ?? 0, y = pad.axes[1] ?? 0;
+    return [b(12) || y < -0.6, b(13) || y > 0.6, b(14) || x < -0.6, b(15) || x > 0.6, b(0), b(1), b(9)];
+  }
+  private poll = (now: number): void => {
+    this.frame = 0;
+    if (!this.current) return;
+    const pad = this.padState();
+    const pressed = (i: number) => !!pad[i] && !this.pad[i];
+    const moving = [0, 1, 2, 3].find((i) => pad[i]);
+    const focus = document.activeElement as HTMLElement | null;
+    if (moving !== undefined && (pressed(moving) || now > this.repeatAt)) {
+      this.repeatAt = now + (pressed(moving) ? 380 : 130);
+      const way = moving === 1 || moving === 3 ? 1 : -1;
+      if (moving >= 2 && focus instanceof HTMLInputElement) {
+        focus.stepUp(way);
+        focus.dispatchEvent(new Event('input'));
+      } else this.step(way);
+    }
+    const a = pressed(4), b = pressed(5), start = pressed(6);
+    this.pad = pad;
+    if (a) {
+      if (focus && this.layer.contains(focus)) focus.click();
+      else this.step(1);
+    } else if (b) this.back();
+    else if (start && this.current === 'pause') this.back();
+    if (this.current && !this.frame) this.frame = requestAnimationFrame(this.poll);
+  };
+}

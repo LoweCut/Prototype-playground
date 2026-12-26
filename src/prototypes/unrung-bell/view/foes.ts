@@ -1,0 +1,368 @@
+/** Every foe's body: made, pooled, placed, animated and marked with what state it's in. */
+import * as THREE from 'three';
+import type { FoeKind, FoeView, GameEvent, GameView, ViewPart } from '../types';
+import { paint } from './style';
+import { abbot } from './characters/foes/abbot';
+import { belleater } from './characters/foes/belleater';
+import { disposeAtlases, FURY, type Body, type Pose } from './characters/foes/body';
+import { crane } from './characters/foes/crane';
+import { drummer } from './characters/foes/drummer';
+import { general } from './characters/foes/general';
+import { howler } from './characters/foes/howler';
+import { lantern } from './characters/foes/lantern';
+import { Animator, type PoseInput } from './characters/poses';
+import { Trail } from './characters/trail';
+
+const MAKE: Record<FoeKind, () => Body> = { howler, lantern, crane, drummer, general, abbot, belleater };
+const FAR = 55, NEAR = 30;
+const PALE = new THREE.Color('#dfe6f5'), RED = new THREE.Color(FURY), WHITE = new THREE.Color('#ffffff');
+const SCRAPS = 220;
+
+interface Slot {
+  kind: FoeKind;
+  body: Body;
+  animator: Animator | null;
+  trail: Trail;
+  glint: THREE.Sprite;
+  shadow: THREE.Mesh;
+  seen: number;
+  flash: number;
+  /** Time not yet animated, for throttled far bodies. */
+  owed: number;
+  skip: number;
+  phase: number;
+  emitted: number;
+  dirX: number; dirZ: number;
+}
+
+export class FoeBodies implements ViewPart {
+  readonly group = new THREE.Group();
+  private slots = new Map<number, Slot>();
+  private pool = new Map<FoeKind, Slot[]>();
+  private frame = 0;
+  private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private star = paint(32, 32, (c) => {
+    // A four-pointed glint with a soft core.
+    const g = c.createRadialGradient(16, 16, 0, 16, 16, 9);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 32, 32);
+    c.fillStyle = '#fff';
+    c.beginPath();
+    for (const [x, y] of [[16, 0], [18, 14], [32, 16], [18, 18], [16, 32], [14, 18], [0, 16], [14, 14]] as const) c.lineTo(x, y);
+    c.fill();
+  });
+  private blob = paint(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, 'rgba(10,6,16,0.6)');
+    g.addColorStop(0.65, 'rgba(10,6,16,0.35)');
+    g.addColorStop(1, 'rgba(10,6,16,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+  });
+  private disc = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  private shadowMaterial = new THREE.MeshBasicMaterial({ map: this.blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+
+  // Paper scraps and ash, one draw for all of them.
+  private scrapGeometry = new THREE.BufferGeometry();
+  private scrapMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  private scraps: THREE.InstancedMesh;
+  private bits = Array.from({ length: SCRAPS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), spin: 0, life: 0, size: 0, ground: 0 }));
+  private next = 0;
+
+  /** Reused every frame, one foe after another. */
+  private input: PoseInput = { speed: 0, heading: 0, state: 'idle', time: 0, length: 1, action: null };
+  private pose = {} as Pose;
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private matrix = new THREE.Matrix4();
+  private quat = new THREE.Quaternion();
+  private scale = new THREE.Vector3();
+
+  constructor() {
+    this.scrapGeometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.35, 0.5, 0, -0.15, -0.1, 0, 0.55], 3));
+    this.scraps = new THREE.InstancedMesh(this.scrapGeometry, this.scrapMaterial, SCRAPS);
+    this.scraps.frustumCulled = false;
+    this.matrix.makeScale(0, 0, 0);
+    const colour = new THREE.Color();
+    for (let i = 0; i < SCRAPS; i++) {
+      this.scraps.setMatrixAt(i, this.matrix);
+      this.scraps.setColorAt(i, colour.set(i % 3 === 2 ? '#4a4452' : i % 3 ? '#efe7d4' : '#b9b0bd'));
+    }
+    this.scraps.visible = false;
+    this.group.add(this.scraps);
+  }
+
+  private burst(at: THREE.Vector3, spread: number, count: number, dirX: number, dirZ: number, ground: number): void {
+    for (let i = 0; i < count; i++) {
+      const b = this.bits[this.next]!;
+      this.next = (this.next + 1) % SCRAPS;
+      b.p.set(at.x + (Math.random() - 0.5) * spread, at.y + (Math.random() - 0.5) * spread, at.z + (Math.random() - 0.5) * spread);
+      b.v.set((Math.random() - 0.5) * 1.6 + dirX * 1.4, Math.random() * 2.2, (Math.random() - 0.5) * 1.6 + dirZ * 1.4);
+      b.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      b.spin = (Math.random() - 0.5) * 9;
+      b.life = 1.2 + Math.random() * 1.3;
+      b.size = 0.07 + Math.random() * 0.09;
+      b.ground = ground;
+    }
+    this.scraps.visible = true;
+  }
+
+  private stepScraps(dt: number): void {
+    if (!this.scraps.visible) return;
+    let live = false;
+    for (let i = 0; i < SCRAPS; i++) {
+      const b = this.bits[i]!;
+      if (b.life <= 0) continue;
+      b.life -= dt;
+      live = true;
+      if (b.p.y > b.ground + 0.02) {
+        // Paper falls slowly and wanders.
+        b.v.y = Math.max(-0.9, b.v.y - 4 * dt);
+        b.v.x *= 1 - dt * 1.5;
+        b.v.z *= 1 - dt * 1.5;
+        b.p.addScaledVector(b.v, dt);
+        b.r.x += b.spin * dt;
+        b.r.z += b.spin * 0.6 * dt;
+      } else b.r.x = b.r.z = 0;
+      const s = b.life > 0 ? b.size * Math.min(1, b.life * 2.5) : 0;
+      this.matrix.compose(b.p, this.quat.setFromEuler(b.r), this.scale.setScalar(s));
+      this.scraps.setMatrixAt(i, this.matrix);
+    }
+    this.scraps.instanceMatrix.needsUpdate = true;
+    this.scraps.visible = live;
+  }
+
+  private take(foe: FoeView): Slot {
+    let slot = this.pool.get(foe.kind)?.pop();
+    if (slot) slot.body.reset();
+    else {
+      const body = MAKE[foe.kind]();
+      const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.star, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+      glint.renderOrder = 5;
+      const shadow = new THREE.Mesh(this.disc, this.shadowMaterial);
+      slot = { kind: foe.kind, body, animator: null, trail: new Trail('#cfd6ff', foe.boss ? 24 : 16), glint, shadow, seen: 0, flash: 0, owed: 0, skip: 0, phase: 1, emitted: 0, dirX: 0, dirZ: 0 };
+    }
+    const { body } = slot;
+    slot.animator = body.isCreature ? null : new Animator(body.rig, {
+      hold: body.style.hold as 'staff' | 'blade' | 'glaive' | 'empty', weight: body.style.weight,
+      hunch: body.style.hunch, armSpread: body.style.armSpread, float: body.style.float !== undefined,
+    });
+    slot.flash = slot.owed = slot.emitted = slot.dirX = slot.dirZ = 0;
+    slot.phase = 1;
+    slot.glint.visible = false;
+    this.group.add(body.group, slot.trail.mesh, slot.glint, slot.shadow);
+    this.slots.set(foe.id, slot);
+    return slot;
+  }
+
+  private release(id: number, slot: Slot): void {
+    slot.body.group.removeFromParent();
+    slot.trail.mesh.removeFromParent();
+    slot.trail.mesh.visible = false;
+    slot.glint.removeFromParent();
+    slot.shadow.removeFromParent();
+    this.slots.delete(id);
+    let free = this.pool.get(slot.kind);
+    if (!free) this.pool.set(slot.kind, (free = []));
+    free.push(slot);
+  }
+
+  handle(events: readonly GameEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'hit') {
+        const slot = this.slots.get(e.foe);
+        if (slot) slot.flash = 0.08;
+      } else if (e.type === 'kill') {
+        const slot = this.slots.get(e.foe);
+        if (slot) { slot.dirX = e.dirX; slot.dirZ = e.dirZ; }
+      } else if (e.type === 'fatal' && e.phase === 'blow') {
+        const slot = this.slots.get(e.foe);
+        if (!slot) continue;
+        slot.flash = 0.12;
+        this.burst(this.v1.set(e.at.x, e.at.y + 1, e.at.z), 0.5, 18, 0, 0, e.at.y);
+      }
+    }
+  }
+
+  update(view: GameView, dt: number, time: number): void {
+    this.frame++;
+    const hero = view.hero.pos;
+    for (const foe of view.foes) {
+      if (foe.state === 'dead') continue;
+      const dist = Math.hypot(foe.pos.x - hero.x, foe.pos.z - hero.z);
+      const slot = this.slots.get(foe.id) ?? (dist < FAR ? this.take(foe) : null);
+      if (!slot) continue;
+      slot.seen = this.frame;
+      const shown = dist < FAR;
+      slot.body.group.visible = slot.shadow.visible = shown;
+      if (!shown) { slot.glint.visible = false; slot.trail.mesh.visible = false; continue; }
+      this.place(slot, foe, view, dt, time, dist);
+    }
+    for (const [id, slot] of this.slots) if (slot.seen !== this.frame) this.release(id, slot);
+    this.stepScraps(dt);
+  }
+
+  private place(slot: Slot, foe: FoeView, view: GameView, dt: number, time: number, dist: number): void {
+    const { body } = slot;
+    const { group, tint, glowTint, weaponTint, outline, outlineWidth } = body;
+    const state = foe.state, action = foe.action;
+    const size = foe.height / body.height;
+    const still = state === 'held';
+    group.position.set(foe.pos.x, foe.pos.y, foe.pos.z);
+    group.rotation.set(0, foe.yaw, 0);
+    group.scale.setScalar(size);
+    if (state === 'reeling' && !this.reduced) {
+      group.position.x += Math.sin(time * 47) * 0.02 * size;
+      group.rotation.z = Math.sin(time * 39) * 0.022;
+    }
+    const ground = view.level.height(foe.pos.x, foe.pos.z);
+
+    // Dying: bosses stagger first; everything then goes over backwards, away from the blow, and comes apart.
+    let dissolve = 0;
+    if (state === 'dying') {
+      const t = foe.time / (foe.length || 1);
+      dissolve = THREE.MathUtils.clamp((t - 0.55) / 0.45, 0, 1);
+      const due = Math.floor(dissolve * (foe.boss ? 150 : 34));
+      if (due > slot.emitted) {
+        const lie = 0.4 * foe.height;
+        this.v1.set(foe.pos.x - Math.sin(foe.yaw) * lie, ground + 0.3 * size + 0.15, foe.pos.z - Math.cos(foe.yaw) * lie);
+        this.burst(this.v1, foe.height * 0.55, due - slot.emitted, slot.dirX, slot.dirZ, ground);
+        slot.emitted = due;
+      }
+    }
+
+    // Animate; further bodies only every third frame.
+    slot.owed += dt;
+    const animate = dist < NEAR || ++slot.skip % 3 === 0;
+    const speed = Math.hypot(foe.vx, foe.vz);
+    if (animate) {
+      const step = Math.min(0.1, slot.owed);
+      slot.owed = 0;
+      if (slot.animator) {
+        const input = this.input;
+        input.speed = speed / size;
+        input.heading = speed > 0.05 ? wrap(Math.atan2(foe.vx, foe.vz) - foe.yaw) : 0;
+        input.state = state;
+        input.time = foe.time;
+        input.length = foe.length;
+        input.action = action;
+        input.lookYaw = 0;
+        if (state === 'move') input.lookYaw = THREE.MathUtils.clamp(wrap(Math.atan2(view.hero.pos.x - foe.pos.x, view.hero.pos.z - foe.pos.z) - foe.yaw), -1, 1);
+        if (state === 'dying') {
+          if (foe.boss && foe.time < 1.3) input.state = 'reeling';
+          else {
+            input.state = 'down';
+            input.time = foe.time - (foe.boss ? 1.3 : 0);
+            input.length = 1e6;
+            input.action = null;
+          }
+        }
+        slot.animator.update(input, step);
+      }
+      if (body.extra) {
+        const p = this.pose;
+        p.body = body; p.dt = step; p.time = time + foe.id * 1.7; p.state = state; p.k = foe.time / (foe.length || 1); p.stateTime = foe.time;
+        p.phase = foe.phase; p.windup = action?.phase === 'windup' ? action.k : -1; p.active = action?.phase === 'active'; p.fury = !!action?.fury;
+        p.anim = action?.anim ?? null; p.speed = speed; p.reduced = this.reduced;
+        body.extra(p);
+      }
+      // The General loses his banner and half his mask part way through the change.
+      if (slot.kind === 'general' && foe.phase > 1 && slot.phase === 1 && (state !== 'shift' || foe.time > 0.9)) {
+        slot.phase = 2;
+        this.v1.set(foe.pos.x, foe.pos.y + foe.height * 0.75, foe.pos.z);
+        this.burst(this.v1, 0.9, 40, -Math.sin(foe.yaw), -Math.cos(foe.yaw), ground);
+        for (const name of ['cape', 'maskOff']) body.bone(name).scale.setScalar(0.0001);
+        body.bone('bared').scale.setScalar(1);
+      }
+      // Stable ragged edges: sprung bones are left where they are while held.
+      if (!still) {
+        group.updateWorldMatrix(true, true);
+        for (const chain of body.chains) if (slot.phase === 1 || slot.kind !== 'general' || !isCape(body, chain)) chain.update(step, ground);
+      }
+    }
+    group.updateWorldMatrix(true, true);
+
+    // How it's marked.
+    slot.flash = Math.max(0, slot.flash - dt);
+    const winding = action !== null && action.phase === 'windup';
+    const fury = !!action?.fury && action.phase !== 'recover';
+    tint.uFlash.value = glowTint.uFlash.value = weaponTint.uFlash.value = slot.flash > 0 ? 0.85 : 0;
+    tint.uHeld.value = glowTint.uHeld.value = weaponTint.uHeld.value = still ? 0.9 : 0;
+    tint.uDissolve.value = glowTint.uDissolve.value = weaponTint.uDissolve.value = dissolve;
+    outline.visible = false;
+    tint.uRim.value = glowTint.uRim.value = weaponTint.uRim.value = 0;
+    if (fury) {
+      tint.uRimColor.value.copy(RED);
+      glowTint.uRimColor.value.copy(RED);
+      weaponTint.uRimColor.value.copy(RED);
+      tint.uRim.value = 0.7;
+      glowTint.uRim.value = 1;
+      weaponTint.uRim.value = 1.8;
+      this.line(outline, outlineWidth, RED, 0.04 / size);
+    } else if (state === 'reeling') {
+      const flicker = this.reduced ? 0.7 : Math.sin(time * 19) > -0.5 ? 1 : 0.45;
+      tint.uRimColor.value.copy(PALE);
+      tint.uRim.value = 0.75 * flicker;
+      this.line(outline, outlineWidth, WHITE, (flicker > 0.5 ? 0.032 : 0.014) / size);
+    }
+
+    // The glint on the weapon as a blow is drawn back.
+    const since = winding ? action.k * action.duration : 9;
+    const glint = slot.glint;
+    const pop = action?.fury ? 0.42 : 0.24;
+    glint.visible = winding && (since < pop || action!.fury) && !still;
+    if (glint.visible) {
+      body.tip.getWorldPosition(glint.position);
+      const t = Math.min(1, since / pop);
+      const burst = this.reduced ? 0.7 : Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.1));
+      const s = action!.fury ? (since < pop ? 0.55 + burst * 0.85 : 0.6) : 0.18 + burst * 0.5;
+      glint.scale.setScalar(s * Math.max(1, size));
+      const material = glint.material as THREE.SpriteMaterial;
+      material.color.copy(action!.fury ? RED : WHITE);
+      material.rotation = this.reduced ? 0 : t * 0.8;
+    }
+
+    // Ribbon behind a swing.
+    const swinging = action !== null && action.phase === 'active' && action.reach > 0 && !still;
+    slot.trail.setColor(action?.fury ? FURY : '#cfd6ff');
+    body.base.getWorldPosition(this.v1);
+    body.tip.getWorldPosition(this.v2);
+    slot.trail.update(this.v1, this.v2, swinging, dt);
+
+    const high = Math.max(0, foe.pos.y - ground);
+    const shade = body.shade * size * Math.max(0.4, 1 - high * 0.13) * (1 - dissolve);
+    slot.shadow.position.set(foe.pos.x, ground + 0.025, foe.pos.z);
+    slot.shadow.scale.setScalar(shade);
+  }
+
+  private line(outline: THREE.SkinnedMesh, width: { value: number }, colour: THREE.Color, w: number): void {
+    outline.visible = true;
+    width.value = w;
+    (outline.material as THREE.MeshBasicMaterial).color.copy(colour);
+  }
+
+  dispose(): void {
+    const all = [...this.slots.values(), ...[...this.pool.values()].flat()];
+    for (const slot of all) {
+      slot.body.dispose();
+      slot.trail.dispose();
+      (slot.glint.material as THREE.SpriteMaterial).dispose();
+    }
+    this.slots.clear();
+    this.pool.clear();
+    this.scrapGeometry.dispose();
+    this.scrapMaterial.dispose();
+    this.scraps.dispose();
+    this.disc.dispose();
+    this.shadowMaterial.dispose();
+    this.star.dispose();
+    this.blob.dispose();
+    disposeAtlases();
+    this.group.removeFromParent();
+  }
+}
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const isCape = (body: Body, chain: { first: THREE.Object3D }): boolean => chain.first.parent === body.bone('cape');

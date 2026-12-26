@@ -1,0 +1,110 @@
+/** A fading ribbon behind a swung weapon: bright along the tip, gone in a sixth of a second. */
+import * as THREE from 'three';
+
+const LIFE = 0.13;
+
+export class Trail {
+  readonly mesh: THREE.Mesh;
+  private readonly count: number;
+  private readonly position: Float32Array;
+  private readonly colour: Float32Array;
+  private readonly bases: THREE.Vector3[];
+  private readonly tips: THREE.Vector3[];
+  private readonly age: Float32Array;
+  private readonly tint: THREE.Color;
+  private readonly geometry = new THREE.BufferGeometry();
+  private readonly material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  private live = 0;
+  private wasActive = false;
+  private readonly lastBase = new THREE.Vector3();
+  private readonly lastTip = new THREE.Vector3();
+
+  constructor(color: THREE.ColorRepresentation, segments = 24) {
+    this.count = segments;
+    this.tint = new THREE.Color(color);
+    // Three vertices across: faint inner edge, the body, and a hot line at the tip.
+    this.position = new Float32Array(segments * 9);
+    this.colour = new Float32Array(segments * 12);
+    this.age = new Float32Array(segments).fill(LIFE);
+    this.bases = Array.from({ length: segments }, () => new THREE.Vector3());
+    this.tips = Array.from({ length: segments }, () => new THREE.Vector3());
+    const index: number[] = [];
+    for (let i = 0; i < segments - 1; i++) for (let j = 0; j < 2; j++) {
+      const a = i * 3 + j, b = a + 3;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    this.geometry.setIndex(index);
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colour, 4).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  setColor(color: THREE.ColorRepresentation): void { this.tint.set(color); }
+
+  /** `base` and `tip` are in the space the mesh sits in (usually the world). */
+  update(base: THREE.Vector3, tip: THREE.Vector3, active: boolean, dt: number): void {
+    for (let i = 0; i < this.live; i++) this.age[i]! += dt;
+    while (this.live && this.age[this.live - 1]! >= LIFE) this.live--;
+    if (active) {
+      // A fast swing covers a lot in one frame: fill in along the arc so it curves.
+      const from = this.wasActive ? 3 : 1;
+      for (let s = 1; s <= from; s++) {
+        const t = s / from;
+        this.shift();
+        const b = this.bases[0]!, e = this.tips[0]!;
+        if (this.wasActive) {
+          b.lerpVectors(this.lastBase, base, t);
+          e.lerpVectors(this.lastTip, tip, t);
+          // Push the in-between points back out to the weapon's length.
+          const length = this.lastTip.distanceTo(this.lastBase) * (1 - t) + tip.distanceTo(base) * t;
+          e.sub(b).setLength(length).add(b);
+        } else { b.copy(base); e.copy(tip); }
+        this.age[0] = dt * (1 - t);
+      }
+    }
+    this.wasActive = active;
+    this.lastBase.copy(base);
+    this.lastTip.copy(tip);
+    this.mesh.visible = this.live > 1;
+    if (this.mesh.visible) this.write();
+  }
+
+  private shift(): void {
+    const b = this.bases.pop()!, t = this.tips.pop()!;
+    this.bases.unshift(b); this.tips.unshift(t);
+    this.age.copyWithin(1, 0);
+    this.live = Math.min(this.count, this.live + 1);
+  }
+
+  private write(): void {
+    const { r, g, b } = this.tint;
+    for (let i = 0; i < this.count; i++) {
+      // Unused rows collapse onto the last live one.
+      const k = Math.min(i, this.live - 1);
+      const from = this.bases[k]!, to = this.tips[k]!;
+      const fade = Math.max(0, 1 - this.age[k]! / LIFE);
+      for (let j = 0; j < 3; j++) {
+        const along = j === 0 ? 0.3 : j === 1 ? 0.9 : 1.01;
+        const p = i * 9 + j * 3, c = i * 12 + j * 4;
+        this.position[p] = from.x + (to.x - from.x) * along;
+        this.position[p + 1] = from.y + (to.y - from.y) * along;
+        this.position[p + 2] = from.z + (to.z - from.z) * along;
+        const white = j === 2 ? 0.6 * fade : 0;
+        this.colour[c] = r + (1 - r) * white;
+        this.colour[c + 1] = g + (1 - g) * white;
+        this.colour[c + 2] = b + (1 - b) * white;
+        this.colour[c + 3] = j === 0 ? 0 : j === 1 ? fade * fade * 0.22 : fade * fade * 0.7;
+      }
+    }
+    this.geometry.attributes.position!.needsUpdate = true;
+    this.geometry.attributes.color!.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}
