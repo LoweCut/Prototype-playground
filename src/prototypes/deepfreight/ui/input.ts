@@ -11,7 +11,8 @@ export interface ControlActions {
   pause(): void;
 }
 
-const STICK = 52; // px from centre to full throttle
+const STICK = 52; // px the float can leave the middle by
+const SLACK = 6, FULL = 30; // px from the middle: where the engine starts, and where it's flat out
 const MOVES: Record<string, readonly [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -93,7 +94,15 @@ export class Controls {
         s.dx = event.clientX - at.left - s.x;
         s.dy = event.clientY - at.top - s.y;
         const length = Math.hypot(s.dx, s.dy);
-        if (length > STICK) (s.dx *= STICK / length), (s.dy *= STICK / length);
+        if (length > STICK) {
+          // The ring comes along behind the thumb, so turning back answers at once however far it has wandered.
+          const over = 1 - STICK / length;
+          s.x += s.dx * over;
+          s.y += s.dy * over;
+          s.dx -= s.dx * over;
+          s.dy -= s.dy * over;
+          this.base.style.transform = `translate(${s.x}px, ${s.y}px)`;
+        }
         this.knob.style.transform = `translate(${s.dx}px, ${s.dy}px)`;
       } else if (event.pointerId === this.drag.id) {
         const speed = event.pointerType === 'mouse' ? 0.0045 : 0.0075;
@@ -155,6 +164,11 @@ export class Controls {
     this.base.classList.add('is-held');
   }
 
+  /** A thumb is on the stick. */
+  get thumb(): boolean {
+    return this.stick.id >= 0;
+  }
+
   /** Once a frame. Also polls the gamepad and fires its buttons. */
   read(cameraYaw: number): Input {
     // On touch the float waits where a thumb would look for it.
@@ -165,7 +179,12 @@ export class Controls {
       const move = MOVES[code];
       if (move) (right += move[0]), (up += move[1]);
     }
-    if (this.stick.id >= 0) (right += this.stick.dx / STICK), (up -= this.stick.dy / STICK);
+    const { dx, dy } = this.stick, pull = Math.hypot(dx, dy);
+    if (pull > SLACK) {
+      const power = Math.min(1, 0.35 + (0.65 * (pull - SLACK)) / (FULL - SLACK));
+      right += (dx / pull) * power;
+      up -= (dy / pull) * power;
+    }
 
     const pad = gamepads().find((p) => p?.connected && p.mapping === 'standard');
     this.padLook.x = this.padLook.y = 0;
