@@ -150,7 +150,7 @@ export class Menus {
     return node;
   }
 
-  /** The bell the screen is about, painted by craft. Decoration only: the words say it too. */
+  /** The bell the screen is about, drawn by craft. Decoration only: the words say it too. */
   private art(kind: 'big' | 'split' | 'ring'): HTMLElement {
     const node = el('span', { className: `unrung-bell-art unrung-bell-art--${kind}` });
     node.setAttribute('aria-hidden', 'true');
@@ -197,7 +197,7 @@ export class Menus {
     return this.sheet('The Unrung Bell',
       el('header', {},
         this.art('big'),
-        el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has gone quiet'),
+        el('p', { className: 'unrung-bell-eyebrow' }, 'The dead have lost the hour'),
         el('h1', {}, 'The Unrung Bell'),
         el('p', { className: 'unrung-bell-lede' }, 'Parry until the air rings, spend the ringing, and climb.')),
       list);
@@ -205,7 +205,7 @@ export class Menus {
 
   private pause(): HTMLElement {
     const toggle = (name: 'sound' | 'shake' | 'invertY', label: string) => {
-      // A lantern, lit or not, and the word for it; screen readers already get the pressed state.
+      // An ember, lit or not, and the word for it; screen readers already get the pressed state.
       const word = el('em', {}, this.state.settings[name] ? 'On' : 'Off');
       const mark = el('i', {});
       word.setAttribute('aria-hidden', 'true');
@@ -311,7 +311,7 @@ export class Menus {
       this.art('split'),
       el('header', {},
         el('h2', {}, 'The bell is silent'),
-        el('p', { className: 'unrung-bell-lede' }, lost > 0 ? `${lost} embers lie where you fell. Walk back for them.` : 'Wake at the last shrine and try again.')),
+        el('p', { className: 'unrung-bell-lede' }, lost > 0 ? `${lost} embers lie where you fell. Walk back for them.` : 'Even the dead get another go. Wake at the last shrine.')),
       el('div', { className: 'unrung-bell-list' },
         this.button('revive', 'Rise again', RotateCcw, () => this.leave('press', () => this.handlers.revive()), true),
         this.library()));
@@ -323,7 +323,7 @@ export class Menus {
     return this.sheet('The bell rings',
       this.art('ring'),
       el('header', {},
-        el('p', { className: 'unrung-bell-eyebrow' }, 'The mountain has its hours back'),
+        el('p', { className: 'unrung-bell-eyebrow' }, 'The dead have their hours back'),
         el('h2', {}, 'The bell rings')),
       el('dl', { className: 'unrung-bell-stats' },
         stat('Time', clock(view?.time ?? 0)), stat('Deaths', String(view?.deaths ?? 0)), stat('Parries', String(view?.parries ?? 0))),

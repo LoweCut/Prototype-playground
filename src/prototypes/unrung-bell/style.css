@@ -1,20 +1,17 @@
-/* The Unrung Bell: lacquer boards, brass, bronze bells and vermilion, painted in ui/craft.ts. Panels carry their own ground, so text reads over snow and black water alike. */
+/* The Unrung Bell: obsidian, gold and ink, drawn in ui/craft.ts. Panels carry their own ground, so text reads over magma and white marble alike. */
 .unrung-bell {
-  --ub-ink: #221e2e;
-  --ub-red: #a82a16;
+  --ub-ink: #1a0f18;
+  --ub-red: #8a1024;
   --ub-qi: #7fe9ff;
-  /* What the world is made of: black lacquer, brass, bronze gone green, vermilion. */
-  --ub-lacquer: #1c1720;
-  --ub-lacquer-lit: #2d2533;
-  --ub-pale: #f1e8d6;
-  --ub-dim: #b9ac9c;
-  --ub-brass: #c29a56;
-  --ub-bronze: #96805a;
-  --ub-patina: #6c8a78;
-  --ub-gilt: #ffe0a0;
-  --ub-red-lit: #ff8a6e;
-  --ub-rope: #b9a67f;
-  --ub-jade: #7fae95;
+  /* What the world is made of: obsidian, gold, crimson. */
+  --ub-lacquer: #130e19;
+  --ub-lacquer-lit: #261d30;
+  --ub-pale: #f6ecd6;
+  --ub-dim: #c4b7a6;
+  --ub-brass: #d9a441;
+  --ub-bronze: #9a6e38;
+  --ub-gilt: #ffe6a0;
+  --ub-red-lit: #ff8d80;
   --ub-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Serif', Georgia, serif;
   --ub-sans: 'Avenir Next', Avenir, 'Segoe UI', system-ui, sans-serif;
   position: relative;
@@ -34,13 +31,13 @@
 .unrung-bell kbd {
   padding: 0 5px;
   border: 1px solid var(--ub-bronze);
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--ub-lacquer);
   color: var(--ub-pale);
   font: 600 0.6875rem/1.5 var(--ub-sans);
   white-space: nowrap;
 }
-/* A gilt ring backed with lacquer on both sides reads on dark boards, paper and snow alike. */
+/* A gilt ring backed with lacquer on both sides reads on dark boards, parchment and marble alike. */
 .unrung-bell :is(button, a, input):focus-visible { outline: 2px solid var(--ub-gilt); outline-offset: 2px; box-shadow: 0 0 0 6px var(--ub-lacquer); }
 @keyframes unrung-bell-in { from { opacity: 0; translate: 0 6px; } }
 @keyframes unrung-bell-pop { 40% { transform: scale(1.3); } }

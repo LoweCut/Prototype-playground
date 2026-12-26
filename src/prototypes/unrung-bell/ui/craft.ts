@@ -1,405 +1,181 @@
-/** The stuff the interface is made of, painted small with the game's own colours and scaled up hard-edged like the picture. */
+/** The stuff the interface is made of: obsidian, gold and ink, drawn as vectors so it stays sharp at any pixel density. */
 
-const EDGE = '#0e0b11', LAC = '#1c1720', LIT = '#2d2533', GRAIN = '#453a50', PALE = '#f1e8d6';
-const BRASS = '#c29a56', BRASS_HI = '#ecd08e', BRASS_LO = '#75582f';
-const BRONZE = '#96805a', BRONZE_HI = '#c9b283', BRONZE_LO = '#5a4c3a', PATINA = '#6c8a78', PATINA_HI = '#9fc4ac';
-const GILT = '#ffe0a0', RED = '#a82a16', RED_HI = '#d4492b', RED_LO = '#6e1a10';
-const PAPER = '#efe7d4', PAPER_LO = '#cbbd9f', ROPE = '#b9a67f', ROPE_LO = '#7c6a4c';
+const INK = '#07050a', OBS = '#130e19', OBS_LIT = '#261d30';
+const GOLD = '#d9a441', GOLD_HI = '#ffe6a0', GOLD_LO = '#85591f', BRONZE = '#9a6e38';
+const CRIMSON = '#8a1024', CRIMSON_HI = '#c4283c', CRIMSON_LO = '#4f0917', TEAL = '#0d3f42';
 
-/** A tiny pixel surface: hard pixels only, no anti-aliasing anywhere. */
-class Pix {
-  private readonly p: (string | undefined)[];
-  constructor(readonly w: number, readonly h: number) { this.p = new Array(w * h); }
-  get(x: number, y: number): string | undefined { return x < 0 || y < 0 || x >= this.w || y >= this.h ? undefined : this.p[y * this.w + x]; }
-  dot(x: number, y: number, c?: string): this {
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.p[y * this.w + x] = c;
-    return this;
-  }
-  rect(x: number, y: number, w: number, h: number, c?: string): this {
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.dot(i, j, c);
-    return this;
-  }
-  /** String rows; characters missing from the palette leave the pixel alone. */
-  rows(rows: string[], pal: Record<string, string>, x = 0, y = 0): this {
-    rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch]) this.dot(x + i, y + j, pal[ch]); }));
-    return this;
-  }
-  /** A one-pixel dark rim round whatever has been painted, so it reads on snow. */
-  rim(c = EDGE): this {
-    const add: [number, number][] = [];
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      if (!this.get(x, y) && [this.get(x - 1, y), this.get(x + 1, y), this.get(x, y - 1), this.get(x, y + 1)].some((n) => n && n !== c)) add.push([x, y]);
-    }
-    for (const [x, y] of add) this.dot(x, y, c);
-    return this;
-  }
-  url(): string {
-    const canvas = document.createElement('canvas');
-    canvas.width = this.w;
-    canvas.height = this.h;
-    const g = canvas.getContext('2d')!;
-    this.p.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % this.w, (i / this.w) | 0, 1, 1); } });
-    return `url(${canvas.toDataURL()})`;
-  }
-}
+/** One SVG user unit is one CSS px, so border-image slices read the same as widths. */
+const svg = (w: number, h: number, body: string, extra = ''): string =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'${extra}>${body}</svg>`)}")`;
+const path = (d: string, fill: string, stroke = 'none', width = 1, extra = ''): string =>
+  `<path d='${d}' fill='${fill}' stroke='${stroke}' stroke-width='${width}' ${extra}/>`;
+/** A square with its corners cut, inset from the tile's edge. */
+const cut = (size: number, i: number, c: number): string => {
+  const a = i, b = size - i;
+  return `M${a + c} ${a}H${b - c}L${b} ${a + c}V${b - c}L${b - c} ${b}H${a + c}L${a} ${b - c}V${a + c}Z`;
+};
+/** Draws `body` in the top-left corner and mirrors it into the other three. */
+const corners = (size: number, body: string): string =>
+  `${body}<g transform='translate(${size} 0) scale(-1 1)'>${body}</g><g transform='translate(0 ${size}) scale(1 -1)'>${body}</g><g transform='translate(${size} ${size}) scale(-1 -1)'>${body}</g>`;
 
-/** A square plate with stepped corners: outline, then one ring per colour (top, sides, bottom). */
-function plate(size: number, cut: number, fill: string, rings: [string, string, string][]): Pix {
-  const t = new Pix(size, size);
-  const inside = (x: number, y: number, d: number): boolean => {
-    const a = Math.min(x, size - 1 - x) - d, b = Math.min(y, size - 1 - y) - d;
-    return a >= 0 && b >= 0 && a + b >= cut - d;
-  };
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (!inside(x, y, 0)) continue;
-    let d = 0;
-    while (d < rings.length && inside(x, y, d + 1)) d++;
-    const ring = rings[d];
-    t.dot(x, y, ring ? ring[!inside(x, y - 1, d) ? 0 : !inside(x, y + 1, d) ? 2 : 1] : fill);
-  }
-  return t;
-}
+/** The main panel: black stone, gold double rule, a square key turned into each corner. */
+const board = (): string => svg(48, 48,
+  path(cut(48, 0.5, 8), OBS, INK) +
+  path(cut(48, 2.5, 7), 'none', GOLD, 1.4) +
+  path(cut(48, 5.5, 5.5), 'none', GOLD_LO, 0.8) +
+  corners(48, path('M1 10L10 1L7 8Z', GOLD_HI) + path('M7.5 15V7.5H15M7.5 12H12V10', 'none', GOLD, 1.2)));
 
-/** The lacquer board: flat in the middle (it stretches), brass at the corners. */
-function board(): Pix {
-  const t = plate(24, 1, LAC, [[EDGE, EDGE, EDGE], [GRAIN, LIT, EDGE]]);
-  const corner = [
-    'ooooooo.',
-    'oHHHHHBo',
-    'oHBBBBbo',
-    'oHBHdooo',
-    'oHBddo..',
-    'oHBo....',
-    'oBbo....',
-    '.oo.....',
-  ];
-  corner.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === '.') return;
-    for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
-      // Light stays overhead: the lower fittings are a step darker.
-      const pal: Record<string, string> = fy ? { o: EDGE, H: BRASS, B: BRONZE, b: BRASS_LO, d: EDGE } : { o: EDGE, H: BRASS_HI, B: BRASS, b: BRASS_LO, d: BRASS_LO };
-      t.dot(fx ? 23 - x : x, fy ? 23 - y : y, pal[ch]);
-    }
-  }));
-  return t;
-}
+/** Small plates and buttons. */
+const plate = (fill: string, rim: string, inner: string, mark = GOLD_HI): string => svg(30, 30,
+  path(cut(30, 0.5, 7), fill, INK) +
+  path(cut(30, 1.8, 6.4), 'none', rim, 1.4) +
+  path(cut(30, 4.2, 5), 'none', inner, 0.7) +
+  corners(30, path('M1 8.5L8.5 1L6 6Z', mark)));
 
-function tag(): Pix {
-  const t = plate(16, 2, LAC, [[EDGE, EDGE, EDGE], [BRONZE_LO, LIT, EDGE]]);
-  for (const x of [2, 12]) for (const y of [2, 12]) t.rows(['hb', 'bd'], { h: BRASS_HI, b: BRASS, d: BRASS_LO }, x, y);
-  return t;
-}
-const red = (down: boolean): Pix => plate(16, 2, down ? '#8c2112' : RED, [
-  [EDGE, EDGE, EDGE],
-  down ? [BRASS_LO, BRASS_LO, BRASS] : [BRASS_HI, BRASS, BRASS_LO],
-  [EDGE, RED_LO, RED_LO],
-  down ? [RED_LO, '#8c2112', '#8c2112'] : [RED_HI, RED, RED_LO],
-]);
-const slip = (): Pix => plate(16, 2, LIT, [[EDGE, EDGE, EDGE], [BRONZE, BRONZE_LO, BRONZE_LO], [EDGE, LIT, GRAIN]]);
+/** A dry brush stroke of ink: torn ends, a thread of gold inside. */
+const brush = (): string => svg(96, 40,
+  path('M3 11L19 7L11 5.5L30 3L50 4.5L72 2.5L84 5.5L95 4L87 10L96 12.5L89 17L94 21.5L85 24L96 29L83 31L91 36L68 35.5L50 38L28 35.5L7 38L16 32L2 30.5L11 25L1 20L10 17L0 13Z', INK, 'none', 1, `fill-opacity='.93'`) +
+  path('M24 7.5L50 7L72 7.5', 'none', GOLD, 1) + path('M24 32.5L50 33L72 32.5', 'none', GOLD, 1) +
+  path('M14 9L4 8M15 31L5 34M82 9L92 8M81 32L93 33', 'none', INK, 1.2));
 
-/** Talisman paper: the torn edge repeats every eight pixels, so borders should `round` sideways. */
-function talisman(): Pix {
-  const t = new Pix(24, 24);
-  const tear = [0, 1, 2, 1, 2, 3, 1, 1];
-  for (let x = 0; x < 24; x++) {
-    const bottom = 22 - tear[x % 8]!;
-    for (let y = 0; y <= bottom; y++) t.dot(x, y, x === 0 || x === 23 || y === 0 ? BRONZE_LO : x === 22 || y === bottom ? PAPER_LO : PAPER);
-    t.dot(x, bottom + 1, BRONZE_LO);
-  }
-  return t;
-}
-
-const stamp = (): Pix => new Pix(12, 12).rows([
-  '.rrrrrrrrrr.',
-  'rrrrrppRrrrr',
-  'rrrrpRRprrrr',
-  'rrrppppppRrr',
-  'rrpppppppprr',
-  'rrpRRRRRRprr',
-  'rrpppppppprr',
-  'rrpppppppprr',
-  'rppppppppppr',
-  'rrrrrpprrrrr',
-  'rrrrrrrrrrrR',
-  '.rrrrrrrrRr.',
-], { r: RED, R: RED_HI, p: PAPER });
-
-/** Iron ferrule on the staff; the flat side faces the binding. */
-function ferrule(right: boolean): Pix {
-  const rows = [
-    '..oooooo',
-    '.ohhhoho',
-    'ohhmmomo',
-    'ommmmomo',
-    'ommmmomo',
-    'ommmmomo',
-    'omddmomo',
-    '.odddodo',
-    '..oooooo',
-  ];
-  return new Pix(8, 9).rows(right ? rows.map((r) => [...r].reverse().join('')) : rows, { o: EDGE, h: '#aab0bc', m: '#6d727f', d: '#41454f' });
-}
-/** Bronze end of the boss beam, gone green where the rain sits. */
-function beamEnd(right: boolean): Pix {
-  const rows = [
-    '...ooooooooo',
-    '..ohhhhhohho',
-    '.ohbbbbbobbo',
-    'ohbbGgbbobbo',
-    'obbGggbbobbo',
-    'obbbgbbbobpo',
-    'obbbbbbbobpo',
-    'obdbbbpgobpo',
-    '.opddpppoppo',
-    '..opppddoddo',
-    '...ooooooooo',
-  ];
-  return new Pix(12, 11).rows(right ? rows.map((r) => [...r].reverse().join('')) : rows, { o: EDGE, h: BRONZE_HI, b: BRONZE, d: BRONZE_LO, p: PATINA, g: PATINA_HI, G: GILT });
-}
-
-/** Cord wound on the diagonal; period 8 across. */
-function binding(): Pix {
-  const t = new Pix(8, 5);
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 8; x++) {
-    const k = (x + y) % 4;
-    t.dot(x, y, k === 3 ? RED_LO : y === 0 ? '#e4664a' : y === 4 ? RED : k === 0 ? RED_HI : '#bd351d');
-  }
-  return t;
-}
-const jade = (): Pix => new Pix(6, 2).rows(['jjhhjd', 'jdjjdd'], { h: '#c4e6d2', j: '#7fae95', d: '#4d7a66' });
-/** Two plies twisted; period 4 down. */
-const rope = (): Pix => {
-  const t = new Pix(6, 12);
-  for (let y = 0; y < 12; y += 4) t.rows(['ohrrdo', 'orrddo', 'orddho', 'odhhro'], { o: EDGE, h: '#d8c8a0', r: ROPE, d: ROPE_LO }, 0, y);
-  return t;
+/** A parchment scroll between two lacquered rods. */
+const scroll = (): string => {
+  const rod = (y: number): string =>
+    path(`M5 ${y}H67V${y + 9}H5Z`, CRIMSON, INK) + path(`M5 ${y + 2.5}H67`, 'none', CRIMSON_HI, 1.4) +
+    path(`M5 ${y - 1}H9V${y + 10}H5ZM63 ${y - 1}H67V${y + 10}H63Z`, GOLD, INK, 0.8) +
+    path(`M5 ${y + 1}L0 ${y + 4.5}L5 ${y + 8}ZM67 ${y + 1}L72 ${y + 4.5}L67 ${y + 8}Z`, GOLD_HI, INK, 0.8);
+  return svg(72, 72,
+    path('M8 8H64L63 20L65 33L63.5 48L64.5 64H8L7 50L8.5 37L7 22Z', '#ecd7a6', INK) +
+    path('M10 10H13L11.5 22L12.5 36L11 50L12 62H10ZM62 10H59L60.5 24L59.5 38L61 52L60 62H62Z', '#c99a58', 'none', 1, `fill-opacity='.55'`) +
+    path('M16 14H56M16 58H56', 'none', GOLD_LO, 0.8) +
+    rod(2) + rod(61));
 };
 
-/** One forearm bead: an octahedron, lit or dead. */
-function bead(on: boolean): Pix {
-  return new Pix(7, 7).rows([
-    '...o...',
-    '..oao..',
-    '.oaabo.',
-    'oaabbco',
-    '.obbco.',
-    '..oco..',
-    '...o...',
-  ], on ? { o: '#10323d', a: '#e2fbff', b: '#7fe9ff', c: '#35a6c4' } : { o: '#8b8094', a: '#5e5668', b: '#46404c', c: '#332d3a' });
-}
+/** A bronze key pattern that repeats sideways. */
+const meander = (): string => svg(14, 10, path('M0 9.3H14M2 9.3V.7H12V7H6V3.8H9', 'none', GOLD_LO, 1.3));
 
-/** Little chime bell. Struck: solid gilt. Waiting: dark, with a bronze outline. */
-function smallBell(on: boolean): Pix {
-  return new Pix(11, 13).rows([
-    '....ooo....',
-    '....o.o....',
-    '...ooooo...',
-    '..ohaaado..',
-    '..ohaaado..',
-    '..oddddao..',
-    '..ohaaado..',
-    '..ohaaado..',
-    '.ohaaaaado.',
-    '.ohaaaaado.',
-    'ohhaaaaaddo',
-    'ooooooooooo',
-    '....oko....',
-  ], on ? { o: '#6d4c14', h: '#fff6d8', a: GILT, d: '#d3a648', k: GILT } : { o: BRONZE, h: GRAIN, a: LIT, d: LAC, k: BRONZE });
-}
+/** The sigil on hints and buttons that stand for a word said to you. */
+const seal = (): string => svg(24, 24,
+  path('M12 0L24 12L12 24L0 12Z', OBS, INK) + path('M12 2L22 12L12 22L2 12Z', 'none', GOLD, 1.4) +
+  path('M12 6L18 12L12 18L6 12Z', CRIMSON, GOLD_HI, 1) + path('M12 8.5L14 12L12 15.5L10 12Z', GOLD_HI));
 
-/** The acolyte's lantern: black caps, ribbed barrel, tassel. */
-function lantern(on: boolean): Pix {
-  return new Pix(11, 15).rows([
-    '....www....',
-    '...w...w...',
-    '..kkkkkkk..',
-    '..KKKKKKK..',
-    '.eppPPPppe.',
-    'errrrrrrrre',
-    'epPPfffPppe',
-    'epPfffffPpe',
-    'errrrffrrre',
-    'eppPPPPPppe',
-    '.errrrrrre.',
-    '..KKKKKKK..',
-    '..kkkkkkk..',
-    '.....t.....',
-    '....ttt....',
-  ], on
-    ? { w: BRONZE, k: LAC, K: '#4a3440', e: '#7a4a28', p: '#f0b868', P: '#ffd98e', f: '#fff7dc', r: '#c98a52', t: '#d4492b' }
-    : { w: BRONZE, k: LAC, K: '#4a3440', e: '#948a9e', p: '#3a3442', P: '#453e4e', f: '#453e4e', r: '#655c70', t: '#8a4a6a' });
-}
+/** A blade of gold capping each end of a health bar. */
+const cap = (right: boolean): string => svg(16, 22,
+  `<g${right ? ` transform='translate(16 0) scale(-1 1)'` : ''}>` +
+  path('M15 0L9 5L1 11L9 17L15 22V16L12 11L15 6Z', GOLD, INK) + path('M14 2L9 6.5L3 11H9L12 8Z', GOLD_HI) +
+  path('M9 8L12 11L9 14L6 11Z', CRIMSON_HI, INK, 0.8) + '</g>');
+/** The boss bar's ends: a spread of spikes round a dark gem. */
+const crest = (right: boolean): string => svg(30, 28,
+  `<g${right ? ` transform='translate(30 0) scale(-1 1)'` : ''}>` +
+  path('M30 6L18 7L4 0L11 10L0 14L11 18L4 28L18 21L30 22L23 14Z', GOLD, INK) +
+  path('M29 7L18 8.5L7 3L13 11L3 14H15L23 11Z', GOLD_HI) +
+  path('M18 8L24 14L18 20L12 14Z', CRIMSON, INK) + path('M18 10.5L21 14H15Z', '#ff7a8a') + '</g>');
 
-/** A studded drumhead: rim, rope-tension notches, brass studs, calm skin. */
-function drum(kind: 'up' | 'down' | 'gilt'): Pix {
-  const t = new Pix(40, 40), down = kind === 'down', gilt = kind === 'gilt';
-  for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
-    const dx = x - 19.5, dy = y - 19.5, r = Math.hypot(dx, dy), top = -dy / (r || 1);
-    if (r > 20) continue;
-    let c: string;
-    if (r > 19) c = EDGE;
-    else if (r > 15) c = gilt ? (top > 0.5 ? '#fff2c8' : top > -0.4 ? GILT : '#c3973f') : top > 0.55 ? GRAIN : top > -0.5 ? LIT : '#17121b';
-    else if (r > 14) c = EDGE;
-    // A whole bronze hoop inside, so the button keeps its outline over black water.
-    else if (r > 13) c = down ? BRASS_HI : gilt ? BRASS : top < -0.3 ? BRASS : BRONZE;
-    else c = down ? '#100d13' : gilt ? '#33241f' : LAC;
-    // Pressed: the shadow falls inward from the top.
-    if (down && r <= 13 && r > 11 && top > 0.3) c = EDGE;
-    t.dot(x, y, c);
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = ((i + 0.5) / 12) * Math.PI * 2;
-    const x = Math.round(19.5 + Math.sin(a) * 17 - 0.5), y = Math.round(19.5 - Math.cos(a) * 17 - 0.5);
-    t.rows(gilt ? ['ab', 'bc'] : down ? ['bc', 'cc'] : ['ab', 'bc'], gilt ? { a: '#fffbe8', b: BRASS, c: BRASS_LO } : { a: BRASS_HI, b: BRASS, c: BRASS_LO }, x, y);
-  }
-  return t;
-}
+/** A qi crystal: lit, or an empty socket. */
+const gem = (on: boolean): string => svg(14, 18, on
+  ? path('M7 .5L13 5.5V12.5L7 17.5L1 12.5V5.5Z', '#35b8da', INK) + path('M7 2L11.5 6L7 8.5L2.5 6Z', '#e6fdff') +
+    path('M2.5 6L7 8.5V16L2.5 12Z', '#7fe9ff') + path('M11.5 6V12L7 16V8.5Z', '#1b7ba3')
+  : path('M7 .5L13 5.5V12.5L7 17.5L1 12.5V5.5Z', INK) + path('M7 2.5L11.5 6.2V11.8L7 15.5L2.5 11.8V6.2Z', 'none', '#7a6a88', 1.2));
 
-const BELL_CY = 36;
-/** Half width of the great bell at each row from its crown (0) to its lip (50), after the Bell-Eater's casting. */
-const PROFILE: [number, number][] = [[0, 6], [1, 11], [3, 15], [6, 18], [10, 19], [24, 20], [33, 21], [39, 23], [44, 26], [47, 28], [50, 27]];
-const halfWidth = (row: number): number => {
-  const i = PROFILE.findIndex(([y]) => y >= row);
-  const [y1, w1] = PROFILE[i]!, [y0, w0] = PROFILE[i - 1] ?? PROFILE[i]!;
-  return Math.round(y1 === y0 ? w1 : w0 + ((w1 - w0) * (row - y0)) / (y1 - y0));
+/** A little chime bell. Struck: gold. Waiting: dark with a bronze edge. */
+const chime = (on: boolean): string => svg(22, 26,
+  path('M8.5 4.5Q11 -1 13.5 4.5', 'none', on ? GOLD_HI : BRONZE, 1.6) +
+  path('M11 4C5.5 4 5.5 10 5 14C4.6 18 3 20 1 22H21C19 20 17.4 18 17 14C16.5 10 16.5 4 11 4Z', on ? GOLD : OBS, on ? INK : BRONZE, 1.3) +
+  (on ? path('M11 5.5C7.5 6 7.4 11 6.8 15C6.4 18 5.4 19.5 4.5 20.5H9C10 15 9 9 11 5.5Z', GOLD_HI) + path('M14 7C16 11 15 17 19 21H14.5C15 16 14.5 10 14 7Z', GOLD_LO) : path('M6 16H16', 'none', BRONZE, 1)) +
+  path('M11 22.5L13.5 24.5L11 26L8.5 24.5Z', on ? GOLD_HI : BRONZE));
+
+/** An ember: a cut stone, burning or cold. */
+const ember = (on: boolean): string => svg(22, 30,
+  (on ? path('M11 0C13 5 19 8 18 15C20 14 20 11 20 10C23 16 21 24 15 24H7C1 24 -1 16 4 10C4 13 5 14 6 14C5 8 10 6 11 0Z', '#ff6a1f', INK) +
+    path('M11 6C13 10 16 12 15 18H7C6 13 10 11 11 6Z', '#ffc14a') : '') +
+  path('M11 13L19 20L11 29L3 20Z', on ? CRIMSON_HI : OBS_LIT, INK) +
+  path('M11 15L16 20H6Z', on ? '#ffd9a0' : '#6b5a78') + path('M6 20L11 27V20Z', on ? '#ff6a4a' : '#43354f') +
+  path('M11 13L19 20L11 29L3 20Z', 'none', on ? GOLD_HI : BRONZE, 1.1));
+
+/** Obsidian medallions with gold rims; the parry wears spikes so it's found without looking. */
+const medal = (kind: 'up' | 'down' | 'gilt'): string => {
+  const down = kind === 'down', gilt = kind === 'gilt';
+  const ring = (r: number, fill: string, stroke: string, w: number): string => `<circle cx='40' cy='40' r='${r}' fill='${fill}' stroke='${stroke}' stroke-width='${w}'/>`;
+  const spikes = Array.from({ length: gilt ? 8 : 4 }, (_, i) =>
+    path('M40 1L45 10H35Z', GOLD_HI, INK, 0.8, `transform='rotate(${i * (gilt ? 45 : 90) + (gilt ? 0 : 45)} 40 40)'`)).join('');
+  return svg(80, 80,
+    ring(38.5, down ? CRIMSON_LO : OBS, INK, 2) +
+    ring(36, 'none', gilt ? GOLD_HI : GOLD, gilt ? 4.5 : 2.6) +
+    ring(31.5, down ? CRIMSON : gilt ? CRIMSON_LO : 'none', gilt ? GOLD_LO : BRONZE, 1) +
+    path('M14 30A28 28 0 0 1 50 14', 'none', down ? INK : '#6d5a80', 2, `stroke-linecap='round'`) +
+    spikes);
 };
 
-/** The mountain's bell: whole and dumb, split, or ringing. 72×84. */
-function greatBell(state: 'whole' | 'split' | 'ring'): Pix {
-  const t = new Pix(72, 84), body = new Pix(72, 84);
-  const ring = state === 'ring', split = state === 'split';
-  // Darkest to lightest, then the verdigris that creeps up from the lip.
-  const ramp = ring ? ['#8a6222', '#b98c34', '#e0b552', GILT, '#fff6d6'] : ['#3b3227', BRONZE_LO, '#786547', BRONZE, BRONZE_HI];
-  const green = ['#35463e', '#4d6458', PATINA, '#84a894', PATINA_HI];
-  const top = 17;
-  // Light from the upper left, in hard steps with one dithered row between.
-  const shade = (nx: number, x: number, y: number): number => {
-    const v = nx < -0.86 ? 2 : nx < -0.66 ? 3 : nx < -0.42 ? 4 : nx < -0.1 ? 3 : nx < 0.42 ? 2 : nx < 0.75 ? 1 : nx < 0.9 ? 0 : 1;
-    const next = nx + 0.09, w = next < -0.86 ? 2 : next < -0.66 ? 3 : next < -0.42 ? 4 : next < -0.1 ? 3 : next < 0.42 ? 2 : next < 0.75 ? 1 : next < 0.9 ? 0 : 1;
-    return (x + y) % 2 ? v : w;
-  };
-  for (let row = 0; row <= 50; row++) {
-    const w = halfWidth(row), y = top + row;
-    for (let x = BELL_CY - w; x < BELL_CY + w; x++) {
-      const nx = (x + 0.5 - BELL_CY) / w;
-      let s = shade(nx, x, y);
-      // Cast bands: a lit ridge with its shadow under it.
-      if (row === 8 || row === 34 || row === 45) s = Math.min(4, s + 2);
-      if (row === 9 || row === 35 || row === 46) s = Math.max(0, s - 2);
-      if (row >= 48) s = Math.max(0, s - (row === 50 ? 2 : 1));
-      const weather = !ring && row > 37 + ((x * 7) % 11) && (x * 5 + y * 3) % 4 !== 0;
-      body.dot(x, y, (weather ? green : ramp)[s]!);
-    }
-  }
-  const stud = (x: number, y: number): void => { body.rows(['hb', 'bd'], { h: ramp[4]!, b: ramp[3]!, d: ramp[0]! }, x, y); };
-  // Four rows of bosses above the waist, as on a temple bell.
-  for (const y of [top + 12, top + 16]) for (const x of [22, 26, 30, 40, 44, 48]) stud(x, y);
-  for (const x of [19, 34, 36, 51]) for (let y = top + 10; y < top + 33; y++) body.dot(x, y, ramp[x < 36 ? 1 : 0]);
-  // The striking seat: a round boss low on the face.
-  body.rows(['..hhhh..', '.hbbbbd.', 'hbbddbbd', 'hbdhhdbd', 'hbdhbdbd', 'hbbddbbd', '.dbbbbd.', '..dddd..'], { h: ramp[4]!, b: ramp[2]!, d: ramp[0]! }, 32, top + 36);
-  // Rope round the shoulder, and a talisman tucked under it.
-  for (let row = 20; row < 24; row++) {
-    const w = halfWidth(row) + 1;
-    for (let x = BELL_CY - w; x < BELL_CY + w; x++) body.dot(x, top + row, row === 20 ? '#d8c8a0' : row === 23 || (x + row) % 3 === 0 ? ROPE_LO : ROPE);
-  }
-  const slipAt = (x: number, y: number, h: number): void => {
-    body.rect(x, y, 6, h, PAPER).rect(x + 5, y, 1, h, PAPER_LO).rect(x + 1, y + 2, 3, 3, RED).dot(x + 2, y + 3, PAPER);
-    for (let j = y + 7; j < y + h - 3; j += 2) body.rect(x + 1, j, 3, 1, RED_LO);
-    body.dot(x, y + h - 1, undefined).dot(x + 2, y + h - 1, PAPER_LO).rect(x - 1, y, 1, h - 1, EDGE);
-  };
-  slipAt(24, top + 24, 15);
-  slipAt(43, top + 24, 12);
-  body.rim();
+/** Four gold blades closing on a crimson heart. */
+const lock = (): string => svg(24, 24,
+  corners(24, path('M1 1H11L6 4.5L4.5 6L1 11Z', GOLD_HI, INK, 1.2)) +
+  path('M12 8L16 12L12 16L8 12Z', '#ff3b4a', INK, 1.2));
 
-  // Crown loop and rope.
-  t.rows([
-    '...oooooooo...',
-    '..ohhhbbbbbo..',
-    '.ohhooooooddo.',
-    '.ohbo....obdo.',
-    '.ohbo....obdo.',
-    'oohboooooobdoo',
-    'obbbbbbbbbbbdo',
-  ], { o: EDGE, h: ramp[4]!, b: ramp[3]!, d: ramp[1]! }, 29, 10);
-  for (let y = 0; y < 12; y += 1) t.rows([['ohrrdo', 'orrddo', 'orddho', 'odhhro'][y % 4]!], { o: EDGE, h: '#d8c8a0', r: ROPE, d: ROPE_LO }, 33, y);
-  t.rect(32, 8, 8, 1, EDGE).rect(32, 9, 8, 2, ROPE).rect(32, 11, 8, 1, ROPE_LO);
+/** The torn right-hand edge of the title screen's ink, and the top of it on upright screens. */
+const washEdge = (): string => svg(90, 600,
+  // Tiles downwards, so both ends meet at the same reach.
+  path('M0 0H34C40 18 46 30 74 34C58 40 50 44 48 58C46 84 52 104 62 122L86 150C66 142 60 146 54 150C44 176 40 204 44 228C50 240 60 246 80 250C62 254 56 262 54 276C58 310 50 338 38 356L66 392C50 386 46 392 44 398C46 428 56 446 64 462C68 476 70 490 90 512C70 506 58 506 52 512C40 536 30 564 34 600H0Z', '#08050c', 'none', 1, `fill-opacity='.94'`) +
+  path('M50 70Q58 110 76 132M46 280Q50 320 40 346M58 470Q62 488 78 500', 'none', '#08050c', 2.5, `stroke-linecap='round' stroke-opacity='.8'`));
+const washTop = (): string => svg(600, 60, path('M0 60V34L50 22L72 30L138 8L160 24L228 18L270 34L322 4L352 26L420 20L468 36L524 10L548 28L600 34V60Z', '#08050c', 'none', 1, `fill-opacity='.94'`), ` preserveAspectRatio='none'`);
 
-  // The clapper, seen below the lip.
-  t.rect(BELL_CY - 19, top + 51, 38, 2, '#140d14').rect(BELL_CY - 12, top + 53, 24, 1, '#140d14');
-  t.rows(['.hbbd.', 'hbbbbd', 'bbbbbd', '.bddd.'], { h: ramp[4]!, b: ramp[2]!, d: ramp[0]! }, split ? 40 : ring ? 41 : 33, split ? 74 : 71);
-
-  if (split) {
-    // A crack from the lip to the crown: the halves sag apart, lit from inside.
-    const path = [37, 36, 34, 35, 37, 39, 38, 36, 33, 32, 34, 36, 37, 35, 34, 33, 35, 38, 40, 39];
-    const cut = (row: number): number => { const f = row / 2.7, i = Math.floor(f); return Math.round(path[i]! + ((path[i + 1] ?? path[i]!) - path[i]!) * (f - i)); };
-    for (let y = 0; y < 84; y++) {
-      const row = y - top, gap = row < 1 || row > 50 ? 0 : 1 + Math.floor(row / 9);
-      const at = cut(Math.max(0, Math.min(50, row)));
-      for (let x = 0; x < 72; x++) {
-        const c = body.get(x, y);
-        if (!c) continue;
-        const left = x < at;
-        if (row >= 1 && row <= 50 && x >= at - (gap >> 1) && x < at + ((gap + 1) >> 1)) continue;
-        t.dot(x + (left ? -(gap >> 2) - 1 : (gap >> 2) + 1), y + (left ? 0 : 2), c);
-      }
-      if (row >= 1 && row <= 50) {
-        // The right half hangs two rows low, so the fire runs on to wherever its edge now starts.
-        const up = Math.max(0, row - 2), under = cut(up) + ((2 + Math.floor(up / 9)) >> 1) + ((1 + Math.floor(up / 9)) >> 2) + 1;
-        const l = at - (gap >> 1) - (gap >> 2) - 1, r = Math.max(at + ((gap + 1) >> 1) + (gap >> 2) + 1, under);
-        for (let x = l; x < r; x++) t.dot(x, y, x === l || x === r - 1 ? '#ff7a2f' : row > 20 && (x * 7 + y * 13) % 23 === 0 ? '#ffcf8a' : '#140d14');
-      }
-    }
-    // A shard on the floor.
-    t.rows(['...ooo....', '..ohbbo...', '.ohbbbboo.', 'ohbppbbbdo', 'oooooooooo'], { o: EDGE, h: ramp[4]!, b: ramp[2]!, d: ramp[1]!, p: PATINA }, 8, 77);
-    return t;
+/** The underworld's bell: whole and dumb, split, or ringing. */
+const BODY = 'M72 34C50 34 45 50 43 76C41 104 38 120 24 136L20 146H124L120 136C106 120 103 104 101 76C99 50 94 34 72 34Z';
+function greatBell(state: 'whole' | 'split' | 'ring'): string {
+  const ring = state === 'ring';
+  const mid = ring ? '#f0bd4c' : BRONZE, lit = ring ? '#fff4c8' : '#e2b364', dark = ring ? '#a86f1c' : '#4a2c16';
+  const body =
+    path(BODY, mid, INK, 2) +
+    // Shadow is a shape with a hard edge, not a blend.
+    path('M84 36C96 44 99 56 101 76C103 104 106 120 120 136L124 146H92C100 124 82 112 90 78C94 60 90 46 84 36Z', dark) +
+    path('M62 38C50 46 50 62 49 82C47 108 44 122 33 138C46 126 53 112 55 90C57 68 54 50 62 38Z', lit) +
+    path('M46 62H98L99 70H45Z', GOLD, INK, 1.2) +
+    path('M38 112H106L111 126H33Z', OBS, INK, 1.2) +
+    path('M38 123H45V115H55V121H50V118H52M55 123H62V115H72V121H67V118H69M72 123H79V115H89V121H84V118H86M89 123H96V115H106V121H101V118H103', 'none', GOLD_HI, 1.4) +
+    path('M20 138H124V147H20Z', GOLD, INK, 1.6) + path('M24 140H70', 'none', GOLD_HI, 1.6) +
+    path('M72 80L84 94L72 108L60 94Z', OBS, GOLD_HI, 2) + path('M72 87L78 94L72 101L66 94Z', ring ? '#fffbe8' : CRIMSON_HI);
+  const yoke =
+    path('M22 16L12 8L14 18L4 22L14 26L12 36L22 28H122L132 36L130 26L140 22L130 18L132 8L122 16Z', OBS, INK, 1.6) +
+    path('M20 19H124M20 25H124', 'none', GOLD, 1.6) +
+    path('M60 28V36M84 28V36', 'none', GOLD_LO, 5) +
+    path('M58 36C60 24 84 24 86 36', 'none', GOLD, 4);
+  const clapper = path('M70 147H74V154H70ZM72 152L79 160L72 167L65 160Z', GOLD, INK, 1.2);
+  if (state === 'split') {
+    // Both halves share the jagged line, then lean apart over the molten seam.
+    const crack = ['76 30', '68 52', '80 70', '66 92', '78 108', '68 126', '74 150'];
+    const left = `M0 0H76L${crack.join('L')}L74 168H0Z`, right = `M76 0H144V168H74L${[...crack].reverse().join('L')}Z`;
+    return svg(144, 168,
+      yoke + `<clipPath id='l'><path d='${left}'/></clipPath><clipPath id='r'><path d='${right}'/></clipPath>` +
+      path('M76 36L62 52L72 70L58 92L70 108L60 126L68 146H86L78 126L88 108L76 92L90 70L78 52L84 36Z', '#ff7a2f') +
+      path('M76 46L70 54L78 70L68 92L78 108L70 128L74 144L78 128L84 108L74 92L84 70L76 54Z', '#ffe08a') +
+      `<g transform='rotate(-4 40 40) translate(-4 0)'><g clip-path='url(#l)'>${body}</g></g>` +
+      `<g transform='rotate(6 104 40) translate(5 6)'><g clip-path='url(#r)'>${body}</g></g>` +
+      path('M14 166L24 154L38 160L44 167ZM98 167L110 158L116 167Z', mid, INK, 1.6));
   }
-  // Ringing, it swings: rows shear a little further the lower they hang.
-  for (let y = 0; y < 84; y++) for (let x = 0; x < 72; x++) {
-    const c = body.get(x, y);
-    if (c) t.dot(x + (ring ? Math.floor((y - top + 6) / 14) - 1 : 0), y, c);
-  }
-  if (ring) {
-    // Sound leaving it: two stepped arcs a side, dark-backed so they show on any ground.
-    const waves = new Pix(72, 84);
-    for (let y = 22; y < 74; y++) for (let x = 0; x < 72; x++) {
-      const dx = x + 0.5 - BELL_CY, dy = y - 44, r = Math.hypot(dx, dy), steep = Math.abs(dy) / Math.abs(dx);
-      if (t.get(x, y)) continue;
-      if (Math.abs(r - 31.5) < 0.8 && steep < 0.55) waves.dot(x, y, '#fff6d6');
-      else if (Math.abs(r - 35) < 0.8 && steep < 0.3) waves.dot(x, y, GILT);
-    }
-    waves.rim('#6d4c14');
-    for (let y = 0; y < 84; y++) for (let x = 0; x < 72; x++) if (waves.get(x, y) && !t.get(x, y)) t.dot(x, y, waves.get(x, y));
-    for (const [x, y] of [[13, 16], [57, 11], [62, 76], [9, 70]] as const) t.rows(['.g.', 'gwg', '.g.'], { g: GILT, w: '#fffbe8' }, x, y);
-  }
-  return t;
+  const waves = !ring ? '' :
+    path('M22 62Q8 92 22 122Q16 92 22 62ZM122 62Q136 92 122 122Q128 92 122 62Z', GOLD_HI, GOLD, 1.4) +
+    path('M10 48Q-8 92 10 136Q2 92 10 48ZM134 48Q152 92 134 136Q142 92 134 48Z', GOLD, GOLD, 1) +
+    ([[16, 40], [126, 44], [10, 156], [132, 158]] as const).map(([x, y]) => path(`M${x} ${y - 8}L${x + 2} ${y - 2}L${x + 8} ${y}L${x + 2} ${y + 2}L${x} ${y + 8}L${x - 2} ${y + 2}L${x - 8} ${y}L${x - 2} ${y - 2}Z`, '#fffbe8')).join('');
+  return svg(144, 168, waves + yoke + (ring ? `<g transform='rotate(-7 72 30)'>${body}${clapper}</g>` : body + clapper));
 }
 
-/** Four pale corners and a vermilion heart, all dark-rimmed: shows on snow and on black water. */
-const lock = (): Pix => new Pix(11, 11).rows([
-  'ooooo.ooooo',
-  'owwwo.owwwo',
-  'owooo.ooowo',
-  'owo.....owo',
-  'ooo.ooo.ooo',
-  '....oro....',
-  'ooo.ooo.ooo',
-  'owo.....owo',
-  'owooo.ooowo',
-  'owwwo.owwwo',
-  'ooooo.ooooo',
-], { o: EDGE, w: PALE, r: '#ff5a3c' });
-
-const TILES: Record<string, () => Pix> = {
-  board, tag, red: () => red(false), 'red-down': () => red(true), slip, paper: talisman, stamp,
-  'staff-l': () => ferrule(false), 'staff-r': () => ferrule(true), 'beam-l': () => beamEnd(false), 'beam-r': () => beamEnd(true),
-  binding, jade, rope, 'bead-on': () => bead(true), 'bead-off': () => bead(false),
-  'bell-on': () => smallBell(true), 'bell-off': () => smallBell(false), 'lantern-on': () => lantern(true), 'lantern-off': () => lantern(false),
-  drum: () => drum('up'), 'drum-down': () => drum('down'), 'drum-gilt': () => drum('gilt'),
-  'bell-big': () => greatBell('whole'), 'bell-split': () => greatBell('split'), 'bell-ring': () => greatBell('ring'), lock,
+const TILES: Record<string, () => string> = {
+  board, brush, scroll, meander, seal, lock,
+  tag: () => plate(OBS, GOLD, GOLD_LO),
+  slip: () => plate(OBS_LIT, BRONZE, OBS, BRONZE),
+  red: () => plate(CRIMSON, GOLD_HI, CRIMSON_HI),
+  'red-down': () => plate(CRIMSON_LO, GOLD, CRIMSON),
+  teal: () => plate(TEAL, GOLD_HI, '#1f6f6c'),
+  'cap-l': () => cap(false), 'cap-r': () => cap(true), 'crest-l': () => crest(false), 'crest-r': () => crest(true),
+  'gem-on': () => gem(true), 'gem-off': () => gem(false),
+  'bell-on': () => chime(true), 'bell-off': () => chime(false), 'ember-on': () => ember(true), 'ember-off': () => ember(false),
+  medal: () => medal('up'), 'medal-down': () => medal('down'), 'medal-gilt': () => medal('gilt'),
+  'bell-big': () => greatBell('whole'), 'bell-split': () => greatBell('split'), 'bell-ring': () => greatBell('ring'),
+  'wash-edge': washEdge, 'wash-top': washTop,
 };
 
-/** Paints the tiles and hangs them on `root` as custom properties. Call once; undone by `signal`. */
+/** Draws the tiles and hangs them on `root` as custom properties. Call once; undone by `signal`. */
 export function craft(root: HTMLElement, signal: AbortSignal): void {
   if (signal.aborted) return;
-  for (const [name, paint] of Object.entries(TILES)) root.style.setProperty(`--ubc-${name}`, paint().url());
+  for (const [name, paint] of Object.entries(TILES)) root.style.setProperty(`--ubc-${name}`, paint());
   signal.addEventListener('abort', () => { for (const name in TILES) root.style.removeProperty(`--ubc-${name}`); }, { once: true });
 }

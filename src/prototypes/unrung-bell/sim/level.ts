@@ -111,10 +111,10 @@ const round = (x: number, z: number, r: number, dress: Dress, tall = true): void
 const box = (x: number, z: number, hw: number, hd: number, yaw: number, dress: Dress, tall = true): void => { obstacles.push({ x, z, r: 0, hw, hd, yaw, tall, dress }); };
 
 const shrines: ShrineSpec[] = [
-  { id: 0, name: 'Foot of the bamboo', x: 3, z: 3.8, yaw: -2.2, area: 'grove' },
-  { id: 1, name: 'Before the moon gate', x: 13.2, z: 110, yaw: -1.6, area: 'grove' },
-  { id: 2, name: 'Ash lamp court', x: 23.2, z: 341, yaw: -1.6, area: 'temple' },
-  { id: 3, name: 'Edge of the Still Lake', x: 3.4, z: 442, yaw: -1.6, area: 'lake' },
+  { id: 0, name: 'The sunken landing', x: 3, z: 3.8, yaw: -2.2, area: 'grove' },
+  { id: 1, name: 'Before the warden gate', x: 13.2, z: 110, yaw: -1.6, area: 'grove' },
+  { id: 2, name: 'Court of fallen heroes', x: 23.2, z: 341, yaw: -1.6, area: 'temple' },
+  { id: 3, name: 'Edge of the Last Shore', x: 3.4, z: 442, yaw: -1.6, area: 'lake' },
 ];
 for (const s of shrines) round(s.x, s.z, 0.45, 'brazier', false);
 
@@ -177,17 +177,17 @@ const encounters: Encounter[] = [
 const embers = (id: string, x: number, z: number, amount: number): PickupSpec => ({ id, kind: 'embers', amount, x, z });
 const note = (id: string, x: number, z: number, title: string, text: string): PickupSpec => ({ id, kind: 'note', title, text, x, z });
 const pickups: PickupSpec[] = [
-  note('note-chair', -25, 44, 'Note under a red chair', 'I sat here to hear the noon bell. I have been sitting a long noon. The chair is not mine but it is very patient.'),
+  note('note-chair', -25, 44, 'Scratched into a bone throne', 'I was a king, or near enough. I waited here for the bell to call me to judgement. No bell, no judge. Ring me off this seat.'),
   embers('embers-chair', -23, 43, 60),
   embers('embers-pool', 24, 82, 80),
   embers('embers-ledge', -32, 197, 100),
   { id: 'tool-lance', kind: 'tool', tool: 'lance', x: 12.5, z: 223.5 },
-  note('note-snow', -33, 249, 'A page stiff with snow', 'Mother counted the steps by the bell. Now she climbs and climbs and it is always the same step. I left her soup on it.'),
+  note('note-snow', -33, 249, 'A singed page', 'We counted our penance by the bell: a thousand strokes, then rest. I lost count long ago, and no one can tell me I am done.'),
   embers('embers-snow', -30.5, 246, 120),
   embers('embers-stele', -10, 300.5, 120),
   { id: 'tool-thread', kind: 'tool', tool: 'thread', x: 36, z: 312.5 },
   embers('embers-court', 36, 308.5, 150),
-  note('note-door', -13, 419.5, 'Note left by the door', 'The ringer ate at six and slept at nine. Something came at no hour at all and was very hungry. Please do not open this. There is only lake.'),
+  note('note-door', -13, 419.5, 'A scroll by the black gate', 'I kept the gate while the ringer kept the hours. Then came a thing that had never been given one, and it was hungry. Go armed.'),
 ];
 
 // ---------------------------------------------------------------- queries
