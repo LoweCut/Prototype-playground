@@ -18,19 +18,19 @@ class Ribbon {
   private readonly points: THREE.Vector3[];
   private readonly last: THREE.Vector3[];
   private readonly position: Float32Array;
+  private readonly normal: THREE.BufferAttribute;
   private readonly geometry = new THREE.BufferGeometry();
 
   constructor(material: THREE.Material, private readonly segment: number, private readonly width: number, private readonly side: number, count = 6) {
     this.points = Array.from({ length: count }, () => new THREE.Vector3());
     this.last = this.points.map((p) => p.clone());
     this.position = new Float32Array(count * 6);
-    const normal = new Float32Array(count * 6);
-    for (let i = 0; i < count * 2; i++) normal[i * 3 + 1] = 1;
+    this.normal = new THREE.BufferAttribute(new Float32Array(count * 6), 3).setUsage(THREE.DynamicDrawUsage);
     const index: number[] = [];
     for (let i = 0; i < count - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
     this.geometry.setIndex(index);
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
-    this.geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    this.geometry.setAttribute('normal', this.normal);
     this.mesh = new THREE.Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
   }
@@ -71,12 +71,16 @@ class Ribbon {
       const t = i / (this.points.length - 1);
       const half = (this.width / 2) * (i === this.points.length - 1 ? 0.55 : 1 - t * 0.15);
       const p = this.points[i]!;
+      // Across the ribbon and along it, so light turns with the cloth.
+      _a.subVectors(this.points[Math.min(i + 1, this.points.length - 1)]!, this.points[Math.max(i - 1, 0)]!);
+      _b.crossVectors(right, _a).normalize();
       for (let v = 0; v < 2; v++) {
+        this.normal.setXYZ(i * 2 + v, _b.x, _b.y, _b.z);
         const s = v ? half : -half, at = i * 6 + v * 3;
         this.position[at] = p.x + right.x * s; this.position[at + 1] = p.y + right.y * s; this.position[at + 2] = p.z + right.z * s;
       }
     }
-    this.geometry.attributes.position!.needsUpdate = true;
+    this.geometry.attributes.position!.needsUpdate = this.normal.needsUpdate = true;
   }
 
   dispose(): void { this.geometry.dispose(); }
@@ -177,7 +181,7 @@ export class HeroBody implements ViewPart {
   private readonly ribbons: Ribbon[];
   private readonly tail: Tail;
   private readonly cloth = new THREE.MeshLambertMaterial({ color: '#c23a26', side: THREE.DoubleSide });
-  private readonly fur = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly fur = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly surfaces: THREE.MeshLambertMaterial[];
   private readonly shadow: THREE.Mesh;
   private readonly glow: THREE.Sprite;

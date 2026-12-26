@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect, Ring, Skin, V3 } from './build';
 import { arm, band, foot, leg, mask, ruff, sign, tube } from './parts';
+import { HARD } from '../shade';
 
 const FUR = '#463a46', DARK = '#2b2330', PALE = '#8d7f86', BONE = '#cfc5b2', BRONZE = '#96805a', PATINA = '#6c8a78', CLAW = '#d6cdbd', ROPE = '#b9a67f', EMBER = '#ff7a2f', PAPER = '#eee7d6';
 const FACE: Rect = { x: 0, y: 0, w: 48, h: 48 }, CAST: Rect = { x: 48, y: 0, w: 72, h: 64 };
@@ -55,7 +56,7 @@ export function belleater(): Body {
   const top = chest[1] + 0.52, by = chest[1] - 0.04;
   const bell = body.chain('bell', 'chest', [[0, top, 0.34], [0, by - 0.4, 0.4]], { stiff: 1.2, gravity: 4, damp: 0.93 })[0]!;
   const ring = (dy: number, r: number, c?: string): Ring => ({ p: [0, by + dy, 0.37], r: [r, r * 0.9], s: bell, c });
-  body.skin.loft(BRONZE, [ring(0.45, 0.09), ring(0.43, 0.25), ring(0.3, 0.34), ring(0.0, 0.37), ring(-0.22, 0.41, PATINA), ring(-0.34, 0.47, BRONZE), ring(-0.4, 0.46, '#5a4c3a')], { sides: 16, rect: CAST, twist: -Math.PI });
+  body.skin.loft(BRONZE, [ring(0.45, 0.09), ring(0.43, 0.25), ring(0.3, 0.34), ring(0.0, 0.37), ring(-0.22, 0.41, PATINA), ring(-0.34, 0.47, BRONZE), ring(-0.4, 0.46, '#5a4c3a')], { sides: 16, rect: CAST, twist: -Math.PI, along: HARD });
   body.skin.loft(DARK, [ring(-0.39, 0.36, '#140d14'), ring(-0.401, 0.05, '#140d14')], { sides: 12 });
   body.skin.ball(BRONZE, [0, by + 0.5, 0.37], [0.11, 0.1, 0.09], bell, { sides: 7 });
   body.skin.ball(PATINA, [0, by - 0.46, 0.37], [0.09, 0.09, 0.09], bell, { sides: 7 });
@@ -110,7 +111,7 @@ export function belleater(): Body {
     body.skin.spike(DARK, [el[0], el[1] + 0.06, -0.15], [el[0] + x * 0.14, el[1] + 0.22, -0.55], 0.12, `fore${side}`, 4, PALE);
     seam([[el[0] + x * 0.3, el[1] - 0.12, 0.14], [wr[0] + x * 0.37, el[1] - 0.34, 0.02], [wr[0] + x * 0.3, el[1] - 0.52, 0.14], [wr[0] + x * 0.23, wr[1] + 0.14, 0.08]], `fore${side}`, 0.02);
     // Snapped shackle rope on the wrists.
-    band(body, ROPE, [wr[0], wr[1] + 0.1, 0], 0.245, 0.245, 0.09, `fore${side}`, 10);
+    band(body, ROPE, [wr[0], wr[1] + 0.1, 0], 0.245, 0.245, 0.09, `fore${side}`, 9);
     const h = `hand${side}`;
     body.skin.loft(DARK, [
       { p: [wr[0], wr[1] + 0.08, 0], r: 0.18, s: h }, { p: [wr[0], wr[1] - 0.12, 0.04], r: [0.26, 0.3], s: h },

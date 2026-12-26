@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect, V3 } from './build';
 import { arm, band, hand, mask, sign, tube } from './parts';
+import { HARD } from '../shade';
 
 const ROBE = '#44315a', DEEP = '#2c203d', CLAY = '#96674f', PAPER = '#ece6da', FUR = '#b8a9a6', TIP = '#efe9e0', BEAD = '#5b3b36', WOOD = '#3c2b2e', IRON = '#726a70';
 const FACE: Rect = { x: 0, y: 0, w: 64, h: 96 }, KESA: Rect = { x: 64, y: 0, w: 48, h: 96 };
@@ -40,7 +41,7 @@ export function abbot(): Body {
     [[-0.22, hips[1] + 0.02, 0.19], [-0.02, hips[1] - 0.04, 0.22], [0.16, hips[1] - 0.06, 0.2]],
     [[-0.3, hips[1] - 0.7, 0.4], [-0.06, hips[1] - 0.76, 0.46], [0.18, hips[1] - 0.72, 0.42]],
   ], (r) => ['chest', 'chest', 'hips', skirt][r]!, KESA);
-  band(body, CLAY, [0, hips[1] + 0.12, 0], 0.21, 0.18, 0.12, 'spine', 12);
+  band(body, CLAY, [0, hips[1] + 0.12, 0], 0.21, 0.18, 0.12, 'spine', 14);
   body.skin.loft(FUR, [{ p: [0, neck[1] - 0.05, 0], r: 0.09, s: 'chest' }, { p: [0, head[1] + 0.05, 0.03], r: 0.075, s: ['neck', 'head', 0.6] }]);
   // A tall standing collar behind the head.
   body.skin.sheet((r) => (r ? DEEP : CLAY), [
@@ -107,23 +108,23 @@ export function abbot(): Body {
 
   // The censer staff: ringed head, and the censer swinging from it.
   const w = body.weapon;
-  w.loft(WOOD, [{ p: [0, 0, -1.3], r: 0.035, s: 'root' }, { p: [0, 0, 1.35], r: 0.04, s: 'root' }], { sides: 6 });
+  w.loft(WOOD, [{ p: [0, 0, -1.3], r: 0.035, s: 'root' }, { p: [0, 0, 1.35], r: 0.04, s: 'root' }], { sides: 6, along: HARD });
   w.spike(IRON, [0, 0, -1.3], [0, 0, -1.48], 0.05, 'root', 4);
-  w.loft(IRON, [{ p: [0, 0, 1.3], r: 0.06, s: 'root' }, { p: [0, 0, 1.4], r: 0.05, s: 'root' }], { sides: 8 });
+  w.loft(IRON, [{ p: [0, 0, 1.3], r: 0.06, s: 'root' }, { p: [0, 0, 1.4], r: 0.05, s: 'root' }], { sides: 8, along: HARD });
   for (let i = 0; i < 16; i++) {
     const at = (j: number): V3 => { const a = (j / 16) * Math.PI * 2; return [0, Math.sin(a) * 0.2, 1.6 + Math.cos(a) * 0.2]; };
-    w.loft(IRON, [{ p: at(i), r: 0.022, s: 'root' }, { p: at(i + 1), r: 0.022, s: 'root' }], { sides: 4 });
+    w.loft(IRON, [{ p: at(i), r: 0.022, s: 'root' }, { p: at(i + 1), r: 0.022, s: 'root' }], { sides: 4, along: HARD });
   }
   w.spike(IRON, [0, 0, 1.78], [0, 0, 1.98], 0.04, 'root', 4);
   const hr = body.at('handR');
   const c0: V3 = [hr[0], hr[1], hr[2] + 1.6];
   const censer = body.chain('censer', 'handR', [c0, [c0[0], c0[1] - 0.28, c0[2]], [c0[0], c0[1] - 0.56, c0[2]]], { stiff: 0.05, gravity: 10, damp: 0.92, floor: 0.16, hang: 1 });
   const [c1, c2] = censer as [string, string];
-  body.skin.loft(IRON, [{ p: c0, r: 0.012, s: c1 }, { p: [c0[0], c0[1] - 0.28, c0[2]], r: 0.012, s: [c1, c2, 0.5] }, { p: [c0[0], c0[1] - 0.42, c0[2]], r: 0.012, s: c2 }], { sides: 4 });
+  body.skin.loft(IRON, [{ p: c0, r: 0.012, s: c1 }, { p: [c0[0], c0[1] - 0.28, c0[2]], r: 0.012, s: [c1, c2, 0.5] }, { p: [c0[0], c0[1] - 0.42, c0[2]], r: 0.012, s: c2 }], { sides: 4, along: HARD });
   body.skin.loft(IRON, [
     { p: [c0[0], c0[1] - 0.4, c0[2]], r: 0.03, s: c2 }, { p: [c0[0], c0[1] - 0.46, c0[2]], r: 0.14, s: c2 }, { p: [c0[0], c0[1] - 0.5, c0[2]], r: 0.11, s: c2 },
     { p: [c0[0], c0[1] - 0.53, c0[2]], r: 0.14, s: c2 }, { p: [c0[0], c0[1] - 0.63, c0[2]], r: 0.17, s: c2 }, { p: [c0[0], c0[1] - 0.71, c0[2]], r: 0.07, s: c2 },
-  ], { sides: 8 });
+  ], { sides: 8, along: HARD });
   body.glow.loft('#ff9a50', [{ p: [c0[0], c0[1] - 0.464, c0[2]], r: 0.118, s: c2 }, { p: [c0[0], c0[1] - 0.525, c0[2]], r: 0.118, s: c2 }], { sides: 8, open: true });
   body.base.position.set(0, 0, 0.6);
   body.tip.position.set(0, 0, 1.75);

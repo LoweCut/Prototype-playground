@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { ToolId } from '../../types';
 import { paint } from '../style';
 import { createRig, type Proportions, type Rig } from './rig';
+import { FACET, HARD, ROUND, Shell, SMOOTH, SOFT } from './shade';
 
 export const SUI: Proportions = { thigh: 0.215, shin: 0.2, ankle: 0.055, hipWidth: 0.14, hipsToSpine: 0.06, spineToChest: 0.11, chestToNeck: 0.17, neckToHead: 0.045, shoulderWidth: 0.27, shoulderUp: 0.11, upperArm: 0.2, foreArm: 0.195 };
 export const HEAD_RADIUS = 0.19;
@@ -22,6 +23,8 @@ const C = {
 
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 const _colour = new THREE.Color();
+/** The two triangles of a quad. */
+const CORNERS = [0, 1, 2, 0, 2, 3];
 
 /** A ring of a lofted shape: height, half width, half depth, then offsets and the colour of the band above it. */
 interface Ring { y: number; rx: number; rz: number; x?: number; z?: number; c?: string }
@@ -29,18 +32,21 @@ interface Ring { y: number; rx: number; rz: number; x?: number; z?: number; c?: 
 /** Collects coloured triangles for one joint. */
 class Bag {
   private readonly position: number[] = [];
+  private readonly normal: number[] = [];
   private readonly colour: number[] = [];
 
-  tri(a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, colour: string): void {
+  tri(points: THREE.Vector3Like[], normals: THREE.Vector3Like[], colour: string): void {
     _colour.set(colour);
-    for (const p of [a, b, c]) {
+    points.forEach((p, i) => {
+      const n = normals[i]!;
       this.position.push(p.x, p.y, p.z);
+      this.normal.push(n.x, n.y, n.z);
       this.colour.push(_colour.r, _colour.g, _colour.b);
-    }
+    });
   }
 
-  /** Rings from bottom to top, capped. */
-  loft(colour: string, sides: number, rings: Ring[], at?: THREE.Matrix4): this {
+  /** Rings from bottom to top, capped. `along` is the sharpest turn from ring to ring that still shades smooth. */
+  loft(colour: string, sides: number, rings: Ring[], at?: THREE.Matrix4, along = SOFT, round = sides < 5 ? FACET : ROUND): this {
     const loops = rings.map((ring) => Array.from({ length: sides }, (_, j) => {
       const a = ((j + 0.5) / sides) * Math.PI * 2;
       const p = new THREE.Vector3((ring.x ?? 0) + Math.sin(a) * ring.rx, ring.y, (ring.z ?? 0) + Math.cos(a) * ring.rz);
@@ -52,17 +58,26 @@ class Bag {
       return at ? p.applyMatrix4(at) : p;
     };
     const last = rings.length - 1;
-    const bottom = middle(0), top = middle(last);
+    const shell = new Shell(), colours: string[] = [];
+    const ids = loops.map((loop) => loop.map((p) => shell.point(p)));
+    const bottom = shell.point(middle(0)), top = shell.point(middle(last));
     for (let j = 0; j < sides; j++) {
       const k = (j + 1) % sides;
-      this.tri(bottom, loops[0]![k]!, loops[0]![j]!, rings[0]!.c ?? colour);
-      this.tri(top, loops[last]![j]!, loops[last]![k]!, rings[last - 1]!.c ?? colour);
+      shell.face([bottom, ids[0]![k]!, ids[0]![j]!], [SMOOTH, along, SMOOTH]);
+      shell.face([top, ids[last]![j]!, ids[last]![k]!], [SMOOTH, along, SMOOTH]);
+      colours.push(rings[0]!.c ?? colour, rings[last - 1]!.c ?? colour);
       for (let i = 0; i < last; i++) {
-        const c = rings[i]!.c ?? colour;
-        this.tri(loops[i]![j]!, loops[i]![k]!, loops[i + 1]![k]!, c);
-        this.tri(loops[i]![j]!, loops[i + 1]![k]!, loops[i + 1]![j]!, c);
+        shell.face([ids[i]![j]!, ids[i]![k]!, ids[i + 1]![k]!, ids[i + 1]![j]!], [along, round, along, round]);
+        colours.push(rings[i]!.c ?? colour);
       }
     }
+    const p = (i: number): THREE.Vector3 => new THREE.Vector3().fromArray(shell.points, i * 3);
+    shell.shade(along < SOFT).faces.forEach((face, n) => {
+      for (let k = 1; k < face.length - 1; k++) {
+        const three = [face[0]!, face[k]!, face[k + 1]!];
+        this.tri(three.map((c) => p(c.v)), three.map((c) => c.normal), colours[n]!);
+      }
+    });
     return this;
   }
 
@@ -76,7 +91,7 @@ class Bag {
       { y: -top * 0.2, rx: top, rz: top },
       { y: top * 0.45, rx: top * 0.85, rz: top * 0.85 },
       { y: top * 0.85, rx: top * 0.4, rz: top * 0.4 },
-    ]);
+    ], undefined, SMOOTH, SMOOTH);
   }
 
   ball(colour: string, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, sides = 8): this {
@@ -84,7 +99,7 @@ class Bag {
     return this.loft(colour, sides, [-0.97, -0.7, 0, 0.7, 0.97].map((t) => {
       const r = Math.sqrt(1 - t * t * 0.96);
       return { y: t * ry, rx: rx * r, rz: rz * r };
-    }), at);
+    }), at, SMOOTH, SMOOTH);
   }
 
   /** A spike from `from` to `to`, `width` across at the root and `flat` of that deep. */
@@ -104,8 +119,8 @@ class Bag {
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
-    g.computeVertexNormals();
     return g;
   }
 }
@@ -127,6 +142,14 @@ function skull(yaw: number, pitch: number, grow: number, out: THREE.Vector3): TH
   return out.set(x, y, z).multiplyScalar(HEAD_RADIUS * grow);
 }
 
+/** Which way the skull faces there, from its formula: fur and face shade as one surface, whatever their grids. */
+function skullNormal(yaw: number, pitch: number): THREE.Vector3 {
+  const e = 0.02, p = THREE.MathUtils.clamp(pitch, -Math.PI / 2 + e * 2, Math.PI / 2 - e * 2);
+  const east = skull(yaw + e, p, 1, new THREE.Vector3()).sub(skull(yaw - e, p, 1, _v));
+  const north = skull(yaw, p + e, 1, new THREE.Vector3()).sub(skull(yaw, p - e, 1, _v));
+  return east.cross(north).normalize();
+}
+
 const HEAD_Y = 0.155;
 
 function headGeometry(): THREE.BufferGeometry {
@@ -137,10 +160,12 @@ function headGeometry(): THREE.BufferGeometry {
     p.y += HEAD_Y;
     return p;
   };
+  const out = (i: number, j: number): THREE.Vector3 => skullNormal((i / around) * Math.PI * 2, (j / up - 0.5) * Math.PI);
   for (let i = 0; i < around; i++) for (let j = 0; j < up; j++) {
     const a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1), d = point(i, j + 1);
-    if (j > 0) bag.tri(a, b, c, C.fur);
-    if (j < up - 1) bag.tri(a, c, d, C.fur);
+    const na = out(i, j), nb = out(i + 1, j), nc = out(i + 1, j + 1), nd = out(i, j + 1);
+    if (j > 0) bag.tri([a, b, c], [na, nb, nc], C.fur);
+    if (j < up - 1) bag.tri([a, c, d], [na, nc, nd], C.fur);
   }
   const R = HEAD_RADIUS;
   // Ears: round, cupped forward, set wide so the silhouette reads from behind.
@@ -169,11 +194,13 @@ const FACE_YAW = 1.02, FACE_LOW = -0.8, FACE_HIGH = 0.55;
 
 function faceGeometry(): THREE.BufferGeometry {
   const across = 18, up = 14;
-  const position: number[] = [], uv: number[] = [], index: number[] = [];
+  const position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [];
   const p = new THREE.Vector3();
   for (let j = 0; j <= up; j++) for (let i = 0; i <= across; i++) {
     const u = i / across, v = j / up;
-    skull((u - 0.5) * 2 * FACE_YAW, FACE_LOW + (FACE_HIGH - FACE_LOW) * v, 1.022, p);
+    const yaw = (u - 0.5) * 2 * FACE_YAW, pitch = FACE_LOW + (FACE_HIGH - FACE_LOW) * v;
+    skull(yaw, pitch, 1.022, p);
+    normal.push(...skullNormal(yaw, pitch));
     position.push(p.x, p.y + HEAD_Y, p.z);
     uv.push(u, v);
   }
@@ -183,9 +210,9 @@ function faceGeometry(): THREE.BufferGeometry {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
-  g.computeVertexNormals();
   return g;
 }
 
@@ -260,8 +287,8 @@ export function buildSui(): Sui {
   const rig = createRig(SUI);
   const j = rig.joints;
   const geometries: THREE.BufferGeometry[] = [];
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const materials = [material, cloth];
   // Light of her own in her own colours, so a plum dusk or a blue night doesn't swallow her.
   const self = { value: 0 };
@@ -305,7 +332,7 @@ export function buildSui(): Sui {
   chest.loft(C.tube, 8, [
     { y: -0.175, rx: 0.034, rz: 0.034, c: C.brass }, { y: -0.14, rx: 0.042, rz: 0.042 }, { y: -0.02, rx: 0.042, rz: 0.042, c: C.linenShade },
     { y: 0.02, rx: 0.043, rz: 0.043 }, { y: 0.14, rx: 0.042, rz: 0.042, c: C.brass }, { y: 0.178, rx: 0.046, rz: 0.046 }, { y: 0.19, rx: 0.024, rz: 0.024 },
-  ], slung);
+  ], slung, HARD);
   chest.spike(C.strap, [0.105, 0.15, 0.04], [-0.11, -0.03, 0.082], 0.03, 0.3);
   chest.spike(C.strap, [-0.11, -0.03, 0.082], [0.105, 0.15, 0.04], 0.03, 0.3);
   hang(j.chest, chest);
@@ -361,7 +388,7 @@ export function buildSui(): Sui {
   foreL.loft(C.lacquer, 8, [
     { y: -0.2, rx: 0.028, rz: 0.028, c: C.brass }, { y: -0.185, rx: 0.034, rz: 0.034 }, { y: -0.09, rx: 0.046, rz: 0.046, c: C.red },
     { y: -0.062, rx: 0.044, rz: 0.044 }, { y: -0.028, rx: 0.027, rz: 0.027 },
-  ]);
+  ], undefined, HARD);
   foreL.ball(C.brass, 0.036, 0, 0, 0.012);
   foreL.ball(C.brass, -0.036, 0, 0, 0.012);
   hang(j.foreL, foreL);
@@ -398,7 +425,7 @@ export function buildSui(): Sui {
   const lance = new THREE.Group();
   hang(lance, new Bag().loft(C.lacquer, 8, [
     { y: -0.15, rx: 0.052, rz: 0.052, c: C.red }, { y: -0.12, rx: 0.044, rz: 0.044 }, { y: -0.02, rx: 0.04, rz: 0.04, c: C.brass }, { y: 0.01, rx: 0.048, rz: 0.048 },
-  ]));
+  ], undefined, HARD));
   hang(lance, new Bag().loft('#08060a', 8, [{ y: -0.156, rx: 0.03, rz: 0.03 }, { y: -0.148, rx: 0.03, rz: 0.03 }]));
   lance.position.set(0, -0.09, 0.052);
   // Thread: a spool turns out of the side of the arm.
@@ -460,7 +487,7 @@ export function buildSui(): Sui {
     { y: -0.43, rx: 0.019, rz: 0.019 }, { y: -0.07, rx: 0.021, rz: 0.021, c: C.red }, { y: 0.07, rx: 0.021, rz: 0.021 },
     { y: 0.66, rx: 0.02, rz: 0.02, c: C.brass }, { y: 0.685, rx: 0.031, rz: 0.031, c: C.iron }, { y: 0.71, rx: 0.028, rz: 0.028, c: C.iron },
     { y: 0.86, rx: 0.034, rz: 0.034, c: C.iron }, { y: 0.875, rx: 0.022, rz: 0.022, c: C.iron }, { y: 0.91, rx: 0.005, rz: 0.005 },
-  ], along);
+  ], along, HARD);
   hang(staff, pole);
   const staffTip = new THREE.Object3D(), staffBase = new THREE.Object3D();
   staffTip.position.z = 0.9;
@@ -509,7 +536,8 @@ export function buildSui(): Sui {
   j.hips.add(skirtMesh);
 
   const moved = rest.map((p) => p.clone());
-  const quad = [0, 0, 0, 0, 0, 0];
+  const facing = rest.map(() => new THREE.Vector3());
+  const quad: [number, number, number, number] = [0, 0, 0, 0];
   const skirt = (): void => {
     for (let n = 0; n < rest.length; n++) {
       const p = rest[n]!, row = Math.floor(n / sides), a = ((n % sides) / sides) * Math.PI * 2;
@@ -526,24 +554,31 @@ export function buildSui(): Sui {
         out.addScaledVector(_v, weight * push);
       }
     }
+    // Smooth normals by hand, once per point: computeVertexNormals allocates, and would shade each triangle flat.
+    for (const n of facing) n.set(0, 0, 0);
+    for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < sides; i++) {
+      const k = (i + 1) % sides;
+      quad[0] = r * sides + i; quad[1] = (r + 1) * sides + i; quad[2] = (r + 1) * sides + k; quad[3] = r * sides + k;
+      _v.subVectors(moved[quad[2]]!, moved[quad[0]]!);
+      _n.subVectors(moved[quad[3]]!, moved[quad[1]]!);
+      _v.cross(_n).normalize();
+      for (const n of quad) facing[n]!.add(_v);
+    }
+    for (const n of facing) n.normalize();
+    const normal = skirtGeometry.attributes.normal as THREE.BufferAttribute;
+    const data = normal.array as Float32Array;
     let at = 0;
     for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < sides; i++) {
       const k = (i + 1) % sides;
-      quad[0] = r * sides + i; quad[1] = (r + 1) * sides + i; quad[2] = (r + 1) * sides + k;
-      quad[3] = r * sides + i; quad[4] = (r + 1) * sides + k; quad[5] = r * sides + k;
-      for (const n of quad) { const p = moved[n]!; skirtPosition[at++] = p.x; skirtPosition[at++] = p.y; skirtPosition[at++] = p.z; }
+      quad[0] = r * sides + i; quad[1] = (r + 1) * sides + i; quad[2] = (r + 1) * sides + k; quad[3] = r * sides + k;
+      for (const corner of CORNERS) {
+        const p = moved[quad[corner]!]!, n = facing[quad[corner]!]!;
+        data[at] = n.x; skirtPosition[at++] = p.x;
+        data[at] = n.y; skirtPosition[at++] = p.y;
+        data[at] = n.z; skirtPosition[at++] = p.z;
+      }
     }
     skirtGeometry.attributes.position!.needsUpdate = true;
-    // Flat normals by hand: computeVertexNormals allocates.
-    const normal = skirtGeometry.attributes.normal as THREE.BufferAttribute;
-    const data = normal.array as Float32Array;
-    for (let t = 0; t < skirtPosition.length; t += 9) {
-      const ax = skirtPosition[t]!, ay = skirtPosition[t + 1]!, az = skirtPosition[t + 2]!;
-      _v.set(skirtPosition[t + 3]! - ax, skirtPosition[t + 4]! - ay, skirtPosition[t + 5]! - az);
-      _n.set(skirtPosition[t + 6]! - ax, skirtPosition[t + 7]! - ay, skirtPosition[t + 8]! - az);
-      _v.cross(_n).normalize();
-      for (let c = 0; c < 9; c += 3) { data[t + c] = _v.x; data[t + c + 1] = _v.y; data[t + c + 2] = _v.z; }
-    }
     normal.needsUpdate = true;
   };
   skirt();

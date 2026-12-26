@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect } from './build';
 import { arm, foot, hand, leg, mask, ruff, sign, tube } from './parts';
+import { HARD } from '../shade';
 
 const FUR = '#665a68', DARK = '#3b3342', PALE = '#9c8f94', PAPER = '#efe7d4', WRAP = '#b2a58c', CLOTH = '#4d4558', CLAW = '#d8d0c4';
 const FACE: Rect = { x: 0, y: 0, w: 64, h: 64 };
@@ -83,12 +84,12 @@ export function howler(): Body {
 
   // Hooked blade, held along +Z.
   const w = body.weapon;
-  w.loft('#4a3b33', [{ p: [0, 0, -0.14], r: 0.028, s: 'root' }, { p: [0, 0, 0.2], r: 0.022, s: 'root' }], { sides: 6 });
+  w.loft('#4a3b33', [{ p: [0, 0, -0.14], r: 0.028, s: 'root' }, { p: [0, 0, 0.2], r: 0.022, s: 'root' }], { sides: 6, along: HARD });
   w.loft(WRAP, [{ p: [0, 0, -0.06], r: 0.031, s: 'root' }, { p: [0, 0, 0.08], r: 0.031, s: 'root' }], { sides: 6 });
   w.loft('#b9bcc8', [
     { p: [0, 0, 0.18], r: [0.016, 0.03], s: 'root' }, { p: [0, -0.015, 0.4], r: [0.014, 0.05], s: 'root' }, { p: [0, 0.0, 0.6], r: [0.012, 0.062], s: 'root' },
     { p: [0, 0.09, 0.75], r: [0.012, 0.075], s: 'root' }, { p: [0, 0.23, 0.76], r: [0.008, 0.05], s: 'root' }, { p: [0, 0.31, 0.64], r: [0.002, 0.004], s: 'root' },
-  ], { sides: 4 });
+  ], { sides: 4, along: HARD });
   body.base.position.set(0, 0, 0.22);
   body.tip.position.set(0, 0.1, 0.77);
   return body.finish(map);

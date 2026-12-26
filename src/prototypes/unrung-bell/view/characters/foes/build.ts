@@ -1,5 +1,6 @@
 /** Geometry for foes: lofted limbs and custom shapes, skinned onto the rig so joints never gap, merged to one draw. */
 import * as THREE from 'three';
+import { FACET, ROUND, Shell, SMOOTH, SOFT } from '../shade';
 
 export type V3 = readonly [number, number, number];
 /** One bone, or a blend: [first, second, share of the second]. */
@@ -22,7 +23,6 @@ export const ATLAS = 128;
 export const WHITE: Rect = { x: 120, y: 120, w: 8, h: 8 };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-const tmpColor = new THREE.Color();
 
 /** Deterministic jitter so painted surfaces aren't flat. */
 function noise(x: number, y: number, z: number): number {
@@ -30,13 +30,20 @@ function noise(x: number, y: number, z: number): number {
   return s - Math.floor(s);
 }
 
+interface Vertex { color: THREE.Color; u: number; v: number; bones: [number, number]; share: number }
+
 export class Builder {
   private pos: number[] = [];
+  private normal: number[] = [];
+  private hull: number[] = [];
   private col: number[] = [];
   private uv: number[] = [];
   private bone: number[] = [];
   private weight: number[] = [];
   private index: number[] = [];
+  /** The part being built: its shape, and what else each of its points carries. */
+  private shell = new Shell();
+  private extra: Vertex[] = [];
   /** Colour variation, 0 for glows. */
   grain = 0.1;
   private names: ReadonlyMap<string, number>;
@@ -45,44 +52,69 @@ export class Builder {
   get empty(): boolean { return this.index.length === 0; }
 
   private vertex(p: THREE.Vector3, color: string, skin: Skin, u: number, v: number): number {
-    const i = this.pos.length / 3;
-    this.pos.push(p.x, p.y, p.z);
-    tmpColor.set(color);
     const k = 1 + (noise(p.x, p.y, p.z) - 0.5) * 2 * this.grain;
-    this.col.push(tmpColor.r * k, tmpColor.g * k, tmpColor.b * k);
-    this.uv.push(u / ATLAS, 1 - v / ATLAS);
     const a = typeof skin === 'string' ? skin : skin[0];
     const b = typeof skin === 'string' ? skin : skin[1];
-    const w = typeof skin === 'string' ? 0 : skin[2];
     const ia = this.names.get(a), ib = this.names.get(b);
     if (ia === undefined || ib === undefined) throw new Error(`no bone ${a} ${b}`);
-    this.bone.push(ia, ib, 0, 0);
-    this.weight.push(1 - w, w, 0, 0);
-    return i;
+    this.extra.push({ color: new THREE.Color(color).multiplyScalar(k), u: u / ATLAS, v: 1 - v / ATLAS, bones: [ia, ib], share: typeof skin === 'string' ? 0 : skin[2] });
+    return this.shell.point(p);
   }
 
-  /** Point every face of a closed part outwards, whatever order it was built in. */
-  private orient(from: number): void {
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mid = new THREE.Vector3();
-    const read = (v: THREE.Vector3, i: number): THREE.Vector3 => v.fromArray(this.pos, this.index[i]! * 3);
-    for (let i = from; i < this.index.length; i++) mid.add(read(a, i));
-    mid.divideScalar(Math.max(1, this.index.length - from));
-    let volume = 0;
-    for (let i = from; i < this.index.length; i += 3) {
-      read(a, i).sub(mid); read(b, i + 1).sub(mid); read(c, i + 2).sub(mid);
-      volume += a.dot(b.cross(c));
+  /** Shade the part and add it to the mesh. A point is only split where a sharp edge runs through it. */
+  private finish(weighted: boolean): this {
+    const { faces, hull } = this.shell.shade(weighted);
+    const made = new Map<string, number>();
+    for (const face of faces) {
+      const at = face.map(({ v, group, normal }) => {
+        const key = `${v},${group}`;
+        let i = made.get(key);
+        if (i === undefined) {
+          i = this.pos.length / 3;
+          made.set(key, i);
+          const e = this.extra[v]!, h = hull[v]!;
+          this.pos.push(...this.shell.points.slice(v * 3, v * 3 + 3));
+          this.normal.push(normal.x, normal.y, normal.z);
+          this.hull.push(h.x, h.y, h.z);
+          this.col.push(e.color.r, e.color.g, e.color.b);
+          this.uv.push(e.u, e.v);
+          this.bone.push(...e.bones, 0, 0);
+          this.weight.push(1 - e.share, e.share, 0, 0);
+        }
+        return i;
+      });
+      for (let k = 1; k < at.length - 1; k++) this.index.push(at[0]!, at[k]!, at[k + 1]!);
     }
-    if (volume < 0) for (let i = from; i < this.index.length; i += 3) {
-      const t = this.index[i + 1]!;
-      this.index[i + 1] = this.index[i + 2]!;
-      this.index[i + 2] = t;
-    }
+    this.shell = new Shell();
+    this.extra = [];
+    return this;
   }
 
-  /** A tube through `rings`, closed at both ends unless told otherwise. */
-  loft(color: string, rings: readonly Ring[], o: { sides?: number; open?: boolean; rect?: Rect; twist?: number } = {}): this {
+  /**
+   * `row` renumbered to start, and run, the way `before` does. A ring's own axes jump where a tube bends from
+   * upright to level, and joining it as it stands would wring the tube like a cloth.
+   */
+  private untwist(before: readonly number[], row: readonly number[], from: V3, to: V3): number[] {
+    const n = row.length, at = this.shell.points;
+    let best = [...row], least = Infinity;
+    for (const way of [1, -1]) for (let shift = 0; shift < n; shift++) {
+      const tried = row.map((_, i) => row[(((shift + i * way) % n) + n) % n]!);
+      let far = 0;
+      tried.forEach((v, i) => { for (let k = 0; k < 3; k++) far += ((at[v * 3 + k]! - to[k]!) - (at[before[i]! * 3 + k]! - from[k]!)) ** 2; });
+      if (far < least - 1e-7) { least = far; best = tried; }
+    }
+    return best;
+  }
+
+  /**
+   * A tube through `rings`, closed at both ends unless told otherwise. `along` is the sharpest turn from ring to
+   * ring that still shades smooth (HARD for metal, lacquer and wood); `round` is the same round the ring.
+   */
+  loft(color: string, rings: readonly Ring[], o: { sides?: number; open?: boolean; rect?: Rect; twist?: number; along?: number; round?: number } = {}): this {
     const sides = o.sides ?? 7;
-    const start = this.index.length;
+    const along = o.along ?? SOFT;
+    // Four sides or fewer is a blade or a claw, and a ring with a profile has folds of its own.
+    const round = o.round ?? (sides < 5 || rings.some((r) => r.f) ? FACET : ROUND);
     const rect = o.rect;
     const rows: number[][] = [];
     const t = new THREE.Vector3(), side = new THREE.Vector3(), front = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -109,11 +141,12 @@ export class Builder {
       }
       rows.push(row);
     });
+    if (!rect) for (let n = 1; n < rows.length; n++) rows[n] = this.untwist(rows[n - 1]!, rows[n]!, rings[n - 1]!.p, rings[n]!.p);
     for (let n = 0; n < rows.length - 1; n++) {
       const a = rows[n]!, b = rows[n + 1]!;
       for (let i = 0; i < sides; i++) {
         const j = rect ? i + 1 : (i + 1) % sides;
-        this.index.push(a[i]!, b[i]!, b[j]!, a[i]!, b[j]!, a[j]!);
+        this.shell.face([a[i]!, b[i]!, b[j]!, a[j]!], [round, along, round, along]);
       }
     }
     if (!o.open) for (const end of [0, rings.length - 1]) {
@@ -122,15 +155,15 @@ export class Builder {
       const centre = this.vertex(q, ring.c ?? color, ring.s, WHITE.x + 4, WHITE.y + 4);
       for (let i = 0; i < sides; i++) {
         const j = rect ? i + 1 : (i + 1) % sides;
-        if (end === 0) this.index.push(centre, row[i]!, row[j]!);
-        else this.index.push(centre, row[j]!, row[i]!);
+        if (end === 0) this.shell.face([centre, row[i]!, row[j]!], [SMOOTH, along, SMOOTH]);
+        else this.shell.face([centre, row[j]!, row[i]!], [SMOOTH, along, SMOOTH]);
       }
     }
-    this.orient(start);
-    return this;
+    this.shell.orient();
+    return this.finish(along < SOFT);
   }
 
-  /** A faceted ball or ellipsoid. */
+  /** A ball or ellipsoid, smooth all over. */
   ball(color: string, p: V3, r: V3, skin: Skin, o: { sides?: number; rows?: number; rect?: Rect; f?: (angle: number) => number } = {}): this {
     const rows = o.rows ?? 5;
     const rings: Ring[] = [];
@@ -139,7 +172,7 @@ export class Builder {
       const s = Math.max(0.04, Math.sin(a));
       rings.push({ p: [p[0], p[1] - Math.cos(a) * r[1], p[2]], r: [r[0] * s, r[2] * s], s: skin, f: o.f });
     }
-    return this.loft(color, rings, { sides: o.sides ?? 8, rect: o.rect });
+    return this.loft(color, rings, { sides: o.sides ?? 8, rect: o.rect, along: SMOOTH, round: SMOOTH });
   }
 
   /** A tapered spike from base to tip: ears, claws, horns, tufts. */
@@ -164,10 +197,10 @@ export class Builder {
     for (let r = 0; r < rows.length - 1; r++) {
       for (let c = 0; c < rows[r]!.length - 1; c++) {
         const a = rows[r]![c]!, b = rows[r + 1]![c]!, d = rows[r + 1]![c + 1]!, e = rows[r]![c + 1]!;
-        this.index.push(a, b, d, a, d, e);
+        this.shell.face([a, b, d, e], [FACET, FACET, FACET, FACET]);
       }
     }
-    return this;
+    return this.finish(false);
   }
 
   /** A single flat facet. */
@@ -176,19 +209,20 @@ export class Builder {
     const s = (i: number): Skin => (three ? (skin as readonly Skin[])[i]! : skin as Skin);
     const p = new THREE.Vector3();
     const uv = (i: number): [number, number] => rect ? [rect.x + rect.w * [0, 1, 0.5][i]!, rect.y + rect.h * [1, 1, 0][i]!] : [WHITE.x + 4, WHITE.y + 4];
-    for (const [i, v] of [a, b, c].entries()) this.index.push(this.vertex(p.set(...v), color, s(i), ...uv(i)));
-    return this;
+    this.shell.face([a, b, c].map((v, i) => this.vertex(p.set(...v), color, s(i), ...uv(i))), [0, 0, 0]);
+    return this.finish(false);
   }
 
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
+    g.setAttribute('hull', new THREE.Float32BufferAttribute(this.hull, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.bone, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.weight, 4));
     g.setIndex(this.index);
-    g.computeVertexNormals();
     return g;
   }
 }

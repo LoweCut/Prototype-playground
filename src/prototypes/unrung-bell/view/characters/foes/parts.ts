@@ -1,6 +1,7 @@
 /** Shared anatomy: limbs that blend at the joint, paws, masks, tails and cloth. */
 import type { Body } from './body';
 import type { Rect, Ring, Skin, V3 } from './build';
+import { SMOOTH } from '../shade';
 
 export type Side = 'L' | 'R';
 export const sign = (s: Side): number => (s === 'L' ? 1 : -1);
@@ -96,7 +97,9 @@ export function tube(body: Body, color: string, points: readonly V3[], radii: re
     const next = points[i + 1];
     if (next) rings.push({ p: lerp3(p, next, 0.5), r: mixR(radii[i]!, radii[i + 1]!), s: names[i]!, c: o.colors?.[i], f: o.f });
   });
-  body.skin.loft(color, rings, { sides: o.sides ?? 7 });
+  // Tails are soft all over, whatever their profile; four sides or fewer is a claw.
+  const sides = o.sides ?? 7;
+  body.skin.loft(color, rings, sides < 5 ? { sides } : { sides, along: SMOOTH, round: SMOOTH });
 }
 function mixR(a: number | readonly [number, number], b: number | readonly [number, number]): readonly [number, number] {
   const [ax, az] = typeof a === 'number' ? [a, a] : a;
