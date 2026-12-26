@@ -1,0 +1,85 @@
+/** What lasts between deaths and visits: sparks, names, the save. */
+import type { AreaId, FoeKind, Level, Save, SparkId, SparkInfo, SpiritId, ToolId } from '../types';
+
+export const AREA_NAMES: Record<AreaId, string> = { grove: 'Bamboo Below', stairs: 'Thousand Steps', temple: 'Ash Temple', lake: 'The Still Lake' };
+
+export const BOSS_TITLES: Partial<Record<FoeKind, string>> = {
+  general: 'Captain of the bamboo watch',
+  abbot: 'Keeper of the ash temple',
+  belleater: 'It swallowed the hours',
+};
+export const BOSS_SPIRITS: Partial<Record<FoeKind, SpiritId>> = { general: 'general', abbot: 'abbot' };
+
+type Spark = Omit<SparkInfo, 'cost' | 'owned'>;
+const SPARKS: Spark[] = [
+  { id: 'vigour', group: 'Body', name: 'Stone marrow', text: '25 more health.' },
+  { id: 'breath', group: 'Body', name: 'Mountain lungs', text: '25 more stamina, and it returns faster.' },
+  { id: 'gourd', group: 'Body', name: 'Deeper gourd', text: 'One more sip.' },
+  { id: 'resonance', group: 'Bell', name: 'Rich bronze', text: 'Perfect parries give 2 qi.' },
+  { id: 'longbell', group: 'Bell', name: 'Long toll', text: 'The parry window is 40 ms wider.' },
+  { id: 'returning', group: 'Bell', name: 'Loud echo', text: 'Shots you send back hit far harder.' },
+  { id: 'quiver', group: 'Arm', name: 'Thick pelt', text: 'Hold 2 more qi.' },
+  { id: 'splitting', group: 'Arm', name: 'Split hairs', text: 'Needles fly five at a time.' },
+  { id: 'saltpetre', group: 'Arm', name: 'Temple saltpetre', text: 'The fire lance blasts wider and harder.' },
+  { id: 'barbs', group: 'Arm', name: 'Barbed thread', text: 'The thread cuts deep and cracks poise.' },
+  { id: 'mountain', group: 'Staff', name: 'Weight of the mountain', text: 'Focus heavies hit a third harder.' },
+  { id: 'afterimage', group: 'Staff', name: 'Second self', text: 'Perfect dodges give 2 focus and dodges last longer.' },
+];
+
+/** Prices rise with every spark kindled, whichever it is. */
+export const sparkCost = (owned: number): number => 80 + owned * 45;
+
+export function sparkList(owned: readonly SparkId[]): SparkInfo[] {
+  const cost = sparkCost(owned.length);
+  return SPARKS.map((s) => ({ ...s, cost, owned: owned.includes(s.id) }));
+}
+
+export interface Progress {
+  shrine: number;
+  litShrines: Set<number>;
+  sparks: SparkId[];
+  embers: number;
+  tools: ToolId[];
+  spirit: SpiritId | null;
+  /** Beaten bosses, taken pickups, opened seals. */
+  cleared: Set<string>;
+  deaths: number;
+  time: number;
+  /** Perfect parries over the whole climb, for the last card. */
+  parries: number;
+}
+
+export function loadProgress(save: Save | null | undefined, level: Level): Progress {
+  const s = save && save.version === 1 ? save : null;
+  return {
+    shrine: s && level.shrines[s.shrine] ? s.shrine : -1,
+    litShrines: new Set(s?.litShrines ?? []),
+    sparks: [...(s?.sparks ?? [])],
+    embers: Math.max(0, s?.embers ?? 0),
+    tools: s?.tools?.length ? [...s.tools] : ['needles'],
+    spirit: s?.spirit ?? null,
+    cleared: new Set(s?.cleared ?? []),
+    deaths: s?.deaths ?? 0,
+    time: s?.time ?? 0,
+    parries: (s as { parries?: number } | null)?.parries ?? 0,
+  };
+}
+
+/** `dropped` is what still lies where the hero fell; a reload hands it back rather than losing it. */
+export function toSave(p: Progress, dropped: number): Save {
+  // `parries` rides along beyond the contract's `Save`; JSON keeps it.
+  const save: Save & { parries: number } = {
+    parries: p.parries,
+    version: 1,
+    shrine: p.shrine,
+    litShrines: [...p.litShrines],
+    sparks: [...p.sparks],
+    embers: p.embers + dropped,
+    tools: [...p.tools],
+    spirit: p.spirit,
+    cleared: [...p.cleared],
+    deaths: p.deaths,
+    time: Math.round(p.time),
+  };
+  return save;
+}
