@@ -66,7 +66,7 @@ Fury shows red. Everything else shows by pose. Only one or two foes attack at on
 After nophenia (from written descriptions; we couldn't see screenshots): Dreamcast/PS1-era low-poly, Y2K dreamcore, liminal and brutalist
 spaces, cute painted-face characters in huge empty places, calm with unease. So:
 
-- Simple low-poly forms, soft faceted shading, small nearest-filtered canvas textures (32-128 px), painted faces on a decal. No outlines, no PBR, no bloom.
+- Simple low-poly forms, smooth curves with crisp edges (`view/characters/shade.ts` splits normals only at real corners; metal and lacquer pass `HARD`, never `flatShading` on a character), small nearest-filtered canvas textures (32-128 px), painted faces on a decal. No outlines, no PBR, no bloom.
 - One dominant hue per area, fog in the sky's horizon colour, gradient sky with one enormous simple thing in it.
 - Vast scale, few objects, each deliberate. Brutalist slabs instead of ornate temples. One out-of-place object per area
   (a red plastic chair, a standing door, a vending machine glowing in the snow, a train signal, clocks in the sky).

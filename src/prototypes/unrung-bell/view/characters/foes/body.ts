@@ -212,7 +212,7 @@ export class Body {
   finish(map: THREE.CanvasTexture): this {
     this.rig.root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(this.bones as unknown as THREE.Bone[]);
-    const lit = new THREE.MeshLambertMaterial({ vertexColors: true, map, flatShading: true, side: THREE.DoubleSide });
+    const lit = new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.DoubleSide });
     tintable(lit, this.tint, true);
     const basic = new THREE.MeshBasicMaterial({ vertexColors: true, map, side: THREE.DoubleSide });
     tintable(basic, this.glowTint, false);
@@ -229,9 +229,10 @@ export class Body {
     if (!this.glow.empty) skinned(this.glow.geometry(), basic);
     this.group.userData.glowMaterial = basic;
     const line = new THREE.MeshBasicMaterial({ color: FURY, side: THREE.BackSide, fog: false });
+    // Grown along unsplit normals, or the outline would tear open at every sharp edge.
     line.onBeforeCompile = (shader) => {
       shader.uniforms.uWidth = this.outlineWidth;
-      shader.vertexShader = 'uniform float uWidth;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(objectNormal) * uWidth;');
+      shader.vertexShader = 'uniform float uWidth;\nattribute vec3 hull;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += hull * uWidth;');
     };
     line.customProgramCacheKey = () => 'foe-line';
     this.outline = skinned(geometry, line);
@@ -242,7 +243,7 @@ export class Body {
       const g = builder.geometry();
       g.deleteAttribute('skinIndex');
       g.deleteAttribute('skinWeight');
-      const m = isLit ? new THREE.MeshLambertMaterial({ vertexColors: true, map, flatShading: true, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ vertexColors: true, map });
+      const m = isLit ? new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ vertexColors: true, map });
       tintable(m, tint, isLit);
       this.rig.grip.add(new THREE.Mesh(g, m));
       this.owned.push(g, m);

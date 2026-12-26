@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect, Ring, V3 } from './build';
 import { arm, band, sign } from './parts';
+import { HARD } from '../shade';
 
 const ROBE = '#545a78', ROBE2 = '#3a3f5c', TRIM = '#c9c0a8', SKIN = '#b7a7a0', LACQUER = '#2a1c22', TASSEL = '#8a4a6a', WOOD = '#3d2c2a', ROPE = '#8d7a5c';
 const PAPER: Rect = { x: 0, y: 0, w: 112, h: 56 };
@@ -33,7 +34,7 @@ export function lantern(): Body {
     { p: [0, neck[1] + 0.02, 0], r: [0.06, 0.055], s: 'chest' },
   ], { sides: 12, open: true });
   body.skin.loft(SKIN, [{ p: [0, neck[1] - 0.04, 0], r: 0.045, s: 'chest' }, { p: [0, head[1] + 0.03, 0], r: 0.035, s: ['neck', 'head', 0.6] }]);
-  band(body, TRIM, [0, hips[1] + 0.09, 0], 0.115, 0.105, 0.075, 'spine');
+  band(body, TRIM, [0, hips[1] + 0.09, 0], 0.115, 0.105, 0.075, 'spine', 12);
   // Crossed collar.
   for (const s of [-1, 1]) body.skin.sheet(TRIM, [
     [[s * 0.11, neck[1] - 0.01, 0.075], [s * 0.05, neck[1] + 0.02, 0.085]],
@@ -73,12 +74,12 @@ export function lantern(): Body {
     { p: [0, cy + 0.26 - (i / 6) * 0.52 - 0.007, 0], r: barrel[i]! * 1.035, s: 'head' },
   ], { sides: 16, open: true });
   for (const [y, up] of [[cy + 0.295, 1], [cy - 0.295, -1]] as const) {
-    body.skin.loft(LACQUER, [{ p: [0, y - 0.04, 0], r: 0.2, s: 'head' }, { p: [0, y + 0.04, 0], r: 0.2, s: 'head' }], { sides: 12 });
+    body.skin.loft(LACQUER, [{ p: [0, y - 0.04, 0], r: 0.2, s: 'head' }, { p: [0, y + 0.04, 0], r: 0.2, s: 'head' }], { sides: 12, along: HARD });
     band(body, ROPE, [0, y - up * 0.035, 0], 0.202, 0.202, 0.014, 'head', 12);
   }
   // The wire it was once hung by.
   const loop: V3[] = [[-0.12, cy + 0.33, 0], [-0.09, cy + 0.43, 0], [0, cy + 0.47, 0], [0.09, cy + 0.43, 0], [0.12, cy + 0.33, 0]];
-  for (let i = 0; i < loop.length - 1; i++) body.skin.loft(LACQUER, [{ p: loop[i]!, r: 0.012, s: 'head' }, { p: loop[i + 1]!, r: 0.012, s: 'head' }], { sides: 4 });
+  for (let i = 0; i < loop.length - 1; i++) body.skin.loft(LACQUER, [{ p: loop[i]!, r: 0.012, s: 'head' }, { p: loop[i + 1]!, r: 0.012, s: 'head' }], { sides: 4, along: HARD });
   const knot: V3 = [0, cy - 0.33, 0.18];
   const t = body.chain('tassel', 'head', [knot, [0, cy - 0.52, 0.21]], { stiff: 0.05, gravity: 9, hang: 1 })[0]!;
   body.skin.loft(ROPE, [{ p: knot, r: 0.01, s: t }, { p: [0, cy - 0.4, 0.195], r: 0.01, s: t }], { sides: 4 });
@@ -87,9 +88,9 @@ export function lantern(): Body {
 
   // A long ember ladle.
   const w = body.weapon;
-  w.loft(WOOD, [{ p: [0, 0, -0.45], r: 0.018, s: 'root' }, { p: [0, 0, 0.66], r: 0.022, s: 'root' }], { sides: 6 });
+  w.loft(WOOD, [{ p: [0, 0, -0.45], r: 0.018, s: 'root' }, { p: [0, 0, 0.66], r: 0.022, s: 'root' }], { sides: 6, along: HARD });
   w.loft(ROPE, [{ p: [0, 0, -0.08], r: 0.027, s: 'root' }, { p: [0, 0, 0.08], r: 0.027, s: 'root' }], { sides: 6 });
-  w.loft('#6b625c', [{ p: [0, -0.04, 0.72], r: 0.035, s: 'root' }, { p: [0, 0.035, 0.72], r: 0.085, s: 'root' }, { p: [0, 0.06, 0.72], r: 0.09, s: 'root' }], { sides: 8, open: true });
+  w.loft('#6b625c', [{ p: [0, -0.04, 0.72], r: 0.035, s: 'root' }, { p: [0, 0.035, 0.72], r: 0.085, s: 'root' }, { p: [0, 0.06, 0.72], r: 0.09, s: 'root' }], { sides: 8, open: true, along: HARD });
   body.weaponGlow.ball('#ff8a3c', [0, 0.055, 0.72], [0.062, 0.055, 0.062], 'root', { sides: 7, rows: 3 });
   body.base.position.set(0, 0, 0.35);
   body.tip.position.set(0, 0.06, 0.74);

@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect, V3 } from './build';
 import { arm, band, foot, leg, mask, sign } from './parts';
+import { HARD } from '../shade';
 
 const STONE = '#8b8794', DEEP = '#625e70', MOSS = '#667350', WOOD = '#6a4a36', SKIN = '#d3c7a6', ROPE = '#a8916a', INKY = '#2c2635';
 const FACE: Rect = { x: 0, y: 0, w: 64, h: 48 }, HEAD: Rect = { x: 64, y: 0, w: 64, h: 64 };
@@ -37,7 +38,7 @@ export function drummer(): Body {
     { p: [0, chest[1] + 0.33, -0.03], r: [0.46, 0.27], s: 'chest' },
     { p: [0, neck[1] + 0.08, -0.04], r: [0.22, 0.17], s: 'chest' },
   ], { sides: 9 });
-  band(body, ROPE, [0, hips[1] + 0.06, 0.03], 0.43, 0.36, 0.1, 'hips', 12);
+  band(body, ROPE, [0, hips[1] + 0.06, 0.03], 0.43, 0.36, 0.1, 'hips', 9);
   for (const x of [-0.22, 0, 0.22]) body.skin.sheet(x ? SKIN : '#b9ad90', [
     [[x - 0.085, hips[1] + 0.02, 0.385 - Math.abs(x) * 0.2], [x + 0.085, hips[1] + 0.02, 0.385 - Math.abs(x) * 0.2]],
     [[x - 0.06, hips[1] - 0.3 - (x ? 0 : 0.08), 0.42 - Math.abs(x) * 0.2], [x + 0.06, hips[1] - 0.3 - (x ? 0 : 0.08), 0.42 - Math.abs(x) * 0.2]],
@@ -63,7 +64,7 @@ export function drummer(): Body {
     body.skin.ball(STONE, [sh[0] - x * 0.03, sh[1] + 0.01, 0], [0.2, 0.19, 0.2], ['chest', `arm${side}`, 0.5], { sides: 7 });
     body.skin.ball(MOSS, [sh[0] - x * 0.02, sh[1] + 0.15, -0.02], [0.17, 0.07, 0.17], ['chest', `arm${side}`, 0.5], { sides: 7, rows: 3 });
     arm(body, side, { color: STONE, lower: DEEP, r: [0.13, 0.14, 0.11, 0.19, 0.13] });
-    band(body, ROPE, [el[0], hd[1] + 0.09, 0], 0.155, 0.155, 0.08, `fore${side}`);
+    band(body, ROPE, [el[0], hd[1] + 0.09, 0], 0.155, 0.155, 0.08, `fore${side}`, 7);
     // Boulder fists.
     body.skin.ball(STONE, [hd[0], hd[1] - 0.07, 0.02], [0.15, 0.16, 0.17], `hand${side}`, { sides: 7 });
     for (const z of [-0.09, 0.01, 0.11]) body.skin.ball(DEEP, [hd[0] + x * 0.05, hd[1] - 0.19, z], [0.055, 0.055, 0.055], `hand${side}`, { sides: 5, rows: 3 });
@@ -74,7 +75,7 @@ export function drummer(): Body {
   const cy = chest[1] + 0.56, z0 = -0.27, z1 = -0.73, R = 0.62;
   const drum = body.chain('drum', 'chest', [[0, chest[1], -0.3], [0, cy + 0.1, -0.45]], { stiff: 1.4, gravity: 0, damp: 0.8 })[0]!;
   const ring = (z: number, r: number, c: string) => ({ p: [0, cy, z] as V3, r, s: drum, c });
-  body.skin.loft(WOOD, [ring(z0, R * 0.86, WOOD), ring(z0 - 0.06, R * 0.95, WOOD), ring((z0 + z1) / 2, R * 1.03, WOOD), ring(z1 + 0.06, R * 0.95, WOOD), ring(z1, R * 0.86, WOOD)], { sides: 14, open: true });
+  body.skin.loft(WOOD, [ring(z0, R * 0.86, WOOD), ring(z0 - 0.06, R * 0.95, WOOD), ring((z0 + z1) / 2, R * 1.03, WOOD), ring(z1 + 0.06, R * 0.95, WOOD), ring(z1, R * 0.86, WOOD)], { sides: 14, open: true, along: HARD });
   for (const [z, facing] of [[z0 + 0.012, 1], [z1 - 0.012, -1]] as const) {
     const grid: V3[][] = [];
     for (let r = 0; r <= 6; r++) {
@@ -98,8 +99,8 @@ export function drummer(): Body {
 
   // A beater as long as a child.
   const w = body.weapon;
-  w.loft(WOOD, [{ p: [0, 0, -0.25], r: 0.05, s: 'root' }, { p: [0, 0, -0.2], r: 0.035, s: 'root' }, { p: [0, 0, 0.55], r: 0.045, s: 'root' }], { sides: 7 });
-  w.loft(WOOD, [{ p: [0, 0, 0.5], r: 0.06, s: 'root' }, { p: [0, 0, 0.62], r: 0.15, s: 'root' }, { p: [0, 0, 0.9], r: 0.17, s: 'root' }, { p: [0, 0, 1.0], r: 0.11, s: 'root' }], { sides: 8 });
+  w.loft(WOOD, [{ p: [0, 0, -0.25], r: 0.05, s: 'root' }, { p: [0, 0, -0.2], r: 0.035, s: 'root' }, { p: [0, 0, 0.55], r: 0.045, s: 'root' }], { sides: 7, along: HARD });
+  w.loft(WOOD, [{ p: [0, 0, 0.5], r: 0.06, s: 'root' }, { p: [0, 0, 0.62], r: 0.15, s: 'root' }, { p: [0, 0, 0.9], r: 0.17, s: 'root' }, { p: [0, 0, 1.0], r: 0.11, s: 'root' }], { sides: 8, along: HARD });
   for (const z of [0.64, 0.88]) w.loft(ROPE, [{ p: [0, 0, z - 0.035], r: 0.175, s: 'root' }, { p: [0, 0, z + 0.035], r: 0.18, s: 'root' }], { sides: 8, open: true });
   body.base.position.set(0, 0, 0.45);
   body.tip.position.set(0, 0, 0.95);

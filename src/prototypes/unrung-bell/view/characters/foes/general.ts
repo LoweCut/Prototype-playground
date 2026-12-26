@@ -2,6 +2,7 @@
 import { atlas, Body } from './body';
 import type { Rect, Skin, V3 } from './build';
 import { arm, band, foot, hand, leg, mask, ruff, sign, tube } from './parts';
+import { HARD } from '../shade';
 
 const FUR = '#5e5565', DARK = '#302a3b', PALE = '#a39aa6', LACQ = '#3a3148', TRIM = '#8a6a86', CLOTH = '#6a5378', PAPER = '#efe7d4', WRAP = '#b7a98e', STEEL = '#c3c6d2';
 const FACE: Rect = { x: 0, y: 0, w: 64, h: 48 }, BANNER: Rect = { x: 64, y: 0, w: 64, h: 96 };
@@ -38,7 +39,7 @@ export function general(): Body {
   ], { sides: 8 });
   // Lacquer scales laced across the chest.
   for (const [y, r] of [[chest[1] + 0.02, 0.23], [chest[1] + 0.13, 0.285]] as const) body.skin.loft(TRIM, [{ p: [0, y, 0.008], r: [r, r * 0.71], s: 'chest' }, { p: [0, y + 0.028, 0.008], r: [r * 1.02, r * 0.72], s: 'chest' }], { sides: 8, open: true });
-  band(body, WRAP, [0, hips[1] + 0.09, 0], 0.175, 0.145, 0.11, 'hips');
+  band(body, WRAP, [0, hips[1] + 0.09, 0], 0.175, 0.145, 0.11, 'hips', 8);
   ruff(body, PALE, [0, neck[1] + 0.02, 0.01], 0.15, 0.33, 0.17, 'chest', 9);
   const hy = head[1] + 0.14;
   body.skin.ball(FUR, [0, hy, 0.09], [0.155, 0.145, 0.16], 'head');
@@ -101,7 +102,7 @@ export function general(): Body {
       { p: [x + 0.035, y - 0.11, 0], r: [r, r * 1.1], s: pauld },
       { p: [x - 0.01, y - 0.02, 0], r: [r * 0.82, r * 0.9], s: pauld },
       { p: [x - 0.04, y + 0.045, 0], r: [r * 0.4, r * 0.45], s: pauld },
-    ], { sides: 7 });
+    ], { sides: 7, along: HARD });
   }
   body.skin.spike(PALE, [sh[0] + 0.02, sh[1] + 0.2, 0], [sh[0] + 0.28, sh[1] + 0.52, -0.05], 0.06, pauld, 4);
   const sr = body.at('armR');
@@ -132,14 +133,14 @@ export function general(): Body {
   tube(body, FUR, tail, [0.05, 0.1, 0.13, 0.1, 0.01], tn, { colors: [DARK, FUR, FUR, PALE, PALE] });
 
   const w = body.weapon;
-  w.loft('#46353f', [{ p: [0, 0, -0.85], r: 0.03, s: 'root' }, { p: [0, 0, 1.3], r: 0.03, s: 'root' }], { sides: 6 });
+  w.loft('#46353f', [{ p: [0, 0, -0.85], r: 0.03, s: 'root' }, { p: [0, 0, 1.3], r: 0.03, s: 'root' }], { sides: 6, along: HARD });
   w.loft(WRAP, [{ p: [0, 0, -0.14], r: 0.038, s: 'root' }, { p: [0, 0, 0.14], r: 0.038, s: 'root' }], { sides: 6 });
   w.spike(STEEL, [0, 0, -0.85], [0, 0, -1.05], 0.045, 'root', 4);
-  w.loft(TRIM, [{ p: [0, 0, 1.2], r: 0.042, s: 'root' }, { p: [0, 0, 1.34], r: 0.07, s: 'root' }, { p: [0, 0, 1.4], r: 0.04, s: 'root' }], { sides: 8 });
+  w.loft(TRIM, [{ p: [0, 0, 1.2], r: 0.042, s: 'root' }, { p: [0, 0, 1.34], r: 0.07, s: 'root' }, { p: [0, 0, 1.4], r: 0.04, s: 'root' }], { sides: 8, along: HARD });
   w.loft(STEEL, [
     { p: [0, 0.01, 1.36], r: [0.02, 0.05], s: 'root' }, { p: [0, 0.03, 1.56], r: [0.022, 0.1], s: 'root' }, { p: [0, 0.06, 1.78], r: [0.018, 0.14], s: 'root' },
     { p: [0, 0.14, 1.95], r: [0.012, 0.11], s: 'root' }, { p: [0, 0.27, 2.08], r: [0.002, 0.004], s: 'root' },
-  ], { sides: 4 });
+  ], { sides: 4, along: HARD });
   w.spike(STEEL, [0, -0.06, 1.52], [0, -0.24, 1.4], [0.012, 0.045], 'root', 4);
   for (const x of [-0.03, 0.03]) w.spike(CLOTH, [x, -0.03, 1.27], [x * 4, -0.36, 1.12], [0.02, 0.045], 'root', 4);
   body.base.position.set(0, 0.02, 1.36);
