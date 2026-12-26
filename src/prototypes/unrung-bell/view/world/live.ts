@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bell } from '../../sim/level';
+import { addLamp, dropLamp } from '../ink';
 import { paint } from '../style';
 import type { GameEvent, GameView, Level } from '../../types';
 import { Builder, clock, type Kit } from './kit';
@@ -22,7 +23,7 @@ export class Live {
   private rung = 0;
   private waves: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private atLake = false;
-  private light = new THREE.PointLight(0xffa35a, 0, 11, 1.6);
+  private light = addLamp(0, 0, 0, 0xffa35a, 9, 0);
 
   constructor(level: Level, kit: Kit, calm: boolean) {
     const smoke = kit.own(new THREE.MeshBasicMaterial({ color: 0xf0e6da, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -120,7 +121,7 @@ export class Live {
       this.waves.push(wave);
       this.group.add(wave);
     }
-    this.group.add(this.remains, this.bell, this.light);
+    this.group.add(this.remains, this.bell);
   }
 
   private buildGates(level: Level, kit: Kit, calm: boolean): void {
@@ -187,8 +188,8 @@ export class Live {
       const d = Math.hypot(s.x - view.hero.pos.x, s.z - z);
       if (lit && d < best) { best = d; glow = s; }
     }
-    this.light.intensity = glow ? 9 : 0;
-    if (glow) this.light.position.set(glow.x, glow.group.position.y + 1.7, glow.z);
+    this.light.power = glow ? 1 : 0;
+    if (glow) this.light.at.set(glow.x, glow.group.position.y + 1.7, glow.z);
     for (const p of this.pickups) {
       p.group.visible = !view.taken.has(p.id) && near(p);
       if (!calm) { p.float.rotation.y = time * 0.7; p.float.position.y = Math.sin(time * 1.6 + p.x) * 0.07; }
@@ -221,6 +222,6 @@ export class Live {
   }
 
   dispose(): void {
-    this.light.dispose();
+    dropLamp(this.light);
   }
 }

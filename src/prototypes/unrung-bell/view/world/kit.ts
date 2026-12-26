@@ -1,6 +1,7 @@
 /** Textures, materials and the merging builder the scenery is made with. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inkShader } from '../ink';
 import { paint } from '../style';
 
 export type Surface = 'plain' | 'glow' | 'concrete' | 'earth' | 'tiles' | 'planks';
@@ -11,51 +12,65 @@ export function seeded(seed: number): () => number {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** Grey multipliers for vertex colour: mostly near white, so the palette stays with the vertices. */
-function grain(seed: number, draw: (c: CanvasRenderingContext2D, grey: (v: number, x: number, y: number, w?: number, h?: number) => void, rand: () => number) => void): THREE.CanvasTexture {
+/** Brush and ink over white, 256 px a tile (3 m): multiplied into vertex colour, so the palette stays with the shapes. */
+function grain(seed: number, draw: (c: CanvasRenderingContext2D, rand: () => number, stroke: (x: number, y: number, dx: number, dy: number, width: number, dark: number) => void) => void): THREE.CanvasTexture {
   const rand = seeded(seed);
-  return paint(64, 64, (c) => {
-    const grey = (v: number, x: number, y: number, w = 1, h = 1): void => { c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, w, h); };
-    grey(240, 0, 0, 64, 64);
-    draw(c, grey, rand);
+  return paint(256, 256, (c) => {
+    c.fillStyle = '#f4f4f4';
+    c.fillRect(0, 0, 256, 256);
+    // A tapering brush stroke, repeated across the edges so the tile never shows.
+    draw(c, rand, (x, y, dx, dy, width, dark) => {
+      c.fillStyle = `rgba(12,8,24,${dark})`;
+      const len = Math.hypot(dx, dy) || 1, nx = (-dy / len) * width / 2, ny = (dx / len) * width / 2, bend = (rand() - 0.5) * len * 0.25;
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        const px = x + ox, py = y + oy, mx = px + dx / 2 - (dy / len) * bend, my = py + dy / 2 + (dx / len) * bend;
+        c.beginPath();
+        c.moveTo(px, py);
+        c.quadraticCurveTo(mx + nx, my + ny, px + dx, py + dy);
+        c.quadraticCurveTo(mx - nx, my - ny, px, py);
+        c.fill();
+      }
+    });
   }, true);
 }
 
 const textures = {
-  concrete: () => grain(11, (c, grey, r) => {
-    for (let i = 0; i < 500; i++) grey(222 + Math.floor(r() * 34), Math.floor(r() * 64), Math.floor(r() * 64), 2, 2);
-    for (let i = 0; i < 9; i++) { c.fillStyle = 'rgba(60,55,50,0.10)'; c.fillRect(Math.floor(r() * 60), Math.floor(r() * 30), 2 + Math.floor(r() * 5), 10 + Math.floor(r() * 34)); }
-    grey(190, 0, 0, 64, 1); grey(196, 0, 32, 64, 1); grey(206, 20, 8); grey(206, 52, 40);
+  concrete: () => grain(11, (_c, r, stroke) => {
+    for (let i = 0; i < 16; i++) stroke(r() * 256, r() * 256, (r() - 0.5) * 30, 40 + r() * 80, 10 + r() * 16, 0.1);
+    for (let i = 0; i < 12; i++) stroke(r() * 256, r() * 256, (r() - 0.5) * 60, (r() - 0.5) * 60, 2 + r() * 3, 0.6);
+    for (let i = 0; i < 6; i++) { const x = r() * 256, y = r() * 256; for (let k = 0; k < 4; k++) stroke(x + k * 7, y, -12, 22, 2.5, 0.4); }
   }),
-  earth: () => grain(23, (_c, grey, r) => {
-    for (let i = 0; i < 260; i++) grey(190 + Math.floor(r() * 66), Math.floor(r() * 62), Math.floor(r() * 62), 1 + Math.floor(r() * 4), 1 + Math.floor(r() * 3));
+  earth: () => grain(23, (_c, r, stroke) => {
+    for (let i = 0; i < 26; i++) stroke(r() * 256, r() * 256, 30 + r() * 60, (r() - 0.5) * 20, 8 + r() * 14, 0.1);
+    for (let i = 0; i < 22; i++) stroke(r() * 256, r() * 256, 10 + r() * 24, (r() - 0.5) * 14, 2 + r() * 3, 0.4);
   }),
-  tiles: () => grain(37, (_c, grey, r) => {
-    for (let row = 0; row < 4; row++) for (let i = 0; i < 3; i++) {
-      const x = i * 22 + (row % 2) * 11, v = 218 + Math.floor(r() * 36);
-      grey(v, x % 64, row * 16, 22, 16);
-      grey(178, x % 64, row * 16, 1, 16);
+  tiles: () => grain(37, (c, r, stroke) => {
+    // Big flagstones with uneven inked joints.
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 2; i++) {
+      c.fillStyle = `rgba(12,8,24,${(r() * 0.12).toFixed(3)})`;
+      c.fillRect((i * 128 + row * 64) % 256, row * 128, 128, 128);
+      stroke((i * 128 + row * 64) % 256, row * 128, 0, 128, 5, 0.75);
+      stroke((i * 128 + row * 64) % 256, row * 128 + 1, 128, 0, 5, 0.75);
     }
-    for (let row = 0; row < 4; row++) grey(178, 0, row * 16, 64, 1);
-    for (let i = 0; i < 120; i++) grey(206, Math.floor(r() * 64), Math.floor(r() * 64));
+    for (let i = 0; i < 9; i++) stroke(r() * 256, r() * 256, (r() - 0.5) * 70, (r() - 0.5) * 70, 2 + r() * 2, 0.55);
+    for (let i = 0; i < 10; i++) stroke(r() * 256, r() * 256, 30, 26, 10, 0.08);
   }),
-  planks: () => grain(41, (_c, grey, r) => {
-    for (let i = 0; i < 8; i++) { grey(200 + Math.floor(r() * 50), i * 8, 0, 8, 64); grey(150, i * 8, 0, 1, 64); }
-    for (let i = 0; i < 80; i++) grey(188, Math.floor(r() * 64), Math.floor(r() * 64), 1, 3 + Math.floor(r() * 8));
+  planks: () => grain(41, (_c, r, stroke) => {
+    for (let i = 0; i < 8; i++) { stroke(i * 32, 0, 0, 256, 4, 0.7); stroke(i * 32 + 4, 0, 0, 256, 7, 0.2); }
+    for (let i = 0; i < 24; i++) stroke(r() * 256, r() * 256, (r() - 0.5) * 5, 30 + r() * 60, 2 + r() * 2, 0.35);
   }),
 };
 
 /** Shared by every scenery shader: seconds (frozen under reduced motion) for sway and drift. */
 export const clock = { value: 0 };
 
-/** Dreamcast wobble: clip positions snap to a coarse grid. */
-const SNAP = 'gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(240.0, 135.0) + 0.5) / vec2(240.0, 135.0) * gl_Position.w;';
-
 /** Where the hero stands, so that whatever comes between her and the camera can thin out. */
 export const sight = { value: new THREE.Vector3(0, -1000, 0) };
 
-export function wobble<T extends THREE.Material>(material: T, sway = 0): T {
+/** The ink look for scenery, with sway for growing things. */
+export function scenery<T extends THREE.Material>(material: T, sway = 0): T {
   material.onBeforeCompile = (shader) => {
+    inkShader(shader);
     shader.uniforms.uClock = clock;
     let vs = shader.vertexShader;
     if (sway) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -66,7 +81,7 @@ export function wobble<T extends THREE.Material>(material: T, sway = 0): T {
       transformed.z += cos(uClock * 0.63 + phase) * high * high * ${(sway * 0.6).toFixed(2)};
       #endif`);
     shader.uniforms.uSight = sight;
-    shader.vertexShader = `uniform float uClock;\nvarying vec3 vAt;\n${vs.replace('#include <project_vertex>', `#include <project_vertex>\n${SNAP}
+    shader.vertexShader = `uniform float uClock;\nvarying vec3 vAt;\n${vs.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 at = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
       at = instanceMatrix * at;
@@ -83,7 +98,7 @@ export function wobble<T extends THREE.Material>(material: T, sway = 0): T {
         }
       }`)}`;
   };
-  material.customProgramCacheKey = () => `bell-${sway}`;
+  material.customProgramCacheKey = () => `scenery-${sway}`;
   return material;
 }
 
@@ -101,7 +116,7 @@ export class Kit {
         const map = surface === 'plain' ? null : this.own(textures[surface]());
         m = new THREE.MeshLambertMaterial({ vertexColors: true, map, flatShading: true, side: THREE.DoubleSide });
       }
-      this.surfaces.set(surface, this.own(wobble(m)));
+      this.surfaces.set(surface, this.own(scenery(m)));
     }
     return m;
   }
@@ -173,6 +188,7 @@ export class Builder {
       for (const g of list) g.dispose();
       const mesh = new THREE.Mesh(kit.own(merged), kit.material(surface));
       mesh.matrixAutoUpdate = false;
+      mesh.castShadow = mesh.receiveShadow = surface !== 'glow';
       into.add(mesh);
     }
     this.lists.clear();

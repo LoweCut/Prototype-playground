@@ -1,5 +1,6 @@
 /** One foe's body: rig, skinned meshes, its own tintable materials, spring bones and weapon anchors. */
 import * as THREE from 'three';
+import { hullLine, inkShader, line as inkColour } from '../../ink';
 import { paint } from '../../style';
 import { createRig, type Joint, type Proportions, type Rig } from '../rig';
 import { ATLAS, Builder, WHITE, type V3 } from './build';
@@ -15,6 +16,7 @@ const makeTint = (): Tint => ({ uRim: { value: 0 }, uRimColor: { value: new THRE
 /** Rim light, hit flash, the grey-gold of a held foe and a screen-door dissolve, in one program. */
 function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
   material.onBeforeCompile = (shader) => {
+    if (lit) inkShader(shader, 1);
     Object.assign(shader.uniforms, tint);
     const rim = lit ? 'float rim = 1.0 - abs(dot(normalize(vViewPosition), normal));\n outgoingLight = mix(outgoingLight, uRimColor, clamp(smoothstep(0.3, 0.75, rim) * uRim + max(uRim - 1.0, 0.0), 0.0, 1.0));' : 'outgoingLight = mix(outgoingLight, uRimColor, uRim);';
     shader.fragmentShader = 'uniform float uRim, uLift, uFlash, uHeld, uDissolve;\nuniform vec3 uRimColor;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -30,19 +32,19 @@ function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
 }
 
 const textures = new Map<string, THREE.CanvasTexture>();
-/** One 128 px sheet per kind, painted once. The bottom right corner stays white. */
+/** One sheet per kind, laid out in 128 units and painted once at four times that.
+ *  The bottom right corner stays white. */
 export function atlas(key: string, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   let t = textures.get(key);
   if (!t) {
-    t = paint(ATLAS, ATLAS, (c) => {
+    t = paint(ATLAS * 4, ATLAS * 4, (c) => {
+      c.scale(4, 4);
       c.fillStyle = '#fff';
       c.fillRect(0, 0, ATLAS, ATLAS);
       draw(c);
       c.fillStyle = '#fff';
       c.fillRect(WHITE.x - 2, WHITE.y - 2, WHITE.w + 2, WHITE.h + 2);
     });
-    t.generateMipmaps = false;
-    t.minFilter = THREE.NearestFilter;
     textures.set(key, t);
   }
   return t;
@@ -138,7 +140,9 @@ export class Body {
   readonly tint = makeTint();
   readonly glowTint = makeTint();
   readonly weaponTint = makeTint();
-  readonly outlineWidth = { value: 0.03 };
+  /** The ink line round the figure; `view/foes.ts` turns it red and thick for fury. */
+  inkWidth = 0.014;
+  readonly outlineWidth = { value: 0.014 };
   outline!: THREE.SkinnedMesh;
   private owned: { dispose(): void }[] = [];
   /** Per-kind touches after the animator: hinges, flicker, phase changes. */
@@ -218,6 +222,7 @@ export class Body {
     tintable(basic, this.glowTint, false);
     const skinned = (g: THREE.BufferGeometry, m: THREE.Material): THREE.SkinnedMesh => {
       const mesh = new THREE.SkinnedMesh(g, m);
+      mesh.castShadow = mesh.receiveShadow = m === lit;
       this.group.add(mesh);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, this.height / 2, 0), this.height * 1.4);
@@ -228,15 +233,10 @@ export class Body {
     skinned(geometry, lit);
     if (!this.glow.empty) skinned(this.glow.geometry(), basic);
     this.group.userData.glowMaterial = basic;
-    const line = new THREE.MeshBasicMaterial({ color: FURY, side: THREE.BackSide, fog: false });
     // Grown along unsplit normals, or the outline would tear open at every sharp edge.
-    line.onBeforeCompile = (shader) => {
-      shader.uniforms.uWidth = this.outlineWidth;
-      shader.vertexShader = 'uniform float uWidth;\nattribute vec3 hull;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += hull * uWidth;');
-    };
-    line.customProgramCacheKey = () => 'foe-line';
+    const line = hullLine(this.outlineWidth, {}, 'hull');
     this.outline = skinned(geometry, line);
-    this.outline.visible = false;
+    this.plainLine();
     this.owned.push(lit, basic, line, skeleton);
     const held = (builder: Builder, tint: Tint, isLit: boolean): void => {
       if (builder.empty) return;
@@ -245,8 +245,14 @@ export class Body {
       g.deleteAttribute('skinWeight');
       const m = isLit ? new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial({ vertexColors: true, map });
       tintable(m, tint, isLit);
-      this.rig.grip.add(new THREE.Mesh(g, m));
+      const mesh = new THREE.Mesh(g, m);
+      mesh.castShadow = mesh.receiveShadow = isLit;
+      this.rig.grip.add(mesh);
       this.owned.push(g, m);
+      if (!isLit) return;
+      const edge = hullLine(this.outlineWidth, {}, 'hull');
+      this.rig.grip.add(new THREE.Mesh(g, edge));
+      this.owned.push(edge);
     };
     held(this.weapon, this.weaponTint, true);
     held(this.weaponGlow, this.glowTint, false);
@@ -267,7 +273,13 @@ export class Body {
     for (const chain of this.chains) chain.reset();
     this.shrink();
     for (const t of [this.tint, this.glowTint, this.weaponTint]) t.uRim.value = t.uFlash.value = t.uHeld.value = t.uDissolve.value = 0;
-    this.outline.visible = false;
+    this.plainLine();
+  }
+  /** Back to an ordinary ink line. */
+  plainLine(): void {
+    this.outline.visible = true;
+    this.outlineWidth.value = this.inkWidth;
+    (this.outline.material as THREE.MeshBasicMaterial).color.copy(inkColour.value);
   }
   private shrink(): void {
     for (const name of this.hidden) this.bone(name).scale.setScalar(0.001);

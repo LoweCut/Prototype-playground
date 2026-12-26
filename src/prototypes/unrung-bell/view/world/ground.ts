@@ -2,16 +2,10 @@
 import * as THREE from 'three';
 import { outside, rampHeight, type Piece } from '../../sim/level';
 import { layout } from '../../sim/level';
-import type { AreaId, Level } from '../../types';
+import type { Level } from '../../types';
+import { region } from './areas';
 import { seeded, type Builder, type Surface } from './kit';
 
-interface Ground { top: number; alt: number; side: number; deep: number; kerb: number; surface: Surface; depth: number }
-export const GROUND: Record<AreaId, Ground> = {
-  grove: { top: 0x66704f, alt: 0x525e42, side: 0x3c4434, deep: 0x1d261f, kerb: 0x8a8f7c, surface: 'earth', depth: 8 },
-  stairs: { top: 0xc4cbdb, alt: 0xaeb6ca, side: 0x5d6474, deep: 0x8d9ab6, kerb: 0x737b8f, surface: 'concrete', depth: 34 },
-  temple: { top: 0x74665f, alt: 0x655955, side: 0x3a3131, deep: 0x2a1c2c, kerb: 0x6b5e58, surface: 'tiles', depth: 26 },
-  lake: { top: 0xb9bdca, alt: 0xa9adbd, side: 0x767a8c, deep: 0x23263a, kerb: 0xd4d6de, surface: 'tiles', depth: 3 },
-};
 const CELL = 1, LIP = 0.3;
 
 /** Ramps steep enough to be cut into steps. */
@@ -72,7 +66,7 @@ export function buildGround(level: Level, at: (z: number) => Builder): void {
       }
     }
     const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL;
-    const g = GROUND[level.area(x, z)];
+    const g = region[level.area(x, z)].ground;
     // Patches, not checkers: low-frequency blotches of the second tone. Arena floors stay plain.
     const arena = layout.pieces.some((p) => p.kind === 'arena' && Math.hypot(x - p.ax, z - p.az) < p.r);
     const blotch = Math.sin(x * 0.31 + Math.sin(z * 0.17) * 2) + Math.sin(z * 0.23 - x * 0.11);
@@ -116,7 +110,7 @@ function flight(p: Piece, at: (z: number) => Builder): void {
   const dx = p.bx - p.ax, dz = p.bz - p.az, len = Math.hypot(dx, dz);
   const run = len - p.ma - p.mb, n = Math.round(run / 0.75), tread = run / n;
   const yaw = Math.atan2(dx, dz);
-  const g = GROUND[p.area];
+  const g = region[p.area].ground;
   for (let i = 0; i < n; i++) {
     const s = p.ma + (i + 0.5) * tread, x = p.ax + (dx / len) * s, z = p.az + (dz / len) * s;
     const h = rampHeight(p, x, z) + 0.02;

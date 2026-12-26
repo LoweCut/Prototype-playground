@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { ToolId } from '../../types';
+import { hullLine, inkShader } from '../ink';
 import { paint } from '../style';
 import { createRig, type Proportions, type Rig } from './rig';
 import { FACET, HARD, ROUND, Shell, SMOOTH, SOFT } from './shade';
@@ -121,6 +122,15 @@ class Bag {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
+    // One normal per place, corners or not, so the outline stays closed.
+    const sums = new Map<string, THREE.Vector3>(), keys: string[] = [];
+    for (let i = 0; i < this.position.length; i += 3) {
+      const key = [0, 1, 2].map((k) => Math.round(this.position[i + k]! * 1e4)).join();
+      keys.push(key);
+      const sum = sums.get(key) ?? new THREE.Vector3();
+      sums.set(key, sum.add(_v.fromArray(this.normal, i)));
+    }
+    g.setAttribute('hull', new THREE.Float32BufferAttribute(keys.flatMap((k) => { const n = sums.get(k)!.normalize(); return [n.x, n.y, n.z]; }), 3));
     return g;
   }
 }
@@ -293,13 +303,20 @@ export function buildSui(): Sui {
   // Light of her own in her own colours, so a plum dusk or a blue night doesn't swallow her.
   const self = { value: 0 };
   for (const m of materials) m.onBeforeCompile = (shader) => {
+    inkShader(shader, 1);
     shader.uniforms.uSelf = self;
     shader.fragmentShader = `uniform float uSelf;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uSelf;');
   };
+  const outline = hullLine({ value: 0.011 }, {}, 'hull');
   const hang = (parent: THREE.Object3D, bag: Bag, use: THREE.Material = material): THREE.Mesh => {
     const g = bag.geometry();
     geometries.push(g);
     const mesh = new THREE.Mesh(g, use);
+    mesh.castShadow = mesh.receiveShadow = true;
+    // The ink line, as a child so it follows; the afterimage leaves it out.
+    const edge = new THREE.Mesh(g, outline);
+    edge.userData.line = true;
+    mesh.add(edge);
     parent.add(mesh);
     return mesh;
   };

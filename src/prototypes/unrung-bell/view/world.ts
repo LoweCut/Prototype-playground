@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import type { GameEvent, GameView, Level, ViewPart } from '../types';
 import { buildGround } from './world/ground';
-import { Builder, clock, Kit, sight, wobble } from './world/kit';
+import { Builder, clock, Kit, scenery, sight } from './world/kit';
 import { Live } from './world/live';
-import { buildProps, type Stalk } from './world/props';
+import type { Stalk } from './world/common';
+import { buildProps } from './world/props';
 import { Sky } from './world/sky';
 import { paint } from './style';
 
@@ -80,8 +81,8 @@ export class WorldView implements ViewPart {
       }
     }));
     const sway = this.calm.matches ? 0 : 0.35;
-    const wood = kit.own(wobble(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), sway));
-    const green = kit.own(wobble(new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: 0.5, side: THREE.DoubleSide }), sway));
+    const wood = kit.own(scenery(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), sway));
+    const green = kit.own(scenery(new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: 0.5, side: THREE.DoubleSide }), sway));
     const dummy = new THREE.Object3D(), tint = new THREE.Color(), young = new THREE.Color(0x83a564), old = new THREE.Color(0x536f4c);
     return (c) => {
       const stems = new THREE.InstancedMesh(stalk, wood, c.stalks.length);
@@ -98,6 +99,7 @@ export class WorldView implements ViewPart {
       });
       stems.computeBoundingSphere();
       tops.computeBoundingSphere();
+      stems.castShadow = stems.receiveShadow = tops.castShadow = tops.receiveShadow = true;
       c.group.add(stems, tops);
     };
   }

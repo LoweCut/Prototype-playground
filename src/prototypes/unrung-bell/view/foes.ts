@@ -296,19 +296,12 @@ export class FoeBodies implements ViewPart {
     tint.uFlash.value = glowTint.uFlash.value = weaponTint.uFlash.value = slot.flash > 0 ? (slot.flash > 0.09 ? 0.45 : 0.7) : 0;
     tint.uHeld.value = glowTint.uHeld.value = weaponTint.uHeld.value = still ? 0.9 : 0;
     tint.uDissolve.value = glowTint.uDissolve.value = weaponTint.uDissolve.value = dissolve;
-    outline.visible = false;
-    // Dark foes stand on dark ground in the temple and by night: a pale edge and a little lift part them from it.
-    const night = view.area === 'temple' || view.area === 'lake';
-    tint.uRimColor.value.copy(view.area === 'temple' ? DUSK : PALE);
-    tint.uRim.value = night ? 0.5 : 0.25;
-    tint.uLift.value = night ? 0.35 : 0.08;
-    weaponTint.uLift.value = tint.uLift.value;
-    glowTint.uRim.value = 0;
-    // A paper bird against a white sky needs the opposite: a dark edge.
-    if (foe.kind === 'crane' && view.area === 'stairs') { tint.uRimColor.value.copy(SLATE); tint.uRim.value = 0.9; tint.uLift.value = 0; }
+    body.plainLine();
+    outline.visible = dissolve <= 0;
+    tint.uRim.value = glowTint.uRim.value = tint.uLift.value = weaponTint.uLift.value = 0;
     // The weapon whitens as the blow is drawn back, so the thing that will hit is the thing you watch.
     weaponTint.uRimColor.value.copy(PALE);
-    weaponTint.uRim.value = winding && !still ? 0.25 + action.k * 0.9 : night ? 0.3 : 0;
+    weaponTint.uRim.value = winding && !still ? 0.25 + action.k * 0.9 : 0;
     if (fury) {
       tint.uRimColor.value.copy(RED);
       glowTint.uRimColor.value.copy(RED);

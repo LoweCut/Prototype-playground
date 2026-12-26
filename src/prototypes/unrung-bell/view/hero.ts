@@ -4,6 +4,7 @@ import type { GameEvent, GameView, ViewPart } from '../types';
 import { buildSui, HEAD_RADIUS, type Face, type Sui } from './characters/hero';
 import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
+import { inked } from './ink';
 import { paint } from './style';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -180,8 +181,8 @@ export class HeroBody implements ViewPart {
   private readonly trail = new Trail('#cfe0ff', 26);
   private readonly ribbons: Ribbon[];
   private readonly tail: Tail;
-  private readonly cloth = new THREE.MeshLambertMaterial({ color: '#c23a26', side: THREE.DoubleSide });
-  private readonly fur = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly cloth = inked({ color: '#c23a26', side: THREE.DoubleSide });
+  private readonly fur = inked({ vertexColors: true });
   private readonly surfaces: THREE.MeshLambertMaterial[];
   private readonly shadow: THREE.Mesh;
   private readonly glow: THREE.Sprite;
@@ -212,7 +213,7 @@ export class HeroBody implements ViewPart {
 
     // The afterimage is a copy of the whole figure, posed only when it's needed.
     this.ghost = this.body.clone(true);
-    this.ghost.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = this.ghostMaterial; });
+    this.ghost.traverse((o) => { if (o.userData.line) o.visible = false; else if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).material = this.ghostMaterial; o.castShadow = false; } });
     this.body.traverse((o) => this.live.push(o));
     this.ghost.traverse((o) => this.echoes.push(o));
     this.ghost.visible = false;
