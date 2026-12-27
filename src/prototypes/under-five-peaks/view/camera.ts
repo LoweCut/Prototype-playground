@@ -13,11 +13,11 @@ export class ChaseCamera {
   x = 0; y = 0; shakeX = 0; shakeY = 0;
   /** Multiplies how much is seen: 1 normal, up to about 1.25 for bosses. */ zoom = 1;
   /** Half the view in tiles at zoom 1. index sets the width on resize. */ halfW = 17; halfH = VIEW_HALF_H;
-  private ahead = 0; private lean: Vec = { x: 0, y: 0 }; private floor = 0; private bossX = 0; private bossY = 0; private readonly out: Vec = { x: 0, y: 0 };
+  private ahead = 0; private drop = 0; private lean: Vec = { x: 0, y: 0 }; private floor = 0; private bossX = 0; private bossY = 0; private readonly out: Vec = { x: 0, y: 0 };
   private home: Vec = { x: 200, y: 188 }; private world: World | null = null;
 
   snap(s: State): void {
-    this.world = s.world; this.home = s.world.spawn; this.floor = s.hero.y; this.ahead = this.lean.x = this.lean.y = this.bossX = this.bossY = 0; this.zoom = 1;
+    this.world = s.world; this.home = s.world.spawn; this.floor = s.hero.y; this.ahead = this.drop = this.lean.x = this.lean.y = this.bossX = this.bossY = 0; this.zoom = 1;
     this.x = s.hero.x; this.y = s.hero.y + EYE; this.shakeX = this.shakeY = 0; this.fence();
   }
 
@@ -33,7 +33,8 @@ export class ChaseCamera {
 
     // Height: hold still for hops, settle on each new floor, drop with a long fall.
     if (h.grounded || h.state === 'climb' || h.inLiquid) this.floor = h.y; else this.floor = clamp(this.floor, h.y - HOP_UP, h.y + HOP_DOWN);
-    const fall = h.vy < -14 ? (h.vy + 14) * 0.16 : 0;
+    // Eased both ways: letting go of it all at once on landing threw the picture upwards.
+    this.drop = ease(this.drop, h.vy < -14 ? (h.vy + 14) * 0.16 : 0, dt, h.vy < -14 ? 0.08 : 0.22); const fall = this.drop;
 
     const boss = s.boss === null ? undefined : s.foes.find((f) => f.id === s.boss); let zoom = 1, bx = 0, by = 0;
     if (boss && boss.state !== 'dying') {
@@ -45,7 +46,7 @@ export class ChaseCamera {
 
     const quiet = boss ? 0.4 : 1;   // the boss outranks both nudges
     this.x = ease(this.x, h.x + this.ahead * quiet + this.lean.x * quiet + this.bossX, dt, 0.13);
-    this.y = ease(this.y, this.floor + EYE + fall + this.lean.y * quiet + this.bossY, dt, fall ? 0.12 : 0.2);
+    this.y = ease(this.y, this.floor + EYE + fall + this.lean.y * quiet + this.bossY, dt, fall < -0.1 ? 0.12 : 0.2);
     this.fence(); feel.shake(this.out); this.shakeX = this.out.x; this.shakeY = this.out.y;
   }
 
