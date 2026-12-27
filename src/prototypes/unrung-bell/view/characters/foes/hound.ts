@@ -202,6 +202,7 @@ export function hound(): Body {
     B(l.paw).rotation.x = -(u + v);
   };
 
+  body.ownPosture = true;
   body.extra = ({ dt, time, state, stateTime, anim, windup, active, speed, reduced, k }: Pose) => {
     if (state === 'held') return;
     const g0 = body.group.position;
@@ -309,12 +310,21 @@ export function hound(): Body {
       const sway = Math.sin(time * 4);
       want.y = -0.1; want.roll = sway * 0.14; want.yaw = Math.sin(time * 2.6) * 0.18; want.neck = 0.55; want.head = 0.2 + sway * 0.12; want.jaw = 0.6;
       aim[0]!.x = 0.08; aim[1]!.x = -0.08;
+      // The break itself: thrown up and back off its forefeet, landing in two uneven steps.
+      const snap = 1 - MathUtils.smoothstep(stateTime, 0.12, 0.5);
+      if (snap > 0) {
+        ease = 26;
+        want.pitch = -0.5 * snap; want.z = -0.3 * snap; want.y += 0.16 * snap; want.roll += 0.22 * snap; want.neck = MathUtils.lerp(want.neck, -0.6, snap); want.jaw = Math.max(want.jaw, snap);
+        aim[0]!.y += 0.46 * snap; aim[1]!.y += 0.3 * snap; aim[0]!.z += 0.14 * snap;
+      }
     }
     if (state === 'toppled') {
-      // Flat on its chest, forepaws thrown out ahead.
-      want.y = -0.42; want.pitch = 0.04; want.neck = 0.55; want.head = 0.05; want.jaw = 0.5 + Math.sin(time * 5) * 0.08; ease = 12;
+      // Flat on its chest, forepaws thrown out ahead; it shoves itself up again in the last of its time.
+      const down = 1 - MathUtils.smoothstep(stateTime, 3.55, 4.2), shake = Math.sin(stateTime * 34) * 0.05 * (1 - down);
+      want.y = -0.42 * down; want.pitch = 0.04 * down - 0.12 * MathUtils.smoothstep(stateTime, 3.5, 3.8) * down; want.roll = shake;
+      want.neck = 0.55 * down; want.head = 0.05; want.jaw = 0.1 + (0.4 + Math.sin(time * 5) * 0.08) * down; ease = 12;
       for (let i = 0; i < 4; i++) {
-      const l = LEGS[i]!; aim[i]!.z += l.front ? 0.36 : 0.22; aim[i]!.x = l.side * 0.12; }
+        const l = LEGS[i]!; aim[i]!.z += (l.front ? 0.36 : 0.22) * down; aim[i]!.x = l.side * 0.12 * down; }
     }
     if (state === 'dying') {
       const fall = MathUtils.smoothstep(stateTime, 0, 0.45);

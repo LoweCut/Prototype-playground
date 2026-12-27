@@ -287,6 +287,7 @@ export class FoeBodies implements ViewPart {
         }
         slot.animator.update(input, step);
       }
+      body.shielded = foe.shielded;
       if (body.extra) {
         body.extra(this.fill(body, foe, step, time));
       }
