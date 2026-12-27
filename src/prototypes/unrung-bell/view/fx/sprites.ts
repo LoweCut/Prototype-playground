@@ -258,7 +258,8 @@ void main() {
   vec4 mvPosition;
   if (mode < 0.5) {
     mvPosition = viewMatrix * vec4(iPos, 1.0);
-    mvPosition.xy += r;
+    // With the camera pulled in close, a burst shrinks rather than filling the screen over a wind-up.
+    mvPosition.xy += r * clamp(-mvPosition.z / 5.0, 0.3, 1.0);
   } else if (mode < 1.5) {
     mvPosition = viewMatrix * vec4(iPos, 1.0);
     vec2 d = (viewMatrix * vec4(iAxis, 0.0)).xy;

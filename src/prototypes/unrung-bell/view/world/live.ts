@@ -3,14 +3,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bell } from '../../sim/level';
 import { addLamp, dropLamp } from '../ink';
-import { paint } from '../style';
 import type { AreaId, GameEvent, GameView, Level } from '../../types';
 import { Builder, clock, sight, type Kit } from './kit';
 
 const BRONZE = 0xc8802c, BRONZE_DEEP = 0x8a4a1e, GOLD = 0xffc044, OBSIDIAN = 0x34204a, STONE = 0x5a4a78;
 /** Each region's colour: the gate's mist and chains, and the fire on its posts. */
 const REGION: Record<AreaId, { mist: number; light: number }> = {
-  grove: { mist: 0x0d6a58, light: 0x3cf0a0 },
+  grove: { mist: 0x1c2a5a, light: 0x3cf0a0 },
   stairs: { mist: 0x7a2410, light: 0xff8a1c },
   temple: { mist: 0x6a1e68, light: 0xff74c8 },
   lake: { mist: 0x3a1a78, light: 0xb878ff },
@@ -74,26 +73,43 @@ export class Live {
       b.build(kit, g);
       return g;
     };
-    // White at the foot fading to nothing: the alpha of every shaft of light.
-    const fade = kit.own(paint(2, 64, (c) => { const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#000'); g.addColorStop(0.55, '#666'); g.addColorStop(0.95, '#fff'); c.fillStyle = g; c.fillRect(0, 0, 2, 64); }));
-    fade.colorSpace = THREE.NoColorSpace;
-    const shine = (color: number, opacity = 0.75): THREE.MeshBasicMaterial => kit.own(new THREE.MeshBasicMaterial({ color, alphaMap: fade, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending }));
+    // A shaft of light: bright down its middle, soft at the sides, gone at the top and up close.
+    const shine = (color: number, opacity = 0.75): THREE.ShaderMaterial => kit.own(new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: `varying float vUp, vSide, vNear;
+        void main() {
+          vec4 seen = modelViewMatrix * vec4(position, 1.0);
+          vec3 n = normalize(normalMatrix * normal);
+          vSide = abs(dot(n, normalize(seen.xyz)));
+          vUp = uv.y;
+          vNear = length((modelViewMatrix * vec4(0.0, position.y, 0.0, 1.0)).xz);
+          gl_Position = projectionMatrix * seen;
+        }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vUp, vSide, vNear;
+        void main() {
+          float a = uOpacity * vSide * vSide * (1.0 - vUp) * smoothstep(3.0, 14.0, vNear);
+          gl_FragColor = vec4(uColor, a);
+          #include <colorspace_fragment>
+        }`,
+    }));
 
-    this.buildShrines(level, kit, built, shine(0xff8a20, 0.2), shine(0xffd878, 0.5));
+    this.buildShrines(level, kit, built, shine(0xff8a20, 0.5), shine(0xffd878, 0.9));
 
     // A ring on the ground and a thin shaft of light that fades out overhead.
     const halo = kit.own(mergeGeometries([
-      new THREE.CylinderGeometry(0.05, 0.09, 2.8, 8, 1, true).translate(0, 1.4, 0),
       new THREE.RingGeometry(0.42, 0.5, 32).rotateX(-Math.PI / 2).translate(0, 0.04, 0),
       new THREE.RingGeometry(0.29, 0.33, 6).rotateX(-Math.PI / 2).translate(0, 0.045, 0),
     ]));
+    const shaft = kit.own(new THREE.CylinderGeometry(0.06, 0.14, 3.2, 12, 1, true).translate(0, 1.8, 0));
+    const flat = (color: number): THREE.Material => kit.own(new THREE.MeshBasicMaterial({ color: hot(color, 1.2), side: THREE.DoubleSide }));
     const shard = (b: Builder, color: THREE.ColorRepresentation, r: number, tall: number, x: number, y: number, z: number, lean: number): void => {
       b.add('glow', new THREE.OctahedronGeometry(r, 0).scale(0.7, tall, 0.7), color, { x, y, z, rz: lean, ry: x * 9 });
     };
     const looks = {
       // A cluster of faceted ember splinters, each facet its own shade.
       embers: {
-        glow: shine(0xff7a20),
+        glow: shine(0xff7a20), ring: flat(0xff7a20),
         shape: built((b) => {
           shard(b, hot(0xffa028, 1.6), 0.15, 1.8, 0, 0.66, 0, 0);
           for (let i = 0; i < 6; i++) {
@@ -104,7 +120,7 @@ export class Live {
       },
       // A sealed scroll: gilt vellum on bronze rods, closed with a wax seal.
       note: {
-        glow: shine(0xb890ff),
+        glow: shine(0xb890ff), ring: flat(0xb890ff),
         shape: built((b) => {
           const tilt = { y: 0.66, rz: 0.35 };
           const along = (d: number) => ({ x: -Math.sin(tilt.rz) * d, y: tilt.y + Math.cos(tilt.rz) * d, rz: tilt.rz });
@@ -121,7 +137,7 @@ export class Live {
       },
       // A relic: a bronze reliquary orb in a cage of rings, over a fluted stand.
       tool: {
-        glow: shine(0xffc040),
+        glow: shine(0xffc040), ring: flat(0xffc040),
         shape: built((b) => {
           b.cyl('plain', STONE, 0.3, 0.36, 0.12, 8, { y: 0.06 });
           b.cyl('plain', STONE, 0.17, 0.22, 0.36, 10, { y: 0.3 });
@@ -135,7 +151,7 @@ export class Live {
     for (const p of level.pickups) {
       const group = new THREE.Group(), float = new THREE.Group(), look = looks[p.kind];
       group.position.set(p.x, level.height(p.x, p.z), p.z);
-      float.add(look.shape.clone(), new THREE.Mesh(halo, look.glow));
+      float.add(look.shape.clone(), new THREE.Mesh(halo, look.ring), new THREE.Mesh(shaft, look.glow));
       group.add(float);
       this.group.add(group);
       this.pickups.push({ id: p.id, group, float, x: p.x, z: p.z });
@@ -150,7 +166,7 @@ export class Live {
       kit.own(mergeGeometries([new THREE.RingGeometry(0.52, 0.62, 32), new THREE.RingGeometry(0.34, 0.42, 7)]).rotateX(-Math.PI / 2).translate(0, 0.05, 0)),
       kit.own(new THREE.MeshBasicMaterial({ color: hot(0xff6a10, 1.4) })),
     );
-    this.remains.add(heap, pool, new THREE.Mesh(halo, looks.embers.glow));
+    this.remains.add(heap, pool, new THREE.Mesh(shaft, looks.embers.glow));
     this.remains.visible = false;
 
     this.buildBell(level, kit, built);
@@ -272,18 +288,19 @@ export class Live {
             float top = (4.9 + 0.45 * flow(vec2(vAt.x * 1.6, uClock * 0.4))) * uShut;
             if (vAt.y > top) discard;
             float f = flow(vAt);
-            vec3 c = uMist * (f > 0.9 ? 1.5 : f > 0.1 ? 0.8 : f > -0.8 ? 0.45 : 0.22);
-            if (abs(f - 0.9) < 0.07) c = uLight * 0.9;
+            vec3 c = uMist * (f > 0.9 ? 1.1 : f > 0.1 ? 0.55 : f > -0.8 ? 0.28 : 0.12);
+            if (abs(f - 0.9) < 0.07) c = uLight * 0.8;
+            // A hard band of light down each side, so it reads against any sky.
+            float side = 4.3 - abs(vAt.x);
+            if (side < 0.34) c = side < 0.2 ? uLight * 1.2 : vec3(0.004, 0.002, 0.008);
             if (top - vAt.y < 0.2) c = uLight * 1.1;
             float link = min(chain(vec2(0.0, 2.3), normalize(vec2(8.0, 3.6))), chain(vec2(0.0, 2.3), normalize(vec2(8.0, -3.6))));
             if (link < 0.07) c = link < 0.0 ? mix(uLight, vec3(1.0), 0.45) * 1.5 : vec3(0.004, 0.002, 0.008);
-            float alpha = 0.95;
-            // Seen from outside with her within, only thin chains are left, so a gate never hides the fight.
+            float alpha = 0.97;
+            // Seen from outside with her within, only thin edges are left, so a gate never hides the fight.
             if (vBehind > 0.5) {
-              if (link > 0.0 && top - vAt.y > 0.2) discard;
-              vec3 to = uSight + vec3(0.0, 1.0, 0.0) - cameraPosition;
-              float t = dot(vWorld - cameraPosition, to) / dot(to, to);
-              alpha = 0.12 + 0.3 * smoothstep(1.0, 3.0, length(vWorld - cameraPosition - to * t));
+              if (side > 0.2) discard;
+              alpha = 0.55;
             }
             gl_FragColor = vec4(c, alpha);
             #include <colorspace_fragment>

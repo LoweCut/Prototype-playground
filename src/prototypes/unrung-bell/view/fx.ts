@@ -16,7 +16,7 @@ const INK = colour('#0b0610'), WHITE = colour('#ffffff'), GOLD = colour('#ffe9a8
 const AMBER = colour('#ffb020'), EMBER = colour('#ff6412'), BRONZE = colour('#e89a32'), BRASS = colour('#ffc04a'), CRIMSON = colour('#d8381f');
 const STEEL = colour('#a89484'), DULL = colour('#6e5648'), STONE = colour('#8a93a8'), LAUREL = colour('#a8d838'), AMBROSIA = colour('#ffd23c');
 const SMOKE = colour('#34203e'), ASH = colour('#6c4a6e'), PALE_ASH = colour('#c4a8d8'), SCORCH = colour('#140b12'), SOUL = colour('#8a48ff');
-const GHOST = colour('#b48cff'), PINK = colour('#ff8a94');
+const GHOST = colour('#8456e0'), PINK = colour('#ff8a94');
 
 /** What the ground throws up, what a shockwave is made of and how water rings, in each region. */
 const DUST: Record<AreaId, THREE.Color> = { grove: colour('#4a9a80'), stairs: colour('#a04a30'), temple: colour('#a8cfa0'), lake: colour('#7a4a86') };
@@ -226,7 +226,7 @@ void main() {
 
   private foeShot(s: ShotView, x: number, y: number, z: number, ours: boolean, speed: number): void {
     // Sent back it turns gold and is ours; fury is red; otherwise its own metal or fire in an ink rim.
-    const tone = s.returned || ours ? GOLD : s.fury ? PINK : s.kind === 'feather' ? BRASS : s.kind === 'bead' ? AMBER : s.kind === 'ring' ? BRONZE : EMBER;
+    const tone = s.returned || ours ? GOLD : s.fury ? PINK : s.kind === 'feather' ? BRONZE : s.kind === 'bead' ? AMBER : s.kind === 'ring' ? BRONZE : EMBER;
     const rim = s.fury && !ours ? FURY : INK;
     const flame = s.returned ? GOLD : s.fury ? FURY : EMBER;
     // Drawn bigger than they hit: a shot has to be read from across the arena.
@@ -234,11 +234,13 @@ void main() {
     const r = Math.max(0.24, s.radius * 1.5) * (ours && !s.returned ? 0.55 : 1);
     if (s.kind === 'lantern' || s.kind === 'bead') {
       this.body(s.kind === 'bead' ? this.bead : this.ember, s, r * 0.66, this.now * 7 + s.id, tone, rim);
+      // A round heart of fire, so one coming straight at her is still a ball and not a sliver.
+      this.sharp.add(x, y, z, r * 3.2, r * 3.2, this.now * 5 + s.id, TILE.burst, MODE.face, flame, 1);
+      this.sharp.add(x, y, z, r * 1.9, r * 1.9, -this.now * 7, TILE.burst, MODE.face, s.fury && !ours ? PINK : AMBER, 1);
       // Fire in layers: a wide tongue behind, a small hot one inside it, both licking back along the path.
       const lick = 1 + 0.14 * Math.sin(this.now * 31 + s.id);
       this.tongue(x, y, z, r * 4.4 * lick, r * 2.4, flame);
       this.tongue(x, y, z, (r * 2.6) / lick, r * 1.4, s.fury ? PINK : AMBER);
-      if (s.kind === 'lantern') this.sharp.add(x, y, z, r * 3.6, r * 3.6, 0.16, TILE.ring, MODE.face, s.returned ? GOLD : s.fury ? FURY : AMBER, 0.95);
       if (this.beat(26)) {
         const p = this.bright.spawn(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.6, z + rand(-r, r) * 0.6, TILE.diamond, flame, r * 0.75, 0.4);
         p.to = 0.02; p.vy = 0.5; p.rot = rand(0, 3);
