@@ -235,10 +235,12 @@ export class Loom extends BossBody {
     const core = this.node('core'); if (wheel) core.rotation.z = this.spin * f.facing;
     for (let i = 0; i < 2; i++) this.skeins[i]!.visible = !!a && (a.move === 'threads' || a.move === 'cocoons') && a.phase !== 'recover';
     this.eyesAndDark(f, k, lamp);
+    // Enough to see her face by, until the dark.
+    if (f.phase < 3 && !dying) lamp(f.x + f.facing * 1.2, f.y + 3.4, 2.2, 5.5, '#c9b4e0', 0.42);
     // Stowed behind her back: out of sight.
     this.node('shears').visible = this.node('shears').position.z > -0.8;
     // Her own thread, up to wherever she tied it.
-    const ceil = num(f, 'ceil'), top = f.y + 4.3, hung = (num(f, 'perch') === 1 && ceil > top) || (dying && k < 0.25 && ceil > top);
+    const ceil = num(f, 'ceil'), top = f.y + 4.3, hung = ceil > top && (dying ? k < 0.25 : num(f, 'perch') === 1);
     this.thread.visible = hung; if (hung) { this.thread.position.set(Math.sin(t * 1.7) * 0.05, 4.3, 0.35); this.thread.scale.y = ceil - top; }
     this.cocoon.visible = dying && k > 0.08; this.all.visible = true;
     if (dying) {

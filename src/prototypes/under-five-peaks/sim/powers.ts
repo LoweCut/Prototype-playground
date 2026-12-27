@@ -32,8 +32,8 @@ export function castPower(s: State, slot: 0 | 1 | 2, input?: Input): boolean {
   } else if (id === 'cloudstep') {
     const far = input?.precise ? Math.min(8, d) : 8;
     let bx = h.x, by = h.y;
-    // as far as there is room, through anything thinner than the jump
-    for (let r = 0.5; r <= far; r += 0.5) { const x = h.x + (ax / d) * r, y = h.y + (ay / d) * r + 0.05; if (s.world.inside(Math.floor(x), Math.floor(y)) && fits(s, x, y, h.w, h.h)) { bx = x; by = y; } }
+    // as far as there is room, through anything thinner than the jump; aimed a touch low on foot, the floor mustn't stop it
+    for (let r = 0.5; r <= far; r += 0.5) { const x = h.x + (ax / d) * r, y = h.y + Math.max(h.grounded ? 0 : -r, (ay / d) * r) + 0.05; if (s.world.inside(Math.floor(x), Math.floor(y)) && fits(s, x, y, h.w, h.h)) { bx = x; by = y; } }
     s.doubles.push(double(s, 'decoy', h.x, h.y, 4.5));
     h.x = bx; h.y = by; h.vy = Math.max(0, h.vy); h.vx = (ax / d) * 6; h.fallFrom = by; m.wallLock = 0;
     h.buffs.decoyed = 4; h.invulnerable = Math.max(h.invulnerable, 0.45);

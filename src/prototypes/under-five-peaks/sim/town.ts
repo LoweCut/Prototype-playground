@@ -31,9 +31,12 @@ export function newNpc(id: NpcId, x: number, y: number): Npc {
   return { id, name: VOICES[id].name, x, y, vx: 0, vy: 0, w: 0.9, h: id === 'keeper' ? 1.7 : 2.1, facing: x < 200 ? 1 : -1, grounded: true, inLiquid: 0, inWeb: false, home: null, talking: false, mood: 'idle' };
 }
 
+/** Old Slate keeps to the far side of the shrine, so the hero never starts on top of him. */
+const yard = (s: State): Vec => ({ x: s.world.spawn.x - 10, y: s.world.spawn.y });
+
 export function stepTown(s: State, dt: number): void {
   const t = town(s), spawn = s.world.spawn;
-  if (!s.npcs.some(n => n.id === 'keeper')) s.npcs.push(newNpc('keeper', spawn.x + 3, spawn.y));
+  if (!s.npcs.some(n => n.id === 'keeper')) s.npcs.push(newNpc('keeper', yard(s).x, spawn.y));
   if ((t.check -= dt) <= 0) { t.check = 3; settle(s, t); arrivals(s, t); }
   for (const n of s.npcs) live(s, t, n, dt);
   // Now and then someone near says something aloud.
@@ -75,7 +78,7 @@ function ground(s: State, x: number, y: number): Vec | null {
 
 // ---------------------------------------------------------------- a day in the life
 function live(s: State, t: Town, n: Npc, dt: number): void {
-  const m = mindOf(t, n), w = s.world, h = s.hero, base = n.home ?? w.spawn;
+  const m = mindOf(t, n), w = s.world, h = s.hero, base = n.home ?? (n.id === 'keeper' ? yard(s) : w.spawn);
   if (n.talking && !near(n, h, 5)) n.talking = false;
   let threat = null as Vec | null;
   for (const f of s.foes) if (f.state !== 'dying' && near(n, f, 8) && (f.boss || Math.abs(f.y - n.y) < 5)) { threat = f; break; }
@@ -88,11 +91,11 @@ function live(s: State, t: Town, n: Npc, dt: number): void {
     want = close ? Math.sign(n.x - threat.x) || 1 : home ? Math.sign(base.x - n.x) : 0; speed = 5.5;
   } else {
     if (n.mood === 'scared') { n.mood = 'idle'; m.goal = n.x; m.wait = 1; }
-    if (s.night) m.goal = base.x + (n.id === 'keeper' ? 3 : 0);
+    if (s.night) m.goal = base.x;
     if (Math.abs(m.goal - n.x) > 0.6) { want = Math.sign(m.goal - n.x); speed = n.mood === 'arrive' ? 4.5 : 2.4; if (n.mood !== 'arrive') n.mood = 'walk'; }
     else if ((m.wait -= dt) <= 0 && !s.night) {
       m.wait = 3 + s.random() * 6;
-      const range = n.id === 'keeper' ? 5 : 9; m.goal = base.x + (s.random() * 2 - 1) * range;
+      const range = n.id === 'keeper' ? 2 : 9; m.goal = base.x + (s.random() * 2 - 1) * range;
       if (s.random() < 0.35) { m.goal = n.x; n.mood = 'sit'; m.wait += 5; }
     } else if (n.mood !== 'sit') n.mood = 'idle';
   }

@@ -243,7 +243,7 @@ export class Magistrate extends BossBody {
   protected override live(f: Foe, _frame: Frame, lamp: Lamp): void {
     const depth = clamp(num(f, 'depth')), dying = f.state === 'dying' && !num(f, 'left'), k = clamp(f.time / Math.max(0.01, f.length)), dt = this.dt, a = f.action;
     // Under the sand: only the ears, and the ripple he pushes.
-    this.body.position.y = -depth * SINK; this.staffNode.visible = depth < 0.45 && !(dying && k > 0.3); this.ball.visible = a?.move === 'throwgavel' && a.phase !== 'recover';
+    this.body.position.y = -depth * SINK; if (depth > 0.01 || dying) this.depth(0.18, 0.4); else this.depth(0.5, 0.55); this.staffNode.visible = depth < 0.45 && !(dying && k > 0.3); this.ball.visible = a?.move === 'throwgavel' && a.phase !== 'recover';
     const erupting = a?.move === 'erupt' && a.phase === 'windup';
     if (depth > 0.99 && a?.move === 'burrow') for (const n of ['L', 'R']) this.node(`ear${n}`).rotation.x = clamp(Math.abs(f.vx) * 0.06, 0, 0.6) * (f.vx * f.facing > 0 ? 1 : -1) + Math.sin(this.t * 9 + (n === 'L' ? 0 : 1.6)) * 0.07;
     this.mound.visible = depth > 0.25;
@@ -271,6 +271,8 @@ export class Magistrate extends BossBody {
     const rate = dying ? (k < 0.75 ? 40 : 0) : f.state === 'shift' ? 24 : depth > 0.2 ? (Math.abs(moved) > 0.02 || erupting ? 26 : 8) : windy ? 7 : 0;
     this.grit.update(dt, rate, windy && !dying && depth < 0.2 ? -f.facing * 0.8 : 0, dying ? lerp(4, 1.4, k) : depth > 0.2 ? 0.2 : 3.6, 0.95, depth > 0.2 ? 2 : 1.4, depth > 0.2 || f.state === 'shift' ? 4 : 1);
     this.stepClones(f);
+    // The court is dim and he's dark red: a little candle of his own, and more when he calls the wind.
+    if (depth < 0.3 && !dying) lamp(f.x + f.facing * 1.6, f.y + 4.6, 2.2, 5.5, '#e8c08a', 0.34);
     if (a?.move === 'twisters' && a.phase !== 'recover') lamp(f.x, f.y + 7, 1, 4, '#e8c070', 0.45);
   }
 
@@ -280,7 +282,7 @@ export class Magistrate extends BossBody {
     for (let i = 0; i < 2; i++) {
       const c = this.clones[i]!, age = num(f, `c${i}`); c.turn.visible = age > 0 && f.state !== 'dying'; if (!c.turn.visible) continue;
       const hit = smooth((age - 1.14) / 0.08), rise = smooth(age / 0.55), crumble = smooth((age - 1.45) / 0.65), dir = num(f, `c${i}f`) || 1;
-      c.turn.position.set(num(f, `c${i}x`) - f.x, num(f, `c${i}y`) - f.y - (1 - rise) * 5.5 - crumble * 2.6, 0.4); c.turn.rotation.y = dir * this.yawTo; c.turn.scale.set(1 + crumble * 0.35, 1 - crumble * 0.65, 0.5 + crumble * 0.2);
+      c.turn.position.set(num(f, `c${i}x`) - f.x, num(f, `c${i}y`) - f.y - (1 - rise) * 5.5 - crumble * 2.6, 0.4); c.turn.rotation.y = dir * this.yawTo; const thin = rise < 1 || crumble > 0 ? 0.18 : 0.5; c.turn.position.z = rise < 1 || crumble > 0 ? 0.35 : 0.45; c.turn.scale.set(1 + crumble * 0.35, 1 - crumble * 0.65, thin);
       for (const [name, node] of c.parts) {
         const base = this.rest.get(name); if (!base) continue; const ra = raised[name], rb = struck[name], oa = raised[`${name}@`], ob = struck[`${name}@`];
         node.rotation.set(lerp(ra?.[0] ?? 0, rb?.[0] ?? 0, hit), lerp(ra?.[1] ?? 0, rb?.[1] ?? 0, hit), lerp(ra?.[2] ?? 0, rb?.[2] ?? 0, hit));

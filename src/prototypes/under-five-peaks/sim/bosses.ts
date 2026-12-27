@@ -96,7 +96,9 @@ export function stepBossRules(s: State, dt: number): void {
 }
 function leave(s: State, f: Foe): void {
   const id = f.kind as BossId; enter(f, 'dying', 1.4); f.mind.left = 1; s.boss = null;
-  if (get(f, 'paid')) { const over = give(s, { id: SUMMON[id], n: 1 }); if (over > 0) spill(s, { id: SUMMON[id], n: over }, s.hero.x, s.hero.y + 1); }
+  if (get(f, 'paid')) {
+    const over = give(s, { id: SUMMON[id], n: 1 }); // with a full bag it waits at home, not where you fell
+    if (over > 0) { const at = s.hero.state === 'dead' ? s.world.spawn : s.hero; spill(s, { id: SUMMON[id], n: over }, at.x, at.y + 1); } }
   s.events.push({ type: 'boss', boss: id, foe: f.id, stage: 'left', x: f.x, y: f.y }); mend(s);
 }
 
