@@ -1,7 +1,8 @@
 /** Seven model players run the whole climb. See run.mjs. */
 import { createGame } from '../sim/game';
-import { level } from '../sim/level';
+import { level, sides } from '../sim/level';
 import { Enemy } from '../sim/foes/enemy';
+import { KINDS } from '../sim/foes';
 import type { HitOnFoe, World } from '../sim/ports';
 import type { Encounter, Input, SparkId, Vec } from '../types';
 
@@ -32,6 +33,9 @@ export const PLAYERS: Skill[] = [
   { name: 'kiter', react: [0.23, 0.29], sd: 0.062, rawSd: 0.11, learn: 3, lapse: 0.06, lights: [0, 0], style: 'kite', shots: 1, heavy: 0, spells: 0, drinkAt: 0.5, wander: 0.2 },
   { name: 'masher', react: [0.26, 0.3], sd: 0.1, rawSd: 0.15, learn: 9, lapse: 0.5, lights: [99, 99], style: 'mash', shots: 0, heavy: 0.2, spells: 0, drinkAt: 0.35, wander: 0.5 },
 ];
+
+/** How close in each long-reach move can't touch, by action name: players learn to stand there. */
+const INNER = new Map<string, number>(Object.entries(KINDS).flatMap(([kind, k]) => k.strings.flatMap((s) => s.steps.filter((t) => t.move.inner).map((t) => [`${kind}.${t.move.name}`, t.move.inner!] as const))));
 
 let current: FightLog | null = null;
 const realHit = Enemy.prototype.hit;
@@ -180,6 +184,9 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
         const a = q.action;
         if (!a || q.state !== 'strike' || a.reach <= 0) continue;
         const gap = Math.hypot(q.pos.x - hero.pos.x, q.pos.z - hero.pos.z);
+        const inner = INNER.get(a.move);
+        // Only once the move has been seen often enough to trust its blind spot.
+        if (inner && gap < inner - 0.2 && skill.style !== 'mash' && (seen.get(a.move) ?? 0) > skill.learn) continue;
         const charge = a.move.endsWith('.charge');
         const key = `${q.id}:${a.move}:${Math.round((view.time - (a.phase === 'windup' ? a.k * a.duration : 0)) * 2)}`;
         if (a.phase === 'windup' && gap < a.reach + 5) threat(key, a.move, (1 - a.k) * a.duration + (charge ? Math.max(0, gap - a.reach) / 14 : 0), a.duration, a.fury);
@@ -248,6 +255,8 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
       }
       if (!busy) {
         const inReach = d < (skill.style === 'turtle' ? 1.6 : 1.8) && f.pos.y - hero.pos.y < 1.6;
+        // A raised shield, met from the front: break it with a charged heavy, or walk round it.
+        const walled = !!f.shielded && Math.sin(f.yaw) * (hero.pos.x - f.pos.x) + Math.cos(f.yaw) * (hero.pos.z - f.pos.z) > 0;
         const threatened = soon < 0.45 || (skill.style !== 'mash' && (fPhase === 'windup' || fPhase === 'active') && d < (f.action?.reach ?? 0) + 0.5);
         const open = f.state === 'hurt' || f.state === 'held' || f.state === 'reeling' || f.state === 'toppled' || (fPhase === 'recover' && (f.action?.duration ?? 0) > 0.6);
         if (hero.health < hero.maxHealth * skill.drinkAt && hero.gourd > 0 && (f.state === 'toppled' || (d > 5 && soon > 1.2) || (open && d > 2.2) || (skill.style === 'mash' && rnd() < 0.05) || (hero.health < 25 && fPhase === 'recover'))) i.gourdPressed = true;
@@ -270,7 +279,12 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
           const lance = hero.tools.includes('lance');
           if (d > 1.4 && !(threatened && d < 3)) { i.moveX = Math.sin(yaw) + wanderX; i.moveZ = Math.cos(yaw) + wanderZ; i.sprintHeld = d > 6; }
           else if (skill.style === 'turtle') { i.moveX = 0; i.moveZ = 0; }
-          if (f.open && skill.heavy > 0) {
+          if (walled && skill.style !== 'turtle' && !f.open) {
+            if (d < 3 && !threatened && chargeFor <= 0 && acting !== 'heavy') {
+              if (inReach && hero.stamina > 30 && rnd() < skill.heavy * 0.04) { i.heavyPressed = true; i.heavyHeld = true; chargeFor = 0.9; }
+              else { i.moveX = Math.cos(yaw) + Math.sin(yaw) * 0.25; i.moveZ = -Math.sin(yaw) + Math.cos(yaw) * 0.25; i.sprintHeld = hero.stamina > 40; }
+            }
+          } else if (f.open && skill.heavy > 0) {
             if (lance && d > 3 && hero.qi >= 2 && aim <= 0) { i.tool = 'lance'; i.shootPressed = true; i.shootHeld = true; chargeFor = 0.8; aim = 1.5; }
             else if (inReach && acting !== 'heavy' && rnd() < skill.heavy) { i.heavyPressed = true; i.heavyHeld = true; chargeFor = 0.9; }
             else if (inReach && chargeFor <= 0) i.lightPressed = swingWait <= 0;
@@ -280,7 +294,7 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
             else i.lightPressed = true;
             swingWait = 0.3;
           } else if (hero.qi >= 1 && shotWait <= 0 && !threatened && soon > 0.6 && skill.shots > 0 && chargeFor <= 0 &&
-            ((d > 3 && rnd() < skill.shots * 0.1) || (shotsLeft > 0 && (budget <= 0 || hero.qi >= 4) && (open || d > 2.2)) || f.pos.y - hero.pos.y > 1.6)) {
+            !walled && ((d > 3 && rnd() < skill.shots * 0.1) || (shotsLeft > 0 && (budget <= 0 || hero.qi >= 4) && (open || d > 2.2)) || f.pos.y - hero.pos.y > 1.6)) {
             const useLance = lance && hero.qi >= 4 && f.boss && (open && (f.action?.duration ?? 9) > 1);
             i.tool = useLance ? 'lance' : hero.tools.includes('thread') && d > 6 && !f.boss && rnd() < 0.3 ? 'thread' : 'needles';
             i.shootPressed = true;
@@ -314,9 +328,10 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
   }
 
   const route: (string | { rest: number } | { take: string })[] = [
-    { rest: 0 }, 'grove-first', 'grove-pair', 'grove-lantern', { take: 'embers-font' }, { rest: 1 }, 'general', { rest: 1 },
-    'stairs-cranes', { take: 'embers-ledge' }, 'stairs-drum', { take: 'tool-lance' }, 'stairs-mix', { take: 'embers-ash' }, 'stairs-top',
-    'temple-ambush', { take: 'embers-stele' }, 'temple-drums', { take: 'tool-thread' }, { take: 'embers-court' }, { rest: 2 }, 'abbot', { rest: 3 }, 'belleater',
+    { rest: 0 }, 'grove-first', 'grove-pair', { rest: 4 }, 'gaoler', 'grove-lantern', { take: 'embers-font' }, 'grove-warden', { rest: 1 }, 'general', { rest: 1 },
+    'stairs-hounds', 'stairs-cranes', { take: 'embers-ledge' }, 'stairs-drum', { take: 'tool-lance' }, 'stairs-mix', { take: 'embers-ash' }, 'stairs-top', { rest: 5 }, 'smith',
+    'temple-ambush', { take: 'embers-stele' }, 'temple-drums', 'temple-nook', { take: 'tool-thread' }, { take: 'embers-court' }, 'temple-archers', { rest: 2 }, 'huntress', { rest: 2 }, 'abbot', { rest: 3 },
+    'lake-oarsman', 'belleater',
   ];
   let shrine = -1;
   if (only) for (const id of ['tool-lance', 'tool-thread']) if (!only.includes('general')) pickup(id);
@@ -334,6 +349,8 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
       out.deaths[leg]!++;
       elapsed += 7;
       game.revive(); events(); step(idle());
+      // The side arenas are optional: give up on one and carry on up.
+      if (out.deaths[leg]! >= 10 && leg in sides) { out.kills[`~gaveup ${leg}`] = 1; break; }
       if (out.deaths[leg]! >= 10) { out.failed = `${leg} (10 deaths, ${alive(e).map((f) => Math.round(f.health)).join()} hp)`; out.time = elapsed; return out; }
       if (view.remains) { const at = view.remains.pos; const q = level.shrines[shrine]; if (q && Math.hypot(at.x - q.x, at.z - q.z) < 40) { walk(at.x, at.z); step(idle({ interactPressed: true })); } }
       if (e.boss && shrine >= 0) rest(shrine);
@@ -358,7 +375,7 @@ for (const p of PLAYERS.filter((q) => who.includes(q.name))) {
     const wins = fs.filter((f) => f.won);
     const reached = runs.filter((r) => e.id in r.deaths);
     const sum = (k: 'dmg' | 'shotDmg' | 'earned' | 'spent' | 'poise' | 'shotPoise') => wins.reduce((a, f) => a + f[k], 0);
-    console.log(`  ${e.id.padEnd(14)} deaths ${avg(reached.map((r) => r.deaths[e.id]!)).toFixed(1).padStart(4)} [${reached.map((r) => r.deaths[e.id]).join('')}]  win t ${avg(wins.map((f) => f.t)).toFixed(0).padStart(3)}s  hurt ${avg(wins.map((f) => f.hurt)).toFixed(1).padStart(4)}  parry ${avg(wins.map((f) => f.parries)).toFixed(0).padStart(2)}  ranged ${(100 * sum('shotDmg') / (sum('dmg') || 1)).toFixed(0)}%/${(100 * sum('shotPoise') / (sum('poise') || 1)).toFixed(0)}%  qi ${sum('spent').toFixed(0)}/${(sum('earned')).toFixed(0)}`);
+    console.log(`  ${e.id.padEnd(14)} won ${(100 * wins.length / fs.length).toFixed(0).padStart(3)}% of ${String(fs.length).padStart(3)}  deaths ${avg(reached.map((r) => r.deaths[e.id]!)).toFixed(1).padStart(4)} [${reached.map((r) => r.deaths[e.id]).join('')}]  win t ${avg(wins.map((f) => f.t)).toFixed(0).padStart(3)}s  hurt ${avg(wins.map((f) => f.hurt)).toFixed(1).padStart(4)}  parry ${avg(wins.map((f) => f.parries)).toFixed(0).padStart(2)}  ranged ${(100 * sum('shotDmg') / (sum('dmg') || 1)).toFixed(0)}%/${(100 * sum('shotPoise') / (sum('poise') || 1)).toFixed(0)}%  qi ${sum('spent').toFixed(0)}/${(sum('earned')).toFixed(0)}`);
   }
   const bad = runs.filter((r) => r.failed).map((r) => r.failed);
   if (bad.length) console.log('  failed:', bad.join(' | '));

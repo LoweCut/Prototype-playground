@@ -36,6 +36,14 @@ const P = {
   belleater: { x: 0, z: 472, h: 43, m: 16 },
   bell: { x: 0, z: 495, h: 43, m: 6 },
 };
+/** Arenas off the main path. Each hangs off a node, level with it, and has one way in. */
+const SIDE = {
+  gaoler: { x: -34, z: 80, h: 2, r: 11.5, from: 'g3', area: 'grove' },
+  smith: { x: -38, z: 284, h: 37, r: 12, from: 's5', area: 'stairs' },
+  huntress: { x: 53, z: 350, h: 40.5, r: 12, from: 't3', area: 'temple' },
+} as const satisfies Record<string, { x: number; z: number; h: number; r: number; from: keyof typeof P; area: AreaId }>;
+export type SideId = keyof typeof SIDE;
+export const sides: Readonly<Record<SideId, { x: number; z: number; h: number; r: number; from: keyof typeof P; area: AreaId }>> = SIDE;
 export type NodeId = keyof typeof P;
 export const nodes: Readonly<Record<NodeId, { x: number; z: number; h: number }>> = P;
 
@@ -106,6 +114,12 @@ nook('t1', -10, 302, 4, 'temple');
 nook('t2', 36, 312, 4.5, 'temple');
 nook('l1', -15, 420, 3.5, 'lake');
 
+for (const s of Object.values(SIDE)) {
+  const f = P[s.from];
+  pieces.push({ ax: f.x, az: f.z, bx: s.x, bz: s.z, r: 3.2, ha: s.h, hb: s.h, ma: 0, mb: 0, area: s.area, kind: 'path' });
+  disc(s.x, s.z, s.h, s.r, s.area, 'arena');
+}
+
 const obstacles: Obstacle[] = [];
 const round = (x: number, z: number, r: number, dress: Dress, tall = true): void => { obstacles.push({ x, z, r, hw: r, hd: r, yaw: 0, tall, dress }); };
 const box = (x: number, z: number, hw: number, hd: number, yaw: number, dress: Dress, tall = true): void => { obstacles.push({ x, z, r: 0, hw, hd, yaw, tall, dress }); };
@@ -115,11 +129,14 @@ const shrines: ShrineSpec[] = [
   { id: 1, name: 'Before the warden gate', x: 13.2, z: 110, yaw: -1.6, area: 'grove' },
   { id: 2, name: 'Court of fallen heroes', x: 23.2, z: 341, yaw: -1.6, area: 'temple' },
   { id: 3, name: 'Edge of the Last Shore', x: 3.4, z: 442, yaw: -1.6, area: 'lake' },
+  // Saves keep an index into this list: only ever add to its end.
+  { id: 4, name: 'The flooded stair', x: -17.5, z: 76.9, yaw: 2.8, area: 'grove' },
+  { id: 5, name: 'The cold forge', x: -19.8, z: 281.4, yaw: 2.9, area: 'stairs' },
 ];
 for (const s of shrines) round(s.x, s.z, 0.45, 'brazier', false);
 
 round(19, 88, 3.4, 'font', false);
-round(-9.5, 71.5, 0.9, 'cypress');
+round(-9, 64.8, 0.9, 'cypress');
 round(0.8, 66.6, 0.7, 'cypress');
 round(-25.6, 46.6, 0.5, 'throne', false);           // an empty bone throne among the cypresses
 box(16.2, 222, 0.7, 0.45, -1.4, 'altar');        // urns still burning
@@ -134,12 +151,19 @@ round(-11.2, 303.4, 0.6, 'stele');
 box(-16.6, 421, 0.8, 0.15, 1.8, 'tomb');            // a sealed tomb at the water's edge
 round(-3.9, 437, 0.35, 'beacon');
 
-const ARENAS = { general: { r: 12, area: 'grove' as const, from: 'g5' as const, to: 'g6' as const }, abbot: { r: 12.5, area: 'temple' as const, from: 't3' as const, to: 't4' as const }, belleater: { r: 15, area: 'lake' as const, from: 'l2' as const, to: 'bell' as const } };
+interface Arena { x: number; z: number; r: number; area: AreaId; from: NodeId; to?: NodeId }
+const MAIN = { general: { r: 12, area: 'grove' as const, from: 'g5' as const, to: 'g6' as const }, abbot: { r: 12.5, area: 'temple' as const, from: 't3' as const, to: 't4' as const }, belleater: { r: 15, area: 'lake' as const, from: 'l2' as const, to: 'bell' as const } };
+
+type ArenaId = keyof typeof MAIN | SideId;
+const ARENAS = {} as Record<ArenaId, Arena>;
+for (const id of Object.keys(MAIN) as (keyof typeof MAIN)[]) ARENAS[id] = { ...MAIN[id], x: P[id].x, z: P[id].z };
+Object.assign(ARENAS, SIDE);
 
 const gates: GateSpec[] = [];
 for (const [id, a] of Object.entries(ARENAS)) {
-  const c = P[id as keyof typeof ARENAS];
+  const c = a;
   for (const [side, other] of [['in', a.from], ['out', a.to]] as const) {
+    if (!other) continue;
     const o = P[other];
     const len = Math.hypot(o.x - c.x, o.z - c.z);
     const dx = (o.x - c.x) / len, dz = (o.z - c.z) / len;
@@ -154,23 +178,31 @@ function foe(kind: FoeKind, x: number, z: number, from: NodeId, notice?: number)
   const f = P[from];
   return { kind, x, z, yaw: Math.atan2(f.x - x, f.z - z), ...(notice ? { notice } : {}) };
 }
-const boss = (id: keyof typeof ARENAS, kind: FoeKind): Encounter => {
-  const c = P[id], a = ARENAS[id];
+const boss = (id: ArenaId, kind: FoeKind): Encounter => {
+  const a = ARENAS[id], c = a;
   return { id, area: a.area, boss: true, arena: { x: c.x, z: c.z, radius: a.r }, foes: [foe(kind, c.x + (c.x - P[a.from].x) * 0.12, c.z + (c.z - P[a.from].z) * 0.12, a.from)] };
 };
 
 const encounters: Encounter[] = [
   { id: 'grove-first', area: 'grove', foes: [foe('howler', -11, 47.5, 'g1', 9)] },
-  { id: 'grove-pair', area: 'grove', foes: [foe('howler', -7, 73, 'g2', 11), foe('howler', -0.5, 72, 'g2', 11)] },
+  { id: 'grove-pair', area: 'grove', foes: [foe('howler', -6, 72.5, 'g2', 10), foe('howler', -0.5, 72, 'g2', 11)] },
+  boss('gaoler', 'gaoler'),
   { id: 'grove-lantern', area: 'grove', foes: [foe('lantern', 24.4, 90.5, 'g3', 17), foe('howler', 13, 91, 'g3', 10)] },
+  { id: 'grove-warden', area: 'grove', foes: [foe('warden', 12, 97.5, 'g4', 8)] },
   boss('general', 'general'),
+  { id: 'stairs-hounds', area: 'stairs', foes: [foe('hound', 0.5, 172.5, 'g6', 9), foe('hound', -2.5, 176, 'g6', 9)] },
   { id: 'stairs-cranes', area: 'stairs', foes: [foe('crane', -23.5, 195, 's1', 15), foe('crane', -17, 196.5, 's1', 15)] },
   { id: 'stairs-drum', area: 'stairs', foes: [foe('drummer', 3, 221, 's2', 11)] },
   { id: 'stairs-mix', area: 'stairs', foes: [foe('crane', -16, 249, 's3', 15), foe('lantern', -25, 249.5, 's3', 14), foe('howler', -19, 248, 's3', 11)] },
-  { id: 'stairs-top', area: 'stairs', foes: [foe('drummer', -5, 278, 's4', 11), foe('howler', -9.5, 276, 's4', 10)] },
+  { id: 'stairs-top', area: 'stairs', foes: [foe('drummer', -5, 278, 's4', 11), foe('hound', -9, 275.5, 's4', 10)] },
+  boss('smith', 'smith'),
   { id: 'temple-ambush', area: 'temple', foes: [foe('howler', -1.5, 299.5, 's5', 8), foe('howler', 9, 293.5, 's5', 8), foe('howler', 6, 303.5, 's5', 8)] },
   { id: 'temple-drums', area: 'temple', foes: [foe('drummer', 24, 317, 't1', 12), foe('lantern', 29, 315, 't1', 14), foe('lantern', 21, 320.5, 't1', 14)] },
+  { id: 'temple-nook', area: 'temple', foes: [foe('archer', 33, 312, 't2', 6)] },
+  { id: 'temple-archers', area: 'temple', foes: [foe('archer', 24.5, 328.5, 't2', 8), foe('archer', 19.6, 330, 't2', 8)] },
+  boss('huntress', 'huntress'),
   boss('abbot', 'abbot'),
+  { id: 'lake-oarsman', area: 'lake', foes: [foe('oarsman', -4.5, 417, 't4', 10)] },
   boss('belleater', 'belleater'),
 ];
 

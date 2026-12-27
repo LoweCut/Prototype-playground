@@ -40,6 +40,9 @@ export class Feel {
   private t = 0;
   private view: GameView | null = null;
   private lastNeedle = 0;
+  /** A landing still to come, in simulated seconds, and how hard. */
+  private thudIn = 0;
+  private thud = 0;
 
   private get moving(): boolean {
     return JUICE > 0 && this.shakeOn && !this.reduced;
@@ -76,6 +79,14 @@ export class Feel {
       this.offset.set(0, 0, 0);
       this.kickAt.set(0, 0, 0);
       this.roll = this.zoom = this.shake = 0;
+    }
+
+    if (this.thudIn > 0 && this.stop <= 0) {
+      this.thudIn -= this.slowFor > 0 ? dt * this.slowScale : dt;
+      if (this.thudIn <= 0) {
+        this.shakeTo(0.4 + this.thud * 0.45);
+        this.kick(0, -1, 0, this.thud);
+      }
     }
 
     if (this.stop > 0) {
@@ -160,21 +171,30 @@ export class Feel {
           this.shakeTo(0.55 * this.near(e.at, view, 25));
           this.kick(0, -1, 0, 0.7 * this.near(e.at, view, 25));
           break;
-        case 'reel':
+        case 'reel': {
+          // A boss breaking is the bigger moment: longer held, a deeper breath of slow time. Never the controls.
+          const boss = view.foes.find((f) => f.id === e.foe)?.boss;
           this.freeze(STOP.big);
-          this.slow(0.35, 0.4);
-          this.smearAt(e.at, 0.6);
-          this.punch(2);
-          this.buzz(40);
+          this.slow(boss ? 0.75 : 0.35, boss ? 0.3 : 0.4);
+          this.smearAt(e.at, boss ? 0.9 : 0.6);
+          this.punch(boss ? 4 : 2);
+          if (boss) this.shakeTo(0.6);
+          this.buzz(boss ? [50, 40, 60] : 40);
           break;
-        case 'topple':
+        }
+        case 'topple': {
+          const boss = !!view.foes.find((f) => f.id === e.foe)?.boss;
           this.freeze(STOP.big);
-          this.slow(0.45, 0.4);
-          this.shakeTo(0.7);
-          this.kick(0, -1, 0, 0.8);
+          this.slow(boss ? 0.65 : 0.45, 0.4);
+          this.shakeTo(0.55);
+          this.kick(0, -1, 0, 0.5);
           this.smearAt(e.at, 0.7);
+          // The knees hit a moment later, and that is where the weight is.
+          this.thudIn = 0.57;
+          this.thud = boss ? 1 : 0.6;
           this.buzz([30, 40, 70]);
           break;
+        }
         case 'fatal':
           if (e.phase !== 'blow') break;
           this.freeze(STOP.big);
@@ -214,7 +234,7 @@ export class Feel {
 
   /** Forget everything, for a new life or a new run. */
   reset(): void {
-    this.stop = this.slowFor = this.shake = this.flash = this.red = this.low = this.death = this.smear = this.zoom = this.roll = 0;
+    this.thudIn = this.stop = this.slowFor = this.shake = this.flash = this.red = this.low = this.death = this.smear = this.zoom = this.roll = 0;
     this.kickAt.set(0, 0, 0);
     this.offset.set(0, 0, 0);
   }

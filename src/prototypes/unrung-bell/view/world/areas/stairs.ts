@@ -184,7 +184,7 @@ export const stairs: Region = {
     scatter(60, 168, 282, 1.6, 6, (x, z) => spike(at(z), x, near(x, z) + between(-3, 1.2), z, between(0.6, 1.3)), 40);
     scatter(36, 164, 290, 11, 30, (x, z) => spike(at(z), x, near(x, z) + between(2, 13), z, between(1.4, 2.8)), 52);
 
-    for (const [x, z, s, rest] of [[13, 188, 6, -3], [-37, 214, 7.5, 1], [17, 247, 6.5, -2], [-37, 272, 8, -1], [16, 280, 5, 0]] as const) {
+    for (const [x, z, s, rest] of [[13, 188, 6, -3], [-37, 214, 7.5, 1], [17, 247, 6.5, -2], [-60, 258, 8, -1], [16, 280, 5, 0]] as const) {
       const y = near(x, z) + rest, look = Math.atan2(-9 - x, z - 16 - z);
       cluster(at(z), x, y, z, s * 0.34, 7, 3);
       hornedSkull(at(z), x, y, z, s, look);
@@ -195,7 +195,7 @@ export const stairs: Region = {
       ribs(at(p.z), p.x, level.height(p.x, p.z), p.z, p.yaw, 4.4);
     }
 
-    for (const [x, z, top, w] of [[-27, 180, 20, 4], [16, 206, 30, 5], [-40, 232, 40, 5.5], [15, 266, 48, 4.5], [-30, 288, 50, 6]] as const) {
+    for (const [x, z, top, w] of [[-27, 180, 20, 4], [16, 206, 30, 5], [-40, 232, 40, 5.5], [15, 266, 48, 4.5], [-64, 298, 50, 6]] as const) {
       lavaFall(at(z), x, top, z, w, Math.atan2(-9 - x, -14));
     }
 

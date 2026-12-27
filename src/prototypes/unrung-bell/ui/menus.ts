@@ -1,11 +1,12 @@
 /** Title, pause, shrine, death, winning and the controls sheet. */
-import { Check, Flame, Gamepad2, Keyboard, MoveLeft, Play, RotateCcw, Smartphone, Sunrise, type IconNode } from 'lucide';
+import { Check, Flame, Gamepad2, Keyboard, Lock, MoveLeft, Play, RotateCcw, Smartphone, Sunrise, type IconNode } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { libraryLink } from '../../../lib/library';
+import { sparkCost } from '../sim/progress';
 import { HERO, PARRY, TOOLS } from '../sim/tuning';
-import type { GameView, SparkId, SparkInfo, ToolId } from '../types';
-import { standardPad } from './input';
+import type { GameView, SparkId, SparkInfo, SpiritId, ToolId } from '../types';
+import { SPIRIT_INFO, standardPad } from './input';
 
 export interface Settings { sound: boolean; shake: boolean; sensitivity: number; invertY: boolean }
 export type MenuName = 'title' | 'pause' | 'shrine' | 'dead' | 'won' | 'controls';
@@ -14,6 +15,8 @@ export interface MenuHandlers {
   resume(): void;
   leaveShrine(): void;
   kindle(id: SparkId): boolean;
+  /** At a shrine: which won spirit follows. */
+  follow?(id: SpiritId): boolean;
   revive(): void;
   restart(): void;
   setting(name: keyof Settings, value: boolean | number): void;
@@ -21,7 +24,8 @@ export interface MenuHandlers {
 }
 export interface MenuData { view?: GameView; sparks?: SparkInfo[] }
 
-const GROUPS: readonly SparkInfo['group'][] = ['Body', 'Bell', 'Arm', 'Staff'];
+const GROUPS: readonly SparkInfo['group'][] = ['Body', 'Bell', 'Arm', 'Staff', 'Relic'];
+type Tab = SparkInfo['group'] | 'Spirit';
 /** [what it does, keys and mouse, gamepad, touch] */
 const BINDINGS: readonly (readonly [string, string, string, string])[] = [
   ['Move', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'],
@@ -31,9 +35,9 @@ const BINDINGS: readonly (readonly [string, string, string, string])[] = [
   ['Heavy (hold to charge)', 'F', 'RT', 'Heavy'],
   ['Dodge (hold to sprint)', 'Space, or Shift to sprint', 'B', 'Dodge; push the stick to its ring to sprint'],
   ['Shoot (hold to aim)', 'Q', 'LT', 'Shoot; drag from it to aim'],
-  ['Change tool', '1 2 3 or wheel', 'D-pad left and right', 'The tool button'],
+  ['Change tool', '1 to 4, or scroll', 'D-pad left and right', 'The tool button'],
   ['Lock on', 'Tab or middle click', 'R3', 'Lock'],
-  ['Move the lock', 'Z and X, or Shift + wheel', 'Flick right stick', 'Flick on the right'],
+  ['Move the lock', 'Z and X, or Shift + scroll', 'Flick right stick', 'Flick on the right'],
   ['Gourd', 'R', 'X', 'Gourd'],
   ['Hold Still', 'C', 'Y', 'Still'],
   ['Spirit', 'V', 'D-pad up', 'Spirit'],
@@ -55,8 +59,21 @@ const SPARK_NUMBERS: Record<SparkId, string> = {
   barbs: `Thread damage ${TOOLS.thread.damage} → 22, poise it cracks tripled`,
   mountain: 'Focus heavy damage +30%',
   afterimage: 'Focus from a perfect dodge 1 → 2; dodge safe 40 ms longer',
+  secondwind: 'Once a rest: 1 health instead of death',
+  ichor: '+8 health a kill',
+  peal: 'Every 5th parry: 45 damage within 4.5 m',
+  stillness: 'Hold Still 10 s sooner, 1 s longer',
+  kindling: 'Weak-point needles burn 24 over 3 s',
+  spokes: 'Wheel hits 2 more times',
+  cadence: '+6% a staff hit in a row, up to +30%',
+  quietus: 'Fatal blows +25%, heal 25, give 3 qi',
+  phalanx: 'Guard stamina halved, damage let through 35% → 20%',
+  shackles: 'Poise cracked by a parry +35%',
+  whitehot: 'Heavy charge 35% faster',
+  huntersmark: 'Staff damage +20% for 5 s after a shot lands',
+  foresight: 'Perfect dodge window 160 → 220 ms, qi from any range',
 };
-const SPARK_TOOL: Partial<Record<SparkId, ToolId>> = { saltpetre: 'lance', barbs: 'thread' };
+const SPARK_TOOL: Partial<Record<SparkId, ToolId>> = { saltpetre: 'lance', barbs: 'thread', spokes: 'wheel' };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export class Menus {
@@ -67,6 +84,8 @@ export class Menus {
   private behind: MenuName = 'title';
   private sparks: SparkInfo[] = [];
   private embers = 0;
+  /** The shrine's open group, kept between visits. */
+  private tab: Tab = 'Body';
   private confirmFresh = false;
   private pad: boolean[] = [];
   private frame = 0;
@@ -247,60 +266,154 @@ export class Menus {
   private shrine(): HTMLElement {
     const note = el('p', { className: 'unrung-bell-reason' });
     note.setAttribute('role', 'status');
-    const groups = el('div', { className: 'unrung-bell-sparks' });
+    const hero = this.data.view?.hero;
+    const spirits = hero && hero.spirits.length > 1 ? hero.spirits : null;
+    if (this.tab === 'Spirit' && !spirits) this.tab = 'Body';
+    const tabs = el('div', { className: 'unrung-bell-tabs unrung-bell-tabs--shrine' });
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Kinds of spark');
+    const panels = el('div', { className: 'unrung-bell-panels' });
+    const body = el('div', { className: 'unrung-bell-sheet__body' });
+    const add = (tab: Tab, name: string, under: (Node | string)[], spoken: string, ready: boolean, panel: HTMLElement) => {
+      const button = el('button', { type: 'button' }, el('span', {}, name), el('small', {}, ...under));
+      button.dataset.key = `tab-${tab}`;
+      button.dataset.tab = tab;
+      button.classList.toggle('has-ready', ready);
+      button.setAttribute('aria-label', spoken);
+      button.addEventListener('click', () => {
+        if (this.tab === tab) return;
+        this.tab = tab;
+        this.pick(tabs, panels);
+        body.scrollTop = 0;
+        note.textContent = '';
+        this.handlers.press('press');
+      });
+      tabs.append(button);
+      panel.dataset.tab = tab;
+      panels.append(panel);
+    };
     for (const group of GROUPS) {
       const sparks = this.sparks.filter((s) => s.group === group);
       if (!sparks.length) continue;
-      const section = el('section', {}, el('h3', {}, group));
-      for (const spark of sparks) section.append(this.spark(spark, note));
-      groups.append(section);
+      const name = group === 'Relic' ? 'Relics' : group;
+      const owned = sparks.filter((s) => s.owned).length;
+      const locked = sparks.filter((s) => !s.owned && s.locked).length;
+      const ready = sparks.some((s) => this.canKindle(s));
+      const panel = el('div', { className: 'unrung-bell-sparks' }, ...sparks.map((s) => this.spark(s, note)));
+      panel.setAttribute('role', 'group');
+      panel.setAttribute('aria-label', name);
+      add(group, name, [...(locked ? [icon(Lock, 12)] : []), `${owned}/${sparks.length}`],
+        `${name}: ${owned} of ${sparks.length} kindled${locked ? `, ${locked} locked` : ''}${ready ? ', one can be kindled' : ''}`, ready, panel);
     }
+    if (spirits) add('Spirit', 'Spirit', [SPIRIT_INFO[hero!.spirit ?? spirits[0]!].name], `Spirit: ${SPIRIT_INFO[hero!.spirit ?? spirits[0]!].name} follows you`, false, this.spiritList(spirits, note, tabs));
+    this.pick(tabs, panels);
     const leave = this.button('leave', 'Leave the shrine', MoveLeft, () => this.leave('close', () => this.handlers.leaveShrine()), true);
     const id = this.data.view?.shrine ?? -1;
     const name = this.data.view?.level.shrines.find((s) => s.id === id)?.name ?? 'Shrine';
     const purse = el('p', { className: 'unrung-bell-purse' }, icon(Flame, 16), el('b', {}, String(this.embers)), ' embers');
+    // Every spark costs the same, so the price is said once, up here.
+    const open = this.sparks.find((s) => !s.owned && !s.locked);
+    const short = open ? open.cost - this.embers : 0;
+    body.append(
+      el('p', { className: 'unrung-bell-lede' }, !open ? 'Every spark you can reach is kindled.' : `The next spark costs ${open.cost} embers${short > 0 ? `: ${short} more to find.` : '. You have enough.'}`),
+      panels);
     return this.sheet('Shrine',
       el('header', {}, el('div', {}, el('p', { className: 'unrung-bell-eyebrow' }, 'Rested'), el('h2', {}, name)), purse),
-      el('div', { className: 'unrung-bell-sheet__body' }, el('p', { className: 'unrung-bell-lede' }, 'Kindle a spark with your embers.'), groups),
+      tabs,
+      body,
       el('footer', {}, note, leave));
   }
 
+  /** Show the chosen panel. The others keep their room, so the sheet never changes height under a thumb. */
+  private pick(tabs: HTMLElement, panels: HTMLElement): void {
+    for (const tab of tabs.children as HTMLCollectionOf<HTMLElement>) tab.setAttribute('aria-pressed', String(tab.dataset.tab === this.tab));
+    for (const panel of panels.children as HTMLCollectionOf<HTMLElement>) panel.inert = panel.dataset.tab !== this.tab;
+  }
+
+  private canKindle(s: SparkInfo): boolean { return !s.owned && !s.locked && s.cost <= this.embers; }
+
+  private spiritList(spirits: readonly SpiritId[], note: HTMLElement, tabs: HTMLElement): HTMLElement {
+    const list = el('div', { className: 'unrung-bell-sparks unrung-bell-spirits' });
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', 'Which spirit follows you');
+    const rows = spirits.map((id) => {
+      const row = el('button', { type: 'button', className: 'unrung-bell-spirit' },
+        el('i', {}), el('span', {}, el('strong', {}, SPIRIT_INFO[id].name), el('small', {}, SPIRIT_INFO[id].does)), el('b', {}));
+      row.dataset.key = `spirit-${id}`;
+      row.setAttribute('role', 'radio');
+      row.addEventListener('click', () => {
+        if (this.data.view?.hero.spirit === id) return;
+        if (!this.handlers.follow?.(id)) {
+          this.handlers.press('deny');
+          note.textContent = `The ${SPIRIT_INFO[id].name} can't follow you just now.`;
+          return;
+        }
+        this.handlers.press('press');
+        this.data.view = this.data.view && { ...this.data.view, hero: { ...this.data.view.hero, spirit: id } };
+        mark(id);
+        note.textContent = `The ${SPIRIT_INFO[id].name} follows you now.`;
+      });
+      return row;
+    });
+    const mark = (chosen: SpiritId | null) => {
+      rows.forEach((row, i) => {
+        const on = spirits[i] === chosen;
+        row.setAttribute('aria-checked', String(on));
+        row.querySelector('b')!.replaceChildren(...(on ? [icon(Check, 16), 'Follows'] : []));
+      });
+      const tab = tabs.querySelector('[data-tab="Spirit"]');
+      if (tab && chosen) {
+        tab.querySelector('small')!.textContent = SPIRIT_INFO[chosen].name;
+        tab.setAttribute('aria-label', `Spirit: ${SPIRIT_INFO[chosen].name} follows you`);
+      }
+    };
+    mark(this.data.view?.hero.spirit ?? null);
+    list.append(...rows);
+    return list;
+  }
+
   private spark(spark: SparkInfo, note: HTMLElement): HTMLButtonElement {
+    const locked = !spark.owned && !!spark.locked;
     const short = spark.cost - this.embers;
+    const state = spark.owned ? 'owned' : locked ? 'locked' : short > 0 ? 'short' : 'ready';
     const price = spark.owned
       ? el('b', {}, icon(Check, 16), 'Kindled')
-      : el('b', {}, icon(Flame, 14), String(spark.cost), ...(short > 0 ? [el('small', {}, `${short} short`)] : []));
-    const node = el('button', { type: 'button', className: 'unrung-bell-spark' },
-      el('span', {}, el('strong', {}, spark.name), el('small', {}, SPARK_NUMBERS[spark.id])), price);
+      : locked
+        ? el('b', {}, icon(Lock, 14), 'Locked')
+        : el('b', {}, icon(Flame, 14), String(spark.cost), el('small', {}, short > 0 ? `${short} short` : 'Kindle'));
+    const words = el('span', {}, el('strong', {}, spark.name), el('small', {}, SPARK_NUMBERS[spark.id]));
     const tool = SPARK_TOOL[spark.id];
-    if (tool && this.data.view && !this.data.view.hero.tools.includes(tool)) node.querySelector('small')!.append(` (${tool} not found yet)`);
+    if (tool && this.data.view && !this.data.view.hero.tools.includes(tool)) words.lastElementChild!.append(` (${tool} not found yet)`);
+    if (locked) words.append(el('em', {}, `Falls with ${spark.locked}`));
+    const node = el('button', { type: 'button', className: `unrung-bell-spark is-${state}` }, words, price);
     node.dataset.key = spark.id;
-    node.classList.toggle('is-owned', spark.owned);
-    node.classList.toggle('is-short', !spark.owned && short > 0);
     // Left focusable, so it can say why not.
-    if (spark.owned || short > 0) node.setAttribute('aria-disabled', 'true');
+    if (state !== 'ready') node.setAttribute('aria-disabled', 'true');
     node.addEventListener('click', () => {
-      if (spark.owned) {
+      if (state !== 'ready' || !this.handlers.kindle(spark.id)) {
         this.handlers.press('deny');
-        note.textContent = `${spark.name} is already kindled.`;
-      } else if (short > 0 || !this.handlers.kindle(spark.id)) {
-        this.handlers.press('deny');
-        note.textContent = short > 0 ? `${spark.name} needs ${short} more embers.` : `${spark.name} can't be kindled now.`;
+        note.textContent =
+          spark.owned ? `${spark.name} is already kindled.`
+          : locked ? `${spark.name} is a relic. It waits until ${spark.locked} falls.`
+          : short > 0 ? `${spark.name} needs ${short} more embers.`
+          : `${spark.name} can't be kindled now.`;
         node.classList.remove('is-denied');
         void node.offsetWidth;
         node.classList.add('is-denied');
-      } else {
-        this.handlers.press('kindle');
-        // The handler may have redrawn the menu with fresh numbers already.
-        if (node.isConnected) {
-          spark.owned = true;
-          this.embers -= spark.cost;
-          this.data.view = this.data.view && { ...this.data.view, hero: { ...this.data.view.hero, embers: this.embers } };
-          this.show('shrine', { view: this.data.view });
-        }
-        const said = this.layer.querySelector('.unrung-bell-reason');
-        if (said) said.textContent = `${spark.name} kindled.`;
+        return;
       }
+      this.handlers.press('kindle');
+      // The handler may have redrawn the menu with fresh numbers already.
+      if (node.isConnected) {
+        spark.owned = true;
+        this.embers -= spark.cost;
+        const cost = sparkCost(this.sparks.filter((s) => s.owned).length);
+        this.sparks = this.sparks.map((s) => ({ ...s, cost }));
+        this.data.view = this.data.view && { ...this.data.view, hero: { ...this.data.view.hero, embers: this.embers } };
+        this.show('shrine', { view: this.data.view });
+      }
+      const said = this.layer.querySelector('.unrung-bell-reason');
+      if (said) said.textContent = `${spark.name} kindled.`;
     });
     return node;
   }
@@ -374,7 +487,7 @@ export class Menus {
   }
 
   private focusables(): HTMLElement[] {
-    return [...this.layer.querySelectorAll<HTMLElement>('button, a[href], input')];
+    return [...this.layer.querySelectorAll<HTMLElement>('button, a[href], input')].filter((e) => !e.closest('[inert]'));
   }
   private step(way: number): void {
     const all = this.focusables();
@@ -398,13 +511,21 @@ export class Menus {
     e.stopPropagation();
   }
 
-  /** Up, down, left, right, A, B, Start. */
+  /** Bumpers turn the page on the sheets that have tabs. */
+  private turnTab(way: number): void {
+    const tabs = [...this.layer.querySelectorAll<HTMLButtonElement>('.unrung-bell-tabs button')];
+    const next = tabs[(tabs.findIndex((t) => t.getAttribute('aria-pressed') === 'true') + way + tabs.length) % tabs.length];
+    next?.click();
+    next?.focus();
+  }
+
+  /** Up, down, left, right, A, B, Start, LB, RB. */
   private padState(): boolean[] {
     const pad = standardPad();
     if (!pad) return [];
     const b = (i: number) => !!pad.buttons[i]?.pressed;
     const x = pad.axes[0] ?? 0, y = pad.axes[1] ?? 0;
-    return [b(12) || y < -0.6, b(13) || y > 0.6, b(14) || x < -0.6, b(15) || x > 0.6, b(0), b(1), b(9)];
+    return [b(12) || y < -0.6, b(13) || y > 0.6, b(14) || x < -0.6, b(15) || x > 0.6, b(0), b(1), b(9), b(4), b(5)];
   }
   private poll = (now: number): void => {
     this.frame = 0;
@@ -422,7 +543,9 @@ export class Menus {
       } else this.step(way);
     }
     const a = pressed(4), b = pressed(5), start = pressed(6);
+    const bumper = pressed(8) ? 1 : pressed(7) ? -1 : 0;
     this.pad = pad;
+    if (bumper) this.turnTab(bumper);
     if (a) {
       if (focus && this.layer.contains(focus)) focus.click();
       else this.step(1);

@@ -2,7 +2,7 @@
  * The Bronze Harpy: a marsh bird of verdigris and copper whose every feather is a blade. Not on the rig: it has
  * its own bones. Silhouette: two vast saw-toothed wings.
  */
-import { Object3D, Vector3 } from 'three';
+import { MathUtils, Object3D, Vector3 } from 'three';
 import { atlas, Body } from './body';
 import type { Builder, Rect, Skin, V3 } from './build';
 import { lerp3 } from './parts';
@@ -156,19 +156,25 @@ export function crane(): Body {
     body.bone(outer).add(tip);
     if (x < 0) { body.tip.position.copy(tip.position); body.bone(outer).add(body.tip); body.base.position.set(0, 0.02, 0); body.bone(outer).add(body.base); }
   }
-  body.extra = ({ time, dt, state, stateTime, anim, windup, active, speed, reduced }) => {
+  body.ownPosture = true;
+  body.extra = ({ time, dt, state, k, stateTime, anim, windup, active, speed, reduced }) => {
     const core = body.bone(b);
     const dead = state === 'dying', still = state === 'held';
     const down = state === 'toppled';
     if (still) return;
-    const rate = dead || down ? 3 : state === 'strike' ? 11 : 5 + Math.min(3, speed);
+    core.rotation.y = body.bone('head').rotation.z = body.bone('neck').rotation.z = 0;
+    for (const name of ['wingL', 'wingR']) body.bone(name).rotation.x = 0;
+    if (state === 'reeling' || down) {
+      broken(stateTime, stateTime / (k || 1), time, dt, down);
+      return;
+    }
+    const rate = dead ? 3 : state === 'strike' ? 11 : 5 + Math.min(3, speed);
     const beat = Math.sin(time * rate);
     let lift = beat * 0.42, pitch = Math.min(0.3, speed * 0.05), neckX = 0, raise = 0;
     if (windup >= 0) { lift = 0.55 + windup * 0.45; neckX = -0.5 * windup; raise = windup * 0.15; pitch = -0.35 * windup; }
     else if (active) { lift = anim === 'shoot' || anim === 'throw' ? -0.75 : 0.5; neckX = 0.5; pitch = anim === 'leap' || anim === 'charge' || anim === 'thrust' ? 0.75 : 0.2; }
-    if (state === 'reeling') { lift = 0.1 + Math.sin(time * 23) * 0.12; neckX = 0.8; pitch = 0.25; }
     if (state === 'hurt') pitch = -0.4;
-    const fallen = down ? Math.min(1, stateTime * 3) : dead ? Math.min(1, stateTime * 2) : 0;
+    const fallen = dead ? Math.min(1, stateTime * 2) : 0;
     const ease = 1 - Math.exp(-18 * dt);
     core.position.y = y + raise + (reduced ? 0 : Math.sin(time * rate - 1) * -0.04) - fallen * (y - 0.14);
     core.rotation.x += (pitch - core.rotation.x) * ease;
@@ -185,5 +191,47 @@ export function crane(): Body {
     body.bone('tail').rotation.x = beat * 0.1;
     body.bone(legs).rotation.x = fallen * -1.5;
   };
+  /**
+   * Posture gone: it tumbles out of the air, hits, and sprawls with its wings on the stones; knocked down it lies
+   * flat, neck stretched out. Either way it beats itself back up at the end.
+   */
+  function broken(t: number, length: number, time: number, dt: number, flat: boolean): void {
+    const core = body.bone(b), neck = body.bone('neck'), head = body.bone('head');
+    const fall = Math.min(1, t / (flat ? 0.22 : 0.4));
+    const since = Math.max(0, t - (flat ? 0.22 : 0.4));
+    // The landing rings through it and dies away.
+    const jar = fall < 1 ? 0 : Math.exp(-since * 6) * Math.cos(since * 17);
+    const left = Number.isFinite(length) ? length - t : 9;
+    const rise = MathUtils.smoothstep((flat ? 0.8 : 1.1) - left, 0, flat ? 0.8 : 1.1);
+    const tumble = flat ? 0 : (1 - fall) * Math.min(1, t * 20);
+    // Now and then a wing scrabbles for lift and gives up.
+    const flail = Math.pow(Math.max(0, Math.sin(t * (flat ? 2.1 : 3.3))), 6) * (1 - rise) * (fall < 1 ? 0 : 1);
+    const beat = Math.sin(time * 14) * rise;
+    const rest = flat ? 0.19 : 0.29;
+    const breath = Math.sin(time * (flat ? 3.5 : 6)) * (1 - rise);
+    core.position.y = y + (rest - y) * fall * fall + Math.abs(jar) * 0.13 + breath * 0.012 + rise * (y - rest);
+    const ease = 1 - Math.exp(-22 * dt);
+    core.rotation.x += ((flat ? 0.12 : -0.22) * (1 - rise) - tumble * 0.9 + jar * 0.3 - core.rotation.x) * ease;
+    core.rotation.z = ((flat ? 0.34 : 0.17 + Math.sin(t * 2.2) * 0.12) * fall + Math.sin(t * 13) * 0.7 * tumble + jar * 0.2) * (1 - rise);
+    core.rotation.y = Math.sin(t * 9) * 0.5 * tumble;
+    for (const x of [1, -1]) {
+      const name = x > 0 ? 'wingL' : 'wingR';
+      const inner = body.bone(name), outer = body.bone(`${name}2`);
+      // One wing lies worse than the other.
+      const lie = flat ? -0.34 : x > 0 ? -0.22 : -0.42;
+      const flap = fall < 1 ? 1.15 - (x > 0 ? 0 : 0.5) * fall : (lie + jar * 0.75 + (x > 0 ? flail * 0.6 : 0)) * (1 - rise) + (0.25 + beat * 0.75) * rise;
+      inner.rotation.z += (x * flap - inner.rotation.z) * ease;
+      outer.rotation.z += (x * (flap * 0.4 + (flat ? -0.1 : 0.12) * (1 - rise) - jar * 0.5 + Math.cos(time * 14) * 0.25 * rise) - outer.rotation.z) * ease;
+      // Feathers that hang in flight lie out behind on the ground.
+      inner.rotation.x = 0.75 * fall * (1 - rise);
+    }
+    const droop = flat ? 1.22 : 0.65 + Math.sin(t * 2.6) * 0.28;
+    neck.rotation.x += ((fall < 1 ? -0.5 : droop + jar * 0.45) * (1 - rise) - neck.rotation.x) * (flat ? ease : 1 - Math.exp(-12 * dt));
+    neck.rotation.z = (flat ? 0.1 : Math.sin(t * 2.6 - 1) * 0.3) * fall * (1 - rise);
+    head.rotation.x = (flat ? -0.55 : 0.3 + jar * 0.4) * fall * (1 - rise);
+    head.rotation.z = (flat ? 0.3 + breath * 0.05 : Math.sin(t * 2.6 - 2) * 0.45) * fall * (1 - rise);
+    body.bone('tail').rotation.x = (-0.3 * fall + jar * 0.6) * (1 - rise);
+    body.bone('legs').rotation.x = -1.2 * fall * (1 - rise);
+  }
   return body.finish(map);
 }

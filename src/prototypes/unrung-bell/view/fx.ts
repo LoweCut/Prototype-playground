@@ -3,10 +3,14 @@
  * bodies through instanced pairs, so the whole lot stays under 20 draw calls and allocates nothing per frame.
  */
 import * as THREE from 'three';
+import { SPARK, SPIRIT } from '../sim/tuning';
 import { hullLine } from './ink';
 import type { AreaId, FoeView, GameEvent, GameView, HazardView, ShotView, ViewPart } from '../types';
 import { Pool, type Particle } from './fx/particles';
-import { bladeGeometry, ghostGeometry, lanceGeometry, Solid } from './fx/solids';
+import {
+  arrowGeometry, bladeGeometry, bowGhostGeometry, gaolerGhostGeometry, ghostGeometry, hammerGhostGeometry, hookGeometry, lanceGeometry,
+  linkGeometry, slagGeometry, Solid, wheelGeometry,
+} from './fx/solids';
 import { Layer, MODE, paintAtlas, TILE } from './fx/sprites';
 
 export interface FxTargets { heroTip(out: THREE.Vector3): void; heroMuzzle(out: THREE.Vector3): void }
@@ -17,6 +21,14 @@ const AMBER = colour('#ffb020'), EMBER = colour('#ff6412'), BRONZE = colour('#e8
 const STEEL = colour('#a89484'), DULL = colour('#6e5648'), STONE = colour('#8a93a8'), LAUREL = colour('#a8d838'), AMBROSIA = colour('#ffd23c');
 const SMOKE = colour('#34203e'), ASH = colour('#6c4a6e'), PALE_ASH = colour('#c4a8d8'), SCORCH = colour('#140b12'), SOUL = colour('#8a48ff');
 const GHOST = colour('#8456e0'), PINK = colour('#ff8a94');
+/** A shield's glance: cold steel, well clear of the parry's white-gold and the needles' cyan. */
+const BLOCK = colour('#6f8fd8'), IRON = colour('#7c8f9c'), VERDIGRIS = colour('#3fc89a'), MARBLE = colour('#fff0d4');
+/** How long each summons stands. */
+const SUMMONS = { gaoler: 1.3, smith: 1.25, huntress: 1.1 };
+type Summons = keyof typeof SUMMONS;
+const KINDS = Object.keys(SUMMONS) as Summons[];
+/** Seconds into each summons that its blow is struck; the sim's `blast` or first arrow comes then. */
+const HAUL = SPIRIT.gaoler.at, FALL = SPIRIT.smith.at, LOOSE = SPIRIT.huntress.at;
 
 /** What the ground throws up, what a shockwave is made of and how water rings, in each region. */
 const DUST: Record<AreaId, THREE.Color> = { grove: colour('#4a9a80'), stairs: colour('#a04a30'), temple: colour('#a8cfa0'), lake: colour('#7a4a86') };
@@ -50,11 +62,26 @@ export class Fx implements ViewPart {
   private feather: Solid;
   private bead: Solid;
   private disc: Solid;
+  private arrow: Solid;
+  private spectre: Solid;
+  private hook: Solid;
+  private slag: Solid;
+  private wheel: Solid;
+  private link: Solid;
   private solids: Solid[];
 
   private wave: THREE.InstancedMesh<THREE.CylinderGeometry, THREE.ShaderMaterial>;
   private ghost: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private ghostInk: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly phantoms: Record<Summons, Phantom>;
+  private summons = { kind: 'gaoler' as Summons, t: 9, x: 0, y: 0, z: 0, yaw: 0, struck: false };
+  /** Where the thrown wheel has just been, newest first. */
+  private readonly wake = { id: -1, n: 0, at: Array.from({ length: 9 }, () => new THREE.Vector3()) };
+  private readonly eye = new THREE.Vector3(0, 8, -8);
+  /** Foes the gaoler's chains have hold of while he stands. */
+  private readonly hauled = { n: 0, id: new Int32Array(12) };
+  /** Foes her shots have marked (the spark), and until when; mirrors the sim, which the view can't ask. */
+  private readonly marked = new Map<number, number>();
   private rush = { t: 9, x: 0, y: 0, z: 0, yaw: 0, slashes: 0 };
   private threadFor = 0;
   private threadTo = new THREE.Vector3();
@@ -73,6 +100,7 @@ export class Fx implements ViewPart {
   private now = 0;
   private dt = 0;
   private side = 1;
+  private look = new THREE.Quaternion();
 
   constructor() {
     const gem = (x: number, y: number, z: number) => new THREE.OctahedronGeometry(1, 0).scale(x, y, z);
@@ -84,7 +112,15 @@ export class Fx implements ViewPart {
     this.feather = new Solid(bladeGeometry(1), bladeGeometry(1.28), 64);
     this.bead = new Solid(new THREE.IcosahedronGeometry(1, 0), new THREE.IcosahedronGeometry(1.5, 0), 64);
     this.disc = new Solid(new THREE.TorusGeometry(1, 0.13, 4, 8), new THREE.TorusGeometry(1, 0.27, 4, 8), 24);
-    this.solids = [this.needle, this.shell, this.line, this.ember, this.feather, this.bead, this.disc];
+    this.arrow = new Solid(arrowGeometry(), arrowGeometry(0.035), 24);
+    this.spectre = new Solid(arrowGeometry(0, true), arrowGeometry(0.035, true), 24);
+    this.hook = new Solid(hookGeometry(), hookGeometry(0.05), 4);
+    this.slag = new Solid(slagGeometry(), slagGeometry(0.06), 16);
+    this.wheel = new Solid(wheelGeometry(), wheelGeometry(0.04), 4);
+    this.link = new Solid(linkGeometry(), linkGeometry(0.024), 260);
+    this.phantoms = { gaoler: phantomMesh(gaolerGhostGeometry()), smith: phantomMesh(hammerGhostGeometry()), huntress: phantomMesh(bowGhostGeometry()) };
+    for (const p of Object.values(this.phantoms)) this.group.add(p.ink, p.mesh);
+    this.solids = [this.needle, this.shell, this.line, this.ember, this.feather, this.bead, this.disc, this.arrow, this.spectre, this.hook, this.slag, this.wheel, this.link];
     for (const s of this.solids) this.group.add(s.core, s.rim);
 
     const waveMaterial = new THREE.ShaderMaterial({
@@ -145,7 +181,8 @@ void main() {
     this.view = view;
     this.dt = dt;
     this.now = time;
-    void camera;
+    if (camera) this.eye.setFromMatrixPosition(camera.matrixWorld);
+    if (camera) this.look.copy(camera.quaternion);
     this.soft.clear();
     this.sharp.clear();
     for (const s of this.solids) s.clear();
@@ -157,6 +194,7 @@ void main() {
     this.shots(view);
     this.threadLine(dt);
     this.spirit(dt);
+    this.summoned(dt);
     this.afterBoss(dt);
     this.dust.update(dt, this.soft, hero.x, hero.y + 0.8, hero.z);
     this.bright.update(dt, this.sharp, hero.x, hero.y + 0.8, hero.z);
@@ -178,6 +216,7 @@ void main() {
     }
     this.ghostInk.material.dispose();
     this.ghostInk.dispose();
+    for (const p of Object.values(this.phantoms)) p.dispose();
     this.group.clear();
   }
 
@@ -195,7 +234,7 @@ void main() {
   }
 
   private shots(view: GameView): void {
-    let thread = false;
+    let thread = false, wheel = false;
     for (const s of view.shots) {
       const { x, y, z } = s.pos;
       const speed = Math.hypot(s.vel.x, s.vel.y, s.vel.z) || 1;
@@ -220,11 +259,24 @@ void main() {
         this.muzzle(this.tip);
         this.stretchLine(this.tip, x, y, z);
         this.sharp.add(x, y, z, 0.42, 0.42, this.now * 12, TILE.star, MODE.face, QI, 1);
-      } else {
-        this.foeShot(s, x, y, z, ours, speed);
-      }
+      } else if (s.kind === 'arrow') this.arrowShot(s, x, y, z, speed);
+      else if (s.kind === 'hook') this.hookShot(s, x, y, z, speed);
+      else if (s.kind === 'slag') this.slagShot(s, x, y, z, speed);
+      else if (s.kind === 'wheel') { wheel = true; this.wheelShot(s, x, y, z); }
+      else this.foeShot(s, x, y, z, ours, speed);
     }
     if (thread) this.threadFor = 0;
+    if (!wheel && this.wake.id >= 0) this.caught(view);
+  }
+
+  /** The wheel is simply gone when her hand takes it: a small glint says where it went. */
+  private caught(view: GameView): void {
+    this.wake.id = -1;
+    const last = this.wake.at[0]!, h = view.hero.pos;
+    if (Math.hypot(last.x - h.x, last.z - h.z) > 2.5) return;
+    this.muzzle(this.tip);
+    this.flash(this.tip.x, this.tip.y, this.tip.z, 0.8, BRASS, TILE.star, 0.14);
+    this.ring(this.tip.x, this.tip.y, this.tip.z, 0.9, 0.2, 0.18, VIOLET, MODE.face, 0.14);
   }
 
   private foeShot(s: ShotView, x: number, y: number, z: number, ours: boolean, speed: number): void {
@@ -261,6 +313,119 @@ void main() {
     }
     const l = Math.min(1.6, speed * 0.09);
     this.sharp.add(x - this.dir.x * l * 0.6, y - this.dir.y * l * 0.6, z - this.dir.z * l * 0.6, l, r * 1.1, 1, TILE.streak, MODE.stretch, s.fury && !ours ? FURY : tone, 0.75, this.dir.x * l, this.dir.y * l, this.dir.z * l);
+  }
+
+  private arrowShot(s: ShotView, x: number, y: number, z: number, speed: number): void {
+    const d = this.dir, back = s.returned, spirit = s.side === 'hero' && !back;
+    const tone = back ? GOLD : s.fury ? FURY : spirit ? SOUL : BRASS;
+    this.body(spirit ? this.spectre : this.arrow, s, spirit ? 0.85 : 1.15, this.now * 6 + s.id, back ? GOLD : WHITE, s.fury && !spirit ? FURY : INK);
+    const l = Math.min(3.2, speed * 0.14);
+    this.sharp.add(x - d.x * (l * 0.5 + 0.4), y - d.y * (l * 0.5 + 0.4), z - d.z * (l * 0.5 + 0.4), l, spirit ? 0.16 : 0.26, 1, TILE.streak, MODE.stretch, tone, 0.9, d.x * l, d.y * l, d.z * l);
+    if (spirit) return;
+    // Head on an arrow is a dot: a turning gold cross at its point is what gets read across the meadow.
+    const beat = 1 + 0.18 * Math.sin(this.now * 26 + s.id);
+    this.sharp.add(x + d.x * 0.7, y + d.y * 0.7, z + d.z * 0.7, 0.72 * beat, 0.72 * beat, this.now * 4, TILE.star, MODE.face, tone, 1);
+    if (back) this.sharp.add(x, y, z, 1.1, 1.1, 0.12, TILE.ring, MODE.face, GOLD, 0.9);
+    if (this.beat(22)) {
+      const p = this.bright.spawn(x - d.x * 0.6, y - d.y * 0.6, z - d.z * 0.6, TILE.diamond, back ? GOLD : MARBLE, 0.1, 0.28);
+      p.to = 0.01; p.vy = rand(-0.4, 0.4); p.vx = rand(-0.4, 0.4); p.vz = rand(-0.4, 0.4);
+    }
+  }
+
+  private hookShot(s: ShotView, x: number, y: number, z: number, speed: number): void {
+    const d = this.dir;
+    this.body(this.hook, s, 1.55, this.now * 9 + s.id, s.returned ? GOLD : WHITE, s.fury ? FURY : INK);
+    // The chain runs home to the gaoler's fist; with no gaoler to be found it drags out behind.
+    let owner: FoeView | undefined, near = 1e9;
+    for (const f of this.view!.foes) {
+      if (f.kind !== 'gaoler' || f.state === 'dead') continue;
+      const gap = Math.hypot(f.pos.x - x, f.pos.z - z);
+      if (gap < near) { near = gap; owner = f; }
+    }
+    if (owner) this.tip.set(owner.pos.x - Math.cos(owner.yaw) * 0.8 + Math.sin(owner.yaw) * 0.4, owner.pos.y + owner.height * 0.55, owner.pos.z + Math.sin(owner.yaw) * 0.8 + Math.cos(owner.yaw) * 0.4);
+    else this.tip.set(x - d.x * 3.5, y - d.y * 3.5 - 0.5, z - d.z * 3.5);
+    this.chain(this.tip.x, this.tip.y, this.tip.z, x - d.x * 0.4, y - d.y * 0.4, z - d.z * 0.4, 0.35, 1, s.returned ? BRASS : IRON, INK, this.view!.level.height(x, z) + 0.08);
+    const l = Math.min(2.2, speed * 0.1);
+    for (const side of [0.3, -0.3]) this.sharp.add(x - d.x * l * 0.7 - d.z * side, y + side * 0.4, z - d.z * l * 0.7 + d.x * side, l, 0.12, 1, TILE.streak, MODE.stretch, s.returned ? GOLD : VERDIGRIS, 0.85, d.x * l, d.y * l, d.z * l);
+    if (s.fury || s.returned) this.sharp.add(x, y, z, 1.5, 1.5, 0.13, TILE.ring, MODE.face, s.returned ? GOLD : FURY, 0.95);
+    if (this.beat(20)) {
+      const p = this.dust.spawn(x - d.x * 0.3, y, z - d.z * 0.3, TILE.diamond, VERDIGRIS, 0.09, 0.45);
+      p.gravity = 8; p.vx = rand(-0.6, 0.6); p.vz = rand(-0.6, 0.6); p.floor = this.view!.level.height(x, z) + 0.05;
+    }
+  }
+
+  /** A sagging run of links from one point to another; `grow` 0-1 is how much of it there is yet. */
+  private chain(ax: number, ay: number, az: number, bx: number, by: number, bz: number, sag: number, grow: number, core: THREE.Color, rim: THREE.Color, floor: number): void {
+    const long = Math.hypot(bx - ax, by - ay, bz - az);
+    const n = Math.min(70, Math.max(2, Math.round(long / 0.21)));
+    let px = ax, py = ay, pz = az;
+    for (let i = 1; i <= n * grow; i++) {
+      const t = i / n;
+      const qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
+      const qy = Math.max(floor, ay + (by - ay) * t - Math.sin(t * Math.PI) * sag);
+      this.linkAt(px, py, pz, qx, qy, qz, i, 1, core, rim);
+      px = qx; py = qy; pz = qz;
+    }
+  }
+
+  private linkAt(ax: number, ay: number, az: number, bx: number, by: number, bz: number, i: number, size: number, core: THREE.Color, rim: THREE.Color): void {
+    this.at.set(bx - ax, by - ay, bz - az);
+    const l = this.at.length() || 1;
+    this.quat.setFromUnitVectors(this.forward, this.at.divideScalar(l));
+    this.spinQuat.setFromAxisAngle(this.forward, i % 2 ? Math.PI / 2 : 0);
+    this.quat.multiply(this.spinQuat);
+    this.matrix.compose(this.at.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), this.quat, this.scale.setScalar(size));
+    this.link.add(this.matrix, core, rim);
+  }
+
+  private slagShot(s: ShotView, x: number, y: number, z: number, speed: number): void {
+    const d = this.dir, r = Math.max(0.32, s.radius * 1.4);
+    this.quat.setFromAxisAngle(this.at.set(0.6, 0.64, 0.48).normalize(), this.now * 5 + s.id);
+    this.matrix.compose(this.at.set(x, y, z), this.quat, this.scale.setScalar(r / 0.3));
+    this.slag.add(this.matrix, s.returned ? GOLD : WHITE, s.fury ? FURY : s.returned ? INK : CRIMSON);
+    const lick = 1 + 0.16 * Math.sin(this.now * 29 + s.id);
+    this.tongue(x, y, z, r * 4 * lick, r * 2.3, s.returned ? GOLD : s.fury ? FURY : EMBER);
+    this.sharp.add(x, y, z, r * 3, r * 3, this.now * 4 + s.id, TILE.burst, MODE.face, s.returned ? GOLD : EMBER, 0.45);
+    if (this.beat(24)) {
+      // It drips as it goes, and the drops lie burning.
+      const p = this.bright.spawn(x + rand(-r, r) * 0.6, y - r * 0.5, z + rand(-r, r) * 0.6, TILE.flame, Math.random() < 0.5 ? EMBER : AMBER, rand(0.2, 0.34), 0.7);
+      p.tall = 1.3; p.gravity = 9; p.vx = d.x * speed * 0.15; p.vz = d.z * speed * 0.15; p.floor = this.view!.level.height(x, z) + 0.08; p.hold = 0.6; p.to = 0.08;
+      const smoke = this.dust.spawn(x - d.x * r, y + r * 0.4, z - d.z * r, TILE.puff, SMOKE, r * 0.7, 0.7);
+      smoke.to = r * 1.8; smoke.vy = 0.5; smoke.alpha = 0.75; smoke.hold = 0.2;
+    }
+  }
+
+  /** The wheel leans its face to the eye, so it is the same wheel going out, turning, and coming home. */
+  private wheelShot(s: ShotView, x: number, y: number, z: number): void {
+    const w = this.wake;
+    if (w.id !== s.id) { w.id = s.id; w.n = 0; }
+    // Lingering on its teeth: the ground it is chewing is ringed.
+    if (s.charge > 0.5) this.sharp.add(x, this.view!.level.height(x, z) + 0.07, z, 2.2, 2.2, 0.08, TILE.ring, MODE.ground, VIOLET, 0.9);
+    if (this.dt > 0) {
+      const last = w.at.pop()!;
+      w.at.unshift(last.set(x, y, z));
+      w.n = Math.min(w.at.length, w.n + 1);
+    }
+    for (let i = 1; i < w.n - 1; i++) {
+      const a = w.at[i]!, b = w.at[i + 1]!, k = 1 - i / w.n;
+      const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+      if (dx * dx + dy * dy + dz * dz < 0.01) continue;
+      this.sharp.add((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 0.7 * k, -1, TILE.streak, MODE.stretch, VIOLET, 0.85 * k, dx * 2.4, dy * 2.4, dz * 2.4);
+    }
+    this.at.subVectors(this.eye, s.pos).normalize();
+    this.at.y += 0.9;
+    this.quat.setFromUnitVectors(this.forward, this.at.normalize());
+    this.spinQuat.setFromAxisAngle(this.forward, -this.now * 17);
+    this.quat.multiply(this.spinQuat);
+    this.matrix.compose(this.at.set(x, y, z), this.quat, this.scale.setScalar(1.15));
+    this.wheel.add(this.matrix, WHITE, INK);
+    // Its rim leaves two cuts chasing each other round: violet outside, gold in. Set back behind it so the teeth stay in front.
+    this.at.subVectors(this.eye, s.pos).setLength(-1.15).add(s.pos);
+    for (let i = 0; i < 2; i++) {
+      const turn = -this.now * 13 + i * Math.PI;
+      this.sharp.add(this.at.x, this.at.y, this.at.z, 2.15, 2.15, turn, TILE.slash, MODE.face, VIOLET, 0.95);
+      this.sharp.add(this.at.x, this.at.y, this.at.z, 1.75, 1.75, turn + 1.5, TILE.slash, MODE.face, AMBER, 0.7);
+    }
   }
 
   private tongue(x: number, y: number, z: number, long: number, wide: number, color: THREE.Color): void {
@@ -338,9 +503,11 @@ void main() {
     const { x, z } = h.pos, r = h.radius;
     const fade = h.k > 0.8 ? (1 - h.k) / 0.2 : 1;
     const fire = h.kind === 'fire';
+    // Hers (the smith's leavings) burns violet and gold, so nobody steps round it.
+    const mine = h.mine === true;
     this.soft.add(x, y, z, r * 2.15, r * 2.15, seeded(h.id) * 6, TILE.splat, MODE.ground, fire ? SCORCH : SMOKE, 0.75 * fade);
     // The true edge, drawn hard.
-    this.sharp.add(x, y + 0.02, z, r * 2, r * 2, Math.min(0.2, 0.14 / Math.max(r, 0.6)), TILE.ring, MODE.ground, fire ? EMBER : PALE_ASH, 0.95 * fade);
+    this.sharp.add(x, y + 0.02, z, r * 2, r * 2, Math.min(0.2, 0.14 / Math.max(r, 0.6)), TILE.ring, MODE.ground, mine ? VIOLET : fire ? EMBER : PALE_ASH, 0.95 * fade);
     const n = Math.min(40, Math.round(5 + r * r * 5));
     for (let i = 0; i < n; i++) {
       const seed = h.id * 31 + i;
@@ -348,7 +515,7 @@ void main() {
       if (fire) {
         const flick = (this.now * (1.6 + seeded(seed + 1)) + seeded(seed + 2)) % 1;
         const tall = (0.42 + seeded(seed + 3) * 0.5) * (1 - flick * 0.6) * fade;
-        this.sharp.add(x + Math.sin(a) * d, y + tall * 0.5 + flick * 0.25, z + Math.cos(a) * d, tall * 0.75, tall, Math.sin(this.now * 11 + i) * 0.2, TILE.flame, MODE.upright, flick < 0.2 ? AMBER : flick < 0.65 ? EMBER : CRIMSON, 1);
+        this.sharp.add(x + Math.sin(a) * d, y + tall * 0.5 + flick * 0.25, z + Math.cos(a) * d, tall * 0.75, tall, Math.sin(this.now * 11 + i) * 0.2, TILE.flame, MODE.upright, flick < 0.2 ? (mine ? AMBROSIA : AMBER) : flick < 0.65 ? (mine ? VIOLET : EMBER) : mine ? SOUL : CRIMSON, 1);
       } else {
         const swirl = a + this.now * (0.6 + seeded(seed + 1));
         const lift = (this.now * 0.3 + seeded(seed + 2)) % 1;
@@ -360,15 +527,80 @@ void main() {
   /** Reeling shimmer and the hold-still seal. */
   private foeStates(view: GameView): void {
     for (const f of view.foes) {
-      if (f.state === 'held') this.seal(f);
-      else if (f.state === 'reeling') {
-        for (let i = 0; i < 6; i++) {
-          const a = this.now * 3.2 + (i * Math.PI) / 3, r = f.radius + 0.3;
-          this.sharp.add(f.pos.x + Math.sin(a) * r, f.pos.y + f.height * (0.72 + 0.14 * Math.sin(a * 2 + i)), f.pos.z + Math.cos(a) * r, 0.22, 0.22, a, i % 2 ? TILE.star : TILE.shard, MODE.face, i % 2 ? WHITE : BRASS, 1);
+      const until = this.marked.get(f.id);
+      if (until !== undefined) {
+        const left = until - view.time;
+        // More left than a mark lasts means a new game has wound the clock back.
+        if (left <= 0 || left > SPARK.huntersmark.time || f.state === 'dead' || f.state === 'dying') this.marked.delete(f.id);
+        else {
+          // The hunter's mark: two laurel leaves in a V over the head, hers in colour, fading as it runs out.
+          const ex = this.eye.x - f.pos.x, ez = this.eye.z - f.pos.z, l = Math.hypot(ex, ez) || 1;
+          for (const s of [1, -1]) this.sharp.add(f.pos.x + (ez / l) * s * 0.13, f.pos.y + f.height + 0.3, f.pos.z - (ex / l) * s * 0.13, 0.19, 0.36, -s * 0.6, TILE.leaf, MODE.face, VIOLET, Math.min(1, left));
         }
-        this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, f.radius * 4, f.radius * 4, 0.12, TILE.ring, MODE.ground, WHITE, 0.85);
+      }
+      if (f.state === 'held') this.seal(f);
+      else if (f.state === 'reeling') this.broken(f);
+      else if (f.state === 'toppled' && f.fatal) {
+        // A ring closing on the body, again and again: come and finish it.
+        const u = (this.now * 1.1) % 1, size = (f.radius + 0.35) * 2 * (1.75 - u * 0.75);
+        this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, size, size, 0.07, TILE.ring, MODE.ground, BRASS, Math.min(1, u * 3) * 0.85);
       }
     }
+  }
+
+  /** While posture is gone: splinters of the bar circling over the head, low enough to read and never across the body. */
+  private broken(f: FoeView): void {
+    // They race and draw in as it gets its guard back.
+    const closing = Math.max(0, 1 - (f.length - f.time) / 1.2);
+    const spin = this.now * 2.4 + closing * closing * 8;
+    const r = (f.radius * 0.6 + 0.2) * (1 - closing * 0.5), y = f.pos.y + f.height * 1.06;
+    for (let i = 0; i < 4; i++) {
+      const a = spin + (i * Math.PI) / 2;
+      this.sharp.add(f.pos.x + Math.sin(a) * r, y + Math.sin(a * 2) * 0.05, f.pos.z + Math.cos(a) * r, 0.2, 0.2, a * 2, i % 2 ? TILE.shard : TILE.diamond, MODE.face, i % 2 ? WHITE : BRASS, 1);
+    }
+    const size = (f.radius + 0.35) * 2;
+    this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, size, size, 0.05, TILE.ring, MODE.ground, WHITE, 0.6 * (1 - closing * 0.6));
+  }
+
+  /** The posture bar bursts: a ring round the chest cracks into gold and white, with ink speed lines. All of it outside the body. */
+  private shatter(e: Extract<GameEvent, { type: 'reel' }>, view: GameView): void {
+    const f = view.foes.find((o) => o.id === e.foe);
+    const height = f?.height ?? 1.8, r = Math.max((f?.radius ?? 0.5) + 0.3, height * 0.42);
+    const { x, z } = e.at, y = e.at.y + height * 0.6;
+    const right = this.dir.set(1, 0, 0).applyQuaternion(this.look), up = this.at.set(0, 1, 0).applyQuaternion(this.look);
+    const scale = Math.sqrt(height / 1.8);
+    this.ring(x, y, z, r * 1.7, r * 2.7, 0.2, WHITE, MODE.face, 0.045);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + rand(-0.12, 0.12), cos = Math.cos(a), sin = Math.sin(a);
+      const ox = right.x * cos + up.x * sin, oy = right.y * cos + up.y * sin, oz = right.z * cos + up.z * sin;
+      const piece = this.bright.spawn(x + ox * r, y + oy * r, z + oz * r, i % 3 ? TILE.shard : TILE.diamond, i % 2 ? WHITE : BRASS, rand(0.14, 0.3) * scale, rand(0.35, 0.6));
+      const v = rand(2.5, 5.5) * scale;
+      piece.vx = ox * v; piece.vy = oy * v; piece.vz = oz * v; piece.drag = 5; piece.gravity = 5; piece.spin = rand(-12, 12); piece.hold = 0.55;
+      if (i % 3 === 2) continue;
+      const line = this.bright.spawn(x + ox * r * 1.75, y + oy * r * 1.75, z + oz * r * 1.75, TILE.streak, i % 2 ? INK : WHITE, 0.34 * scale, rand(0.1, 0.18));
+      const fast = rand(6, 9) * scale;
+      line.mode = MODE.stretch; line.tall = 0.3; line.rot = 1; line.stretch = 0.09; line.drag = 4; line.hold = 0.5;
+      line.vx = ox * fast; line.vy = oy * fast; line.vz = oz * fast;
+    }
+  }
+
+  /** Down on one knee, then the other: dust and a crack where each lands, when it lands. */
+  private fallen(e: Extract<GameEvent, { type: 'topple' }>, view: GameView): void {
+    const f = view.foes.find((o) => o.id === e.foe);
+    const height = f?.height ?? 1.8, yaw = f?.yaw ?? 0;
+    const { x, z } = e.at, y = view.level.height(x, z);
+    const scale = Math.sqrt(height / 1.8), tone = DUST[view.area];
+    for (const [delay, side, n] of [[0.32, -1, 7], [0.57, 1, 12]] as const) {
+      const kx = x + Math.cos(yaw) * side * height * 0.08, kz = z - Math.sin(yaw) * side * height * 0.08;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3), v = rand(1.6, 3.6) * scale;
+        const p = this.dust.spawn(kx + Math.sin(a) * 0.2, y + 0.12, kz + Math.cos(a) * 0.2, TILE.puff, tone, rand(0.2, 0.36) * scale, rand(0.3, 0.55));
+        p.to = p.from * 1.9; p.vx = Math.sin(a) * v; p.vz = Math.cos(a) * v; p.vy = rand(0.2, 0.7); p.drag = 4; p.alpha = 0.85; p.hold = 0.2; p.rot = rand(-0.5, 0.5); p.delay = delay;
+      }
+      this.ring(kx, y + 0.08, kz, 0.3, height * (side > 0 ? 1.6 : 0.8), 0.3, side > 0 ? BRASS : WHITE, MODE.ground, 0.06, delay);
+    }
+    const crack = this.marks.spawn(x, y + 0.045, z, TILE.crack, SCORCH, height * 0.95, 12);
+    crack.mode = MODE.ground; crack.rot = rand(0, 6.3); crack.alpha = 0.8; crack.hold = 0.7; crack.delay = 0.57;
   }
 
   private seal(f: FoeView): void {
@@ -406,6 +638,123 @@ void main() {
       p.rot = [-0.5, 3.6, 0.1][r.slashes]!; p.hold = 0.1;
       r.slashes++;
     }
+  }
+
+  /** The three later summons: one great inked shape each, and what it does to the ground. */
+  private summoned(dt: number): void {
+    const m = this.summons;
+    for (const kind of KINDS) this.phantoms[kind].mesh.visible = this.phantoms[kind].ink.visible = false;
+    const life = SUMMONS[m.kind];
+    if (m.t >= life) return;
+    m.t += dt;
+    const t = Math.min(life, m.t), sin = Math.sin(m.yaw), cos = Math.cos(m.yaw);
+    const { mesh, ink } = this.phantoms[m.kind];
+    mesh.visible = ink.visible = true;
+    mesh.material.opacity = 0.82 * Math.min(1, t / 0.08) * Math.min(1, (life - t) / 0.3);
+    ink.visible = mesh.material.opacity > 0.4;
+    const out = 1 - (1 - Math.min(1, t / 0.22)) ** 3;
+    if (m.kind === 'gaoler') {
+      // He rises out of the floor beyond the fight, facing her, and hauls: ahead, or he'd stand between her and the eye.
+      mesh.position.set(m.x + sin * 4.6, m.y - 2.2 + out * 2.2, m.z + cos * 4.6);
+      mesh.rotation.set(Math.sin(Math.min(1, t / 0.6) * Math.PI) * -0.18, m.yaw + Math.PI, 0, 'YXZ');
+      mesh.scale.setScalar(1.05);
+      mesh.material.opacity *= 0.72;
+      const up = out * (t > life - 0.3 ? (life - t) / 0.3 : 1);
+      for (let k = 0; k < 10; k++) {
+        const a = m.yaw + (k / 10) * Math.PI * 2 + 0.3, r = k % 2 ? 6.2 : 3.4;
+        const bx = m.x + Math.sin(a) * r, bz = m.z + Math.cos(a) * r, floor = this.view!.level.height(bx, bz);
+        // Each shoots up, then lashes in towards her as he hauls.
+        const lash = Math.max(0, Math.min(1, (t - HAUL) / 0.16));
+        const n = 14, grow = Math.min(1, up * 1.1);
+        let px = bx, py = floor, pz = bz;
+        for (let i = 1; i <= n * grow; i++) {
+          const u = i / n, lean = u * u * (0.5 + lash * 1.6), wave = Math.sin(u * 7 - t * 16 + k) * 0.22 * u;
+          const qx = bx - Math.sin(a) * lean + Math.cos(a) * wave, qz = bz - Math.cos(a) * lean - Math.sin(a) * wave;
+          const qy = floor + u * (k % 2 ? 2.4 : 2.9) * (1 - lash * u * 0.35);
+          this.linkAt(px, py, pz, qx, qy, qz, i, 1.35, GHOST, INK);
+          if (i === Math.floor(n * grow)) this.sharp.add(qx, qy, qz, 0.6, 0.6, a, TILE.shard, MODE.face, SOUL, 1);
+          px = qx; py = qy; pz = qz;
+        }
+        this.sharp.add(bx, floor + 0.06, bz, 1.1 * up, 1.1 * up, k, TILE.crack, MODE.ground, SOUL, up);
+      }
+      for (let k = 0; k < this.hauled.n; k++) {
+        const f = this.view!.foes.find((o) => o.id === this.hauled.id[k]);
+        if (f) this.chain(m.x, m.y + 1.2, m.z, f.pos.x, f.pos.y + f.height * 0.5, f.pos.z, 0.3 * (1 - out), up, GHOST, INK, m.y + 0.1);
+      }
+    } else if (m.kind === 'smith') {
+      // Hauled back over her head, then brought down on the spot ahead.
+      const k = Math.min(1, t / FALL);
+      const lift = k < 0.6 ? -0.45 - (k / 0.6) * 0.5 : -0.95 + ((k - 0.6) / 0.4) ** 2 * 1.33;
+      // Short enough that its head stays on screen at the top of the swing.
+      mesh.position.set(m.x + sin * 1.4, m.y + 1.05, m.z + cos * 1.4);
+      mesh.rotation.set(lift, m.yaw, 0, 'YXZ');
+      mesh.scale.setScalar(0.72);
+      if (k < 1 && k > 0.6) this.sharp.add(m.x + sin * 3, m.y + 1.6, m.z + cos * 3, 2.4, 2.4, -0.9, TILE.slash, MODE.face, SOUL, (k - 0.6) * 2);
+    } else {
+      // The bow hangs before her, is drawn, and looses seven.
+      const draw = Math.min(1, t / LOOSE), loosed = t >= LOOSE;
+      // Arrows already gone; the string stays drawn until the last.
+      const gone = loosed ? Math.min(SPIRIT.huntress.arrows, 1 + Math.floor((t - LOOSE) / SPIRIT.huntress.every)) : 0;
+      const bx = m.x + sin * 0.9, by = m.y + 2.15, bz = m.z + cos * 0.9;
+      mesh.position.set(bx, by, bz);
+      mesh.rotation.set(0, m.yaw, 0);
+      mesh.scale.setScalar((0.6 + out * 0.55) * (1 + (loosed ? Math.max(0, 0.12 - (t - LOOSE)) : 0)));
+      const size = mesh.scale.x;
+      const pull = gone < SPIRIT.huntress.arrows ? draw * draw * 0.75 : 0;
+      // String: tip to nock to tip.
+      const tz = -0.22 * size, ty = 1.4 * size, nz = (tz / size - pull) * size;
+      for (const s of [1, -1]) {
+        const dz = tz - nz, dy = s * ty;
+        this.sharp.add(bx + sin * (nz + dz / 2), by + dy / 2, bz + cos * (nz + dz / 2), 0, 0.07, -1, TILE.streak, MODE.stretch, MARBLE, mesh.material.opacity, sin * dz * 1.3, dy * 1.3, cos * dz * 1.3);
+      }
+      for (let n = gone; n < SPIRIT.huntress.arrows; n++) {
+        const i = n - 3, spread = i * 0.14 * draw, dx = Math.sin(m.yaw + spread), dz = Math.cos(m.yaw + spread);
+        this.quat.setFromUnitVectors(this.forward, this.at.set(dx, i * i * -0.004, dz).normalize());
+        this.matrix.compose(this.at.set(bx + sin * nz + dx * 0.62, by, bz + cos * nz + dz * 0.62), this.quat, this.scale.setScalar(Math.min(1, t / 0.1)));
+        this.spectre.add(this.matrix, WHITE, INK);
+      }
+      if (loosed && !m.struck) {
+        m.struck = true;
+        this.flash(bx, by, bz, 2, SOUL, TILE.star, 0.18);
+        this.ring(bx, by, bz, 0.4, 3.2, 0.3, GHOST, MODE.face, 0.1);
+      }
+    }
+  }
+
+  /** A spirit's `blast` is its own blow, not an explosion: true if it was one and has been drawn. */
+  private summonsBlow(x: number, z: number, radius: number): boolean {
+    const m = this.summons;
+    if (m.t >= SUMMONS[m.kind] || m.struck || m.kind === 'huntress') return false;
+    if (m.kind === 'gaoler') {
+      if (radius !== SPIRIT.gaoler.radius) return false;
+      const y = this.view!.level.height(x, z);
+      this.ring(x, y + 0.1, z, radius * 2, 1.2, 0.3, GHOST, MODE.ground, 0.09);
+      this.ring(x, y + 0.12, z, 1, radius * 2, 0.45, SOUL, MODE.ground, 0.05);
+      this.flash(x, y + 1.2, z, 2, SOUL, TILE.burst, 0.16);
+      for (let i = 0; i < 24; i++) this.puff(x, y, z, radius * 0.8, (i / 24) * Math.PI * 2, -5);
+    } else {
+      if (radius !== SPIRIT.smith.radius) return false;
+      this.slam(x, z);
+    }
+    m.struck = true;
+    return true;
+  }
+
+  /** The spectral hammer meets the ground. */
+  private slam(x: number, z: number): void {
+    const y = this.view!.level.height(x, z);
+    this.flash(x, y + 0.5, z, 3.4, SOUL, TILE.burst, 0.22);
+    this.ring(x, y + 0.1, z, 0.8, 6.4, 0.45, GHOST, MODE.ground, 0.11);
+    this.ring(x, y + 0.12, z, 0.5, 4.6, 0.6, AMBROSIA, MODE.ground, 0.08, 0.05);
+    this.crack(x, z, 2.8);
+    this.stain(x, z, 2, SCORCH);
+    for (let i = 0; i < 20; i++) this.puff(x, y, z, 1.2, (i / 20) * Math.PI * 2, 5);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const p = this.bright.spawn(x + Math.sin(a) * 1.3, y + 0.4, z + Math.cos(a) * 1.3, TILE.flame, i % 2 ? VIOLET : AMBROSIA, rand(0.5, 0.85), rand(0.3, 0.55));
+      p.vx = Math.sin(a) * 5; p.vz = Math.cos(a) * 5; p.vy = 2; p.drag = 4; p.tall = 1.4; p.hold = 0.5;
+    }
+    this.sparks(x, y + 0.3, z, null, 16, AMBER, 9, 0.45, 0.1);
   }
 
   private afterBoss(dt: number): void {
@@ -476,6 +825,7 @@ void main() {
           break;
         case 'impact': {
           const { x, y, z } = e.at;
+          if (e.shot === 'arrow' || e.shot === 'hook' || e.shot === 'slag' || e.shot === 'wheel') { this.land(e.shot, x, y, z); break; }
           const tone = e.shot === 'lantern' || e.shot === 'bead' ? EMBER : e.shot === 'needle' || e.shot === 'thread' ? BRASS : BRONZE;
           this.flash(x, y, z, e.shot === 'needle' ? 0.28 : 0.6, tone, TILE.star, 0.12);
           this.sparks(x, y, z, null, e.shot === 'needle' ? 3 : 7, tone, 3.5, 0.25, 0.05);
@@ -483,7 +833,9 @@ void main() {
           if (y - ground(x, z) < 0.3) this.stain(x, z, e.shot === 'needle' ? 0.12 : 0.45, SCORCH);
           break;
         }
-        case 'blast': this.blast(e.at.x, e.at.y, e.at.z, e.radius); break;
+        case 'blast':
+          if (!this.summonsBlow(e.at.x, e.at.z, e.radius)) this.blast(e.at.x, e.at.y, e.at.z, e.radius);
+          break;
         case 'shock': {
           const y = ground(e.at.x, e.at.z);
           for (let i = 0; i < 18; i++) this.puff(e.at.x, y, e.at.z, 0.6, (i / 18) * Math.PI * 2, 4);
@@ -507,21 +859,8 @@ void main() {
           }
           break;
         }
-        case 'reel': {
-          const { x, y, z } = e.at;
-          this.flash(x, y, z, 2.2, BRASS, TILE.rays, 0.3);
-          this.ring(x, y, z, 0.5, 3.6, 0.45, WHITE, MODE.face, 0.1);
-          this.sparks(x, y, z, null, 14, WHITE, 6, 0.4, 0.07);
-          break;
-        }
-        case 'topple': {
-          const { x, z } = e.at, y = ground(x, z);
-          for (let i = 0; i < 24; i++) this.puff(x, y, z, rand(0.4, 1), (i / 24) * Math.PI * 2, rand(2, 5));
-          this.ring(x, y + 0.08, z, 1, 5, 0.45, AMBER, MODE.ground, 0.08);
-          this.crack(x, z, 1.9);
-          this.stain(x, z, 1.4, SCORCH);
-          break;
-        }
+        case 'reel': this.shatter(e, view); break;
+        case 'topple': this.fallen(e, view); break;
         case 'fatal': this.fatal(e, view); break;
         case 'still': {
           const { x, z } = e.at, y = ground(x, z);
@@ -534,14 +873,26 @@ void main() {
           break;
         }
         case 'thread':
+          if (e.pulled === 'foe' && this.summons.kind === 'gaoler' && this.summons.t < SUMMONS.gaoler) {
+            if (this.hauled.n < this.hauled.id.length) this.hauled.id[this.hauled.n++] = e.foe;
+            break;
+          }
           this.threadFor = 0.28;
           this.threadTo.set(e.to.x, e.to.y, e.to.z);
           this.flash(e.to.x, e.to.y, e.to.z, 0.8, QI, TILE.star, 0.18);
           this.ring(e.to.x, e.to.y, e.to.z, 1.2, 0.2, 0.25, QI, MODE.face, 0.14);
           break;
+        case 'block': this.block(e); break;
+        case 'peal': this.peal(e.at.x, e.at.z, e.radius); break;
+        case 'secondwind': this.secondWind(e.at.x, e.at.z); break;
         case 'spirit': {
           const { x, z } = e.at, y = ground(x, z);
-          if (e.spirit === 'general') {
+          if (e.spirit === 'gaoler' || e.spirit === 'smith' || e.spirit === 'huntress') {
+            Object.assign(this.summons, { kind: e.spirit, t: 0, x, y, z, yaw: e.yaw, struck: false });
+            this.hauled.n = 0;
+            this.ring(x, y + 0.1, z, 0.6, e.spirit === 'gaoler' ? 14 : 4, e.spirit === 'gaoler' ? 0.6 : 0.4, GHOST, MODE.ground, 0.06);
+            for (let i = 0; i < 8; i++) this.puff(x, y, z, 0.6, rand(0, 6.3), 2);
+          } else if (e.spirit === 'general') {
             Object.assign(this.rush, { t: 0, x, y, z, yaw: e.yaw, slashes: 0 });
             for (let i = 0; i < 10; i++) this.puff(x, y, z, 0.5, rand(0, 6.3), 2);
           } else {
@@ -651,6 +1002,23 @@ void main() {
     if (e.how === 'fatal') return;
     const { x, y, z } = e.at;
     this.dir.set(e.dirX, 0.25, e.dirZ).normalize();
+    if (e.how === 'spirit' && e.power === 0) {
+      // Lit quills: the small ticks of a burn are only licks of flame, or they'd drown the fight.
+      for (let i = 0; i < 2; i++) {
+        const p = this.bright.spawn(x + rand(-0.2, 0.2), y + rand(-0.15, 0.1), z + rand(-0.2, 0.2), TILE.flame, i ? AMBER : EMBER, rand(0.2, 0.32), rand(0.25, 0.4));
+        p.vy = rand(0.8, 1.5); p.tall = 1.4; p.to = 0.05;
+      }
+      return;
+    }
+    if ((e.how === 'needle' || e.how === 'shell' || e.how === 'thread' || e.how === 'returned') && this.view?.hero.sparks.includes('huntersmark')) this.marked.set(e.foe, this.view.time + SPARK.huntersmark.time);
+    // The wheel reports 'thread'; it bites harder than a line does.
+    if (e.how === 'thread' && this.wake.id >= 0) {
+      this.flash(x, y, z, 0.9, AMBER, TILE.burst, 0.12);
+      const cut = this.bright.spawn(x, y, z, TILE.slash, VIOLET, 1.4, 0.16);
+      cut.rot = rand(0, 6.3); cut.spin = 8;
+      this.sparks(x, y, z, this.dir, 9, BRASS, 8, 0.3, 0.09);
+      return;
+    }
     if (e.how === 'needle' || e.how === 'thread') {
       this.flash(x, y, z, e.weak ? 0.6 : 0.34, e.weak ? QI : AMBER, TILE.star, 0.1);
       this.sparks(x, y, z, this.dir, e.weak ? 5 : 2, e.weak ? QI : BRASS, 5, 0.18, 0.05);
@@ -721,6 +1089,15 @@ void main() {
 
   private shootFlash(e: Extract<GameEvent, { type: 'shoot' }>): void {
     const { x, y, z } = e.at;
+    if (e.shot === 'arrow' && e.who === 'hero') {
+      this.flash(x, y, z, 0.6, SOUL, TILE.star, 0.1);
+      return;
+    }
+    if (e.shot === 'arrow' || e.shot === 'hook' || e.shot === 'slag' || e.shot === 'wheel') {
+      this.dir.set(e.dir.x, e.dir.y, e.dir.z).normalize();
+      this.loose(e.shot, x, y, z);
+      return;
+    }
     if (e.who !== 'hero') {
       this.flash(x, y, z, 0.6, e.shot === 'lantern' || e.shot === 'bead' ? EMBER : BRASS, TILE.burst, 0.1);
       return;
@@ -735,6 +1112,108 @@ void main() {
     for (let i = 0; i < 8; i++) {
       const p = this.dust.spawn(x, y, z, TILE.puff, i % 2 ? SMOKE : ASH, 0.2, rand(0.5, 1));
       p.to = 0.6; p.vx = -this.dir.x * rand(0, 2) + rand(-0.8, 0.8); p.vz = -this.dir.z * rand(0, 2) + rand(-0.8, 0.8); p.vy = rand(0, 0.8); p.drag = 3; p.alpha = 0.8; p.rot = rand(-0.5, 0.5);
+    }
+  }
+
+  /** A heavy shot leaving: `dir` is already set. */
+  private loose(shot: 'arrow' | 'hook' | 'slag' | 'wheel', x: number, y: number, z: number): void {
+    if (shot === 'arrow') {
+      this.flash(x, y, z, 1, BRASS, TILE.star, 0.16);
+      this.ring(x, y, z, 0.2, 1.5, 0.22, MARBLE, MODE.face, 0.12);
+      this.wedges(x, y, z, this.dir, 3, BRASS, 8);
+    } else if (shot === 'hook') {
+      this.flash(x, y, z, 1.1, VERDIGRIS, TILE.burst, 0.14);
+      this.sparks(x, y, z, this.dir, 10, IRON, 7, 0.3, 0.08);
+      this.cloud(x, y - 0.4, z, 4, DUST[this.view!.area], 0.45);
+    } else if (shot === 'slag') {
+      this.flash(x, y, z, 1.4, EMBER, TILE.burst, 0.18);
+      this.sparks(x, y, z, this.dir, 10, AMBER, 6, 0.4, 0.09);
+      this.cloud(x, y, z, 4, SMOKE, 0.5);
+    } else {
+      this.flash(x, y, z, 1.1, VIOLET, TILE.star, 0.14);
+      this.ring(x, y, z, 0.3, 2.2, 0.25, VIOLET, MODE.face, 0.13);
+      this.sparks(x, y, z, this.dir, 8, BRASS, 8, 0.25, 0.07);
+    }
+  }
+
+  private land(shot: 'arrow' | 'hook' | 'slag' | 'wheel', x: number, y: number, z: number): void {
+    const floor = this.view!.level.height(x, z), low = y - floor < 0.4;
+    this.dir.set(0, 1, 0);
+    if (shot === 'arrow') {
+      // Marble breaks: pale splinters and a ring of dust.
+      this.flash(x, y, z, 0.8, BRASS, TILE.star, 0.14);
+      for (let i = 0; i < 9; i++) this.chip(x, y, z, this.dir, i % 3 ? MARBLE : BRASS, rand(0.09, 0.17));
+      this.cloud(x, y, z, 3, DUST[this.view!.area], 0.4);
+    } else if (shot === 'hook') {
+      this.flash(x, y, z, 1.4, IRON, TILE.burst, 0.16);
+      this.sparks(x, y, z, null, 12, AMBER, 7, 0.35, 0.08);
+      for (let i = 0; i < 14; i++) this.chip(x, y, z, this.dir, i % 2 ? IRON : INK, rand(0.16, 0.3));
+      this.ring(x, floor + 0.08, z, 0.5, 3, 0.35, VERDIGRIS, MODE.ground, 0.12);
+      for (let i = 0; i < 12; i++) this.puff(x, floor, z, 0.4, (i / 12) * Math.PI * 2, 3);
+      if (low) this.crack(x, z, 1.3);
+    } else if (shot === 'slag') {
+      this.flash(x, y, z, 2, EMBER, TILE.burst, 0.2);
+      this.ring(x, floor + 0.08, z, 0.4, 3.2, 0.35, AMBER, MODE.ground, 0.13);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const p = this.bright.spawn(x, y + 0.1, z, TILE.flame, i % 2 ? EMBER : AMBER, rand(0.25, 0.5), rand(0.4, 0.8));
+        p.vx = Math.sin(a) * rand(2, 4); p.vz = Math.cos(a) * rand(2, 4); p.vy = rand(1, 3); p.gravity = 9; p.floor = floor + 0.1; p.tall = 1.3; p.hold = 0.6;
+      }
+      this.cloud(x, y + 0.2, z, 4, SMOKE, 0.7);
+      if (low) this.stain(x, z, 0.9, SCORCH);
+    } else {
+      this.flash(x, y, z, 1, BRASS, TILE.star, 0.12);
+      this.sparks(x, y, z, null, 12, BRASS, 8, 0.3, 0.09);
+      this.ring(x, y, z, 0.3, 1.8, 0.22, VIOLET, MODE.face, 0.12);
+    }
+  }
+
+  /** A shield turned the blow: a flat round face of cold steel for an instant, and the force skating off it. */
+  private block(e: Extract<GameEvent, { type: 'block' }>): void {
+    const x = e.at.x - e.dirX * 0.2, z = e.at.z - e.dirZ * 0.2, y = e.at.y;
+    const face = this.bright.spawn(x, y, z, TILE.disc, BLOCK, 0.9, 0.09);
+    face.alpha = 0.75; face.hold = 0.3;
+    // Rim and boss stand still: a thing struck, not a burst going out.
+    this.ring(x, y, z, 1.45, 1.55, 0.2, BLOCK, MODE.face, 0.2);
+    this.ring(x, y, z, 0.8, 0.86, 0.16, BRONZE, MODE.face, 0.22);
+    const boss = this.bright.spawn(x, y, z, TILE.diamond, WHITE, 0.5, 0.12);
+    boss.to = 0.3;
+    // The glance: one hard bar across, and sparks off both edges of it.
+    this.at.set(-e.dirZ, 0.35, e.dirX).normalize();
+    this.sharp.add(x, y, z, 0, 0.3, 1, TILE.streak, MODE.stretch, WHITE, 1, this.at.x * 2.2, this.at.y * 2.2, this.at.z * 2.2);
+    for (const s of [1, -1]) {
+      this.dir.set(this.at.x * s - e.dirX * 0.6, this.at.y * s + 0.2, this.at.z * s - e.dirZ * 0.6).normalize();
+      this.sparks(x, y, z, this.dir, 7, s > 0 ? BLOCK : BRONZE, 8, 0.3, 0.09);
+    }
+    for (let i = 0; i < 4; i++) this.chip(x, y, z, this.dir, BRONZE, rand(0.08, 0.13));
+  }
+
+  /** Her own bell answering: three waves roll out to where it reaches. */
+  private peal(x: number, z: number, radius: number): void {
+    const y = this.view!.level.height(x, z), to = radius * 2;
+    for (let i = 0; i < 3; i++) {
+      this.ring(x, y + 0.1 + i * 0.02, z, 0.8, to * (1 - i * 0.14), 0.5 + i * 0.05, i === 1 ? VIOLET : BRASS, MODE.ground, 0.13 - i * 0.025, i * 0.1);
+      this.ring(x, y + 1.1, z, 0.6, to * (0.62 - i * 0.12), 0.36, BRASS, MODE.face, 0.07, i * 0.1);
+    }
+    this.flash(x, y + 1.1, z, 1.6, AMBER, TILE.rays, 0.2);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const p = this.bright.spawn(x + Math.sin(a) * 0.7, y + 0.5, z + Math.cos(a) * 0.7, i % 2 ? TILE.diamond : TILE.shard, BRASS, 0.24, 0.5);
+      p.vx = Math.sin(a) * radius * 3; p.vz = Math.cos(a) * radius * 3; p.drag = 3.5; p.spin = 6; p.hold = 0.6;
+    }
+  }
+
+  /** Caught before she falls: the light rushes IN, then lifts. */
+  private secondWind(x: number, z: number): void {
+    const y = this.view!.level.height(x, z);
+    this.ring(x, y + 0.1, z, 6, 0.6, 0.35, AMBROSIA, MODE.ground, 0.1);
+    for (let i = 0; i < 3; i++) this.ring(x, y + 0.35 + i * 0.5, z, 3.4 - i * 0.6, 0.5, 0.32, AMBROSIA, MODE.face, 0.09, i * 0.07);
+    this.flash(x, y + 1, z, 2, AMBROSIA, TILE.star, 0.25);
+    for (let i = 0; i < 28; i++) {
+      const a = i * 0.9, r = 0.55 + (i % 3) * 0.14;
+      const p = this.bright.spawn(x + Math.sin(a) * r, y + 0.1, z + Math.cos(a) * r, i % 4 ? TILE.streak : TILE.leaf, i % 4 ? AMBROSIA : LAUREL, i % 4 ? 0.3 : 0.24, rand(0.55, 0.85));
+      p.delay = 0.18 + i * 0.008; p.vy = rand(2.6, 4.2); p.drag = 2; p.hold = 0.55;
+      if (i % 4) { p.mode = MODE.stretch; p.tall = 0.4; p.rot = 1; p.stretch = 0.14; } else p.spin = 5;
     }
   }
 
@@ -856,4 +1335,22 @@ void main() {
     const p = this.marks.spawn(x, y, z, TILE.splat, color, size * 1.6, 30);
     p.mode = MODE.ground; p.rot = rand(0, 6.3); p.alpha = 0.5; p.hold = 0.75;
   }
+}
+
+/** A spirit's one great shape and its ink edge (the same shape a little larger, seen from inside). */
+interface Phantom {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  ink: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  dispose(): void;
+}
+
+function phantomMesh(geometry: THREE.BufferGeometry): Phantom {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: GHOST, vertexColors: true, transparent: true, fog: false, depthWrite: false }));
+  const ink = new THREE.Mesh(geometry, hullLine({ value: 0.04 }));
+  ink.matrixAutoUpdate = false;
+  ink.matrixWorldAutoUpdate = false;
+  ink.matrixWorld = mesh.matrixWorld;
+  mesh.visible = ink.visible = false;
+  mesh.frustumCulled = ink.frustumCulled = false;
+  return { mesh, ink, dispose() { geometry.dispose(); mesh.material.dispose(); ink.material.dispose(); } };
 }

@@ -1,10 +1,10 @@
 /** Keyboard, mouse, touch and gamepad, all turned into one `Input` for the sim. */
-import {
+import { Disc3,
   Crosshair, Feather, Flame, FlaskRound, Ghost, Hammer, Hand, Lock, Pause, Shield, Spline, Sword, Wind, type IconNode,
 } from 'lucide';
 import { el } from '../../../lib/dom';
 import { icon, setIcon } from '../../../lib/icon';
-import type { GameView, Input, ToolId } from '../types';
+import type { GameView, Input, SpiritId, ToolId } from '../types';
 
 export type Device = 'keys' | 'touch' | 'pad';
 
@@ -15,11 +15,18 @@ const STICK = 56; // px: the ring. Push out to it to sprint
 const DEAD = 7, FULL = 36; // px: where walking starts and where it's a full run
 const FOLLOW = 78; // px: beyond this the ring trails the thumb, so turning back answers at once
 const TOUCH_LOOK = 0.0072, MOUSE_LOOK = 0.0026, PAD_YAW = 2.9, PAD_PITCH = 1.7;
-const TOOLS: readonly ToolId[] = ['needles', 'lance', 'thread'];
 export const TOOL_INFO: Record<ToolId, { name: string; cost: number; glyph: IconNode }> = {
   needles: { name: 'Needles', cost: 1, glyph: Feather },
   lance: { name: 'Lance', cost: 2, glyph: Flame },
   thread: { name: 'Thread', cost: 1, glyph: Spline },
+  wheel: { name: 'Wheel', cost: 2, glyph: Disc3 },
+};
+export const SPIRIT_INFO: Record<SpiritId, { name: string; does: string }> = {
+  general: { name: 'General', does: 'Rushes ahead with three slashes' },
+  abbot: { name: 'Oracle', does: 'A ring of fire beads bursts from you' },
+  gaoler: { name: 'Gaoler', does: 'Chains drag light foes in and crack the rest' },
+  smith: { name: 'Smith', does: 'A hammer falls ahead and leaves fire' },
+  huntress: { name: 'Huntress', does: 'Seven arrows that find their own way' },
 };
 const MOVES: Record<string, readonly [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
@@ -353,7 +360,13 @@ export class Controls {
           break;
         case 'still': this.cooldown(b, 'still', hero.stillCooldown, hero.stillMax); break;
         case 'spirit':
-          if (this.changed('has-spirit', `${hero.spirit}`)) b.node.hidden = hero.spirit === null;
+          if (this.changed('has-spirit', `${hero.spirit}`)) {
+            b.node.hidden = hero.spirit === null;
+            if (hero.spirit) {
+              b.label.textContent = SPIRIT_INFO[hero.spirit].name;
+              b.node.setAttribute('aria-label', `Call the ${SPIRIT_INFO[hero.spirit].name}`);
+            }
+          }
           this.cooldown(b, 'spirit', hero.spiritCooldown, hero.spiritMax);
           break;
         case 'next': {
@@ -466,7 +479,8 @@ export class Controls {
     if (act) this.pressed.add(act);
     else if (code === 'KeyZ') this.shift = -1;
     else if (code === 'KeyX') this.shift = 1;
-    else if (code.startsWith('Digit')) this.tool = TOOLS[Number(code.slice(5)) - 1] ?? null;
+    // By place among those found, so the numbers never have gaps.
+    else if (code.startsWith('Digit')) this.tool = this.owned[Number(code.slice(5)) - 1] ?? null;
   }
   private keyHeld(act: Act): boolean {
     for (const code of this.keys) if (KEY_ACTS[code] === act) return true;

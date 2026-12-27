@@ -145,7 +145,7 @@ export const grove: Region = {
       const p = beside(a, e, 0.05, side), q = beside(a, e, 0.95, side);
       colonnade(at, p.x, p.z, q.x, q.z, level.height((p.x + q.x) / 2, (p.z + q.z) / 2));
     }
-    for (const [x, z, w, h, yaw] of [[-34, 20, 12, 20, 0.5], [27, 38, 9, 24, -0.3], [-38, 84, 16, 15, 1.2], [42, 118, 10, 26, -0.7], [-28, 130, 12, 22, 0.2], [24, 170, 14, 20, 0.9], [6, -26, 20, 17, 0.1], [30, 64, 12, 13, -1.4]] as const) cells(at(z), x, z, w, h, yaw);
+    for (const [x, z, w, h, yaw] of [[-34, 20, 12, 20, 0.5], [27, 38, 9, 24, -0.3], [42, 118, 10, 26, -0.7], [-28, 130, 12, 22, 0.2], [24, 170, 14, 20, 0.9], [6, -26, 20, 17, 0.1], [30, 64, 12, 13, -1.4]] as const) cells(at(z), x, z, w, h, yaw);
 
     // Cages over the water, each from a bronze claw.
     for (const [a, e, t, side] of [['start', 'g1', 0.75, 6], ['g1', 'g2', 0.4, 6], ['g3', 'g4', 0.3, 6.5], ['g4', 'g5', 0.75, -6]] as const) {

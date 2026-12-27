@@ -7,7 +7,7 @@ import { createGame } from './sim/game';
 import css from './style.css?inline';
 import hudCss from './ui/hud.css?inline';
 import menusCss from './ui/menus.css?inline';
-import type { Game, GameEvent, GameView, Input, ViewPart } from './types';
+import type { Game, GameEvent, GameView, Input, SpiritId, ViewPart } from './types';
 import { craft } from './ui/craft';
 import { Hud } from './ui/hud';
 import { Controls } from './ui/input';
@@ -96,6 +96,11 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
       },
       kindle(id) {
         const done = game.kindle(id);
+        if (done) keepGame();
+        return done;
+      },
+      follow(id: SpiritId) {
+        const done = game.follow(id);
         if (done) keepGame();
         return done;
       },

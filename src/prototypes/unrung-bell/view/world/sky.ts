@@ -1,7 +1,7 @@
 /** Sky dome, the one enormous thing in each sky, light, fog and water, all cross-faded as the hero climbs. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { nodes, route } from '../../sim/level';
+import { nodes, route, sides } from '../../sim/level';
 import { ink } from '../ink';
 import { REGIONS } from './areas';
 import { clock, type Kit } from './kit';
@@ -15,6 +15,16 @@ export function weights(z: number, out: number[]): void {
   const step = (edge: number): number => { const k = Math.min(1, Math.max(0, (z - edge + SOFT) / (SOFT * 2))); return k * k * (3 - 2 * k); };
   const a = step(BORDERS[0]!), b = step(BORDERS[1]!), c = step(BORDERS[2]!);
   out[0] = 1 - a; out[1] = a - b; out[2] = b - c; out[3] = c;
+}
+
+/**
+ * The z the mood is read at. The forge lies far to the side and just past the stair's end, so out there it
+ * keeps the stair's light; on the path itself nothing changes.
+ */
+function moodZ(x: number, z: number): number {
+  const s = sides.smith, out = THREE.MathUtils.smoothstep(nodes[s.from].x - x, 4, 18);
+  const near = 1 - THREE.MathUtils.smoothstep(Math.abs(z - s.z), s.r + 6, s.r + 12);
+  return z + (Math.min(z, BORDERS[1]! - SOFT) - z) * out * near;
 }
 
 /** The river's colour under that light, in linear terms. */
@@ -206,7 +216,7 @@ export class Sky {
 
   update(hero: { x: number; y: number; z: number }, dawn = 0): void {
     const w = this.w;
-    weights(hero.z, w);
+    weights(moodZ(hero.x, hero.z), w);
     const u = this.uniforms;
     u.uTop.value.setRGB(0, 0, 0); u.uHorizon.value.setRGB(0, 0, 0); u.uDisc.value.setRGB(0, 0, 0);
     this.sun.color.setRGB(0, 0, 0); ink.uInkShade.value.setRGB(0, 0, 0); ink.uInkRim.value.setRGB(0, 0, 0);

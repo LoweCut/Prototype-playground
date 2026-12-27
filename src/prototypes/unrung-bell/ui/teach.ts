@@ -3,9 +3,11 @@ import type { GameEvent, GameView } from '../types';
 import { keyName } from './hud';
 import type { Device } from './input';
 
-type Id = 'move' | 'strike' | 'parry' | 'fury' | 'returnshot' | 'shoot' | 'empty' | 'open' | 'fatal' | 'gourd' | 'dodge' | 'lock' | 'focus' | 'tool' | 'still' | 'spirit';
+type Id = 'move' | 'strike' | 'parry' | 'fury' | 'returnshot' | 'shoot' | 'empty' | 'open' | 'fatal' | 'gourd' | 'dodge' | 'lock' | 'focus' | 'tool' | 'still' | 'spirit' | 'block' | 'wheel' | 'arrow';
 /** Higher interrupts lower: what's about to hurt comes first. */
-const RANK: Record<Id, number> = { fatal: 9, fury: 8, open: 7, parry: 6, returnshot: 5, gourd: 4, spirit: 3, tool: 3, empty: 3, shoot: 3, still: 2, focus: 2, dodge: 2, lock: 1, strike: 1, move: 0 };
+const RANK: Record<Id, number> = { fatal: 9, fury: 8, open: 7, block: 7, parry: 6, arrow: 5, wheel: 4, returnshot: 5, gourd: 4, spirit: 3, tool: 3, empty: 3, shoot: 3, still: 2, focus: 2, dodge: 2, lock: 1, strike: 1, move: 0 };
+/** Said once ever: a remark, not a skill to practise. */
+const ONCE: ReadonlySet<Id> = new Set<Id>(['block', 'wheel', 'arrow']);
 const STORE = 'unrung-bell:learnt';
 const LASTS = 4.5; // seconds on screen
 const STALE = 6; // a moment this old has passed
@@ -49,7 +51,9 @@ export class Teacher {
         else if (view.hero.qi >= 1) this.want('shoot');
         break;
       case 'shoot':
-        if (e.who === 'hero') this.learnt('shoot');
+        // A spirit's arrows aren't her shooting.
+        if (e.who === 'hero') { if (e.shot !== 'arrow') this.learnt('shoot'); }
+        else if (e.shot === 'arrow') this.want('arrow');
         else if (e.shot === 'lantern' || e.shot === 'bead') this.want('returnshot');
         break;
       case 'empty': if (view.hero.qi < 1) this.want('empty'); break;
@@ -67,7 +71,10 @@ export class Teacher {
         this.learnt('strike');
         if (e.move.startsWith('heavy')) this.learnt('focus');
         break;
-      case 'pickup': if (e.kind === 'tool') this.want('tool'); break;
+      case 'block': this.want('block'); break;
+      case 'pickup':
+        if (e.kind === 'tool') this.want(e.tool === 'wheel' ? 'wheel' : 'tool');
+        break;
       case 'tool': this.learnt('tool'); break;
       case 'boss': if (e.stage === 'enter') this.want('still'); break;
       case 'still': this.learnt('still'); break;
@@ -96,13 +103,14 @@ export class Teacher {
     this.gap -= dt;
     let best: Id | null = null;
     for (const [id, age] of this.queue) {
-      if (age > STALE && id !== 'move' && id !== 'strike') { this.queue.delete(id); continue; }
+      // A card or two can stand in front of the wheel's hint; it stays true.
+      if (age > STALE && id !== 'move' && id !== 'strike' && id !== 'wheel') { this.queue.delete(id); continue; }
       this.queue.set(id, age + dt);
       if (!best || RANK[id] > RANK[best]) best = id;
     }
     if (this.now && (this.left -= dt) <= 0) {
       // Seen twice and still not tried: stop saying it.
-      if ((this.shows[this.now] ?? 0) >= 2) this.learnt(this.now);
+      if (ONCE.has(this.now) || (this.shows[this.now] ?? 0) >= 2) this.learnt(this.now);
       this.now = null;
       this.gap = 1.5;
     }
@@ -113,11 +121,11 @@ export class Teacher {
       this.left = LASTS;
       this.shows[best] = (this.shows[best] ?? 0) + 1;
     }
-    return this.now && words(this.now, device);
+    return this.now && words(this.now, device, hero.tools.length);
   }
 }
 
-function words(id: Id, d: Device): string {
+function words(id: Id, d: Device, tools: number): string {
   switch (id) {
     case 'move': return `Move: ${keyName('move', d)}`;
     case 'strike': return `Strike with the staff · ${keyName('strike', d)}`;
@@ -132,7 +140,10 @@ function words(id: Id, d: Device): string {
     case 'dodge': return `Dodge late for focus · ${keyName('dodge', d)}`;
     case 'lock': return `Lock on · ${keyName('lock', d)}`;
     case 'focus': return `A focus bell. A heavy spends it · ${keyName('heavy', d)}`;
-    case 'tool': return `Change tool · ${keyName('tool', d)}`;
+    case 'tool': return `Change tool · ${d === 'keys' ? `1-${tools} or scroll` : keyName('tool', d)}`;
+    case 'block': return 'Its shield turned that · Heavy, lance or behind';
+    case 'wheel': return `The wheel cuts going out and coming back · ${keyName('shoot', d)}`;
+    case 'arrow': return 'Arrows can be parried back';
     case 'still': return `Hold Still freezes what's ahead · ${keyName('still', d)}`;
     case 'spirit': return `Call the spirit · ${keyName('spirit', d)}`;
   }

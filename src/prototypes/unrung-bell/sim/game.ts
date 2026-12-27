@@ -1,12 +1,12 @@
 /** The game: steps the hero, foes and shots, and runs the climb around them. */
-import type { AreaId, Encounter, Game, GameEvent, GameView, Input, Level, PickupSpec, Prompt, Save, ShrineSpec, SparkId, SpawnSpec, ToolId, Vec } from '../types';
+import type { AreaId, Encounter, Game, GameEvent, GameView, Input, Level, PickupSpec, Prompt, Save, ShrineSpec, SparkId, SpawnSpec, SpiritId, ToolId, Vec } from '../types';
 import { createFoe } from './foes';
 import { alive, Hero, wrap, type Buffered, type Host, type Pad } from './hero';
 import { bell, level } from './level';
 import type { Blow, CreateFoe, Foe, World } from './ports';
-import { AREA_NAMES, BOSS_SPIRITS, BOSS_TITLES, loadProgress, sparkList, toSave, type Progress } from './progress';
+import { AREA_NAMES, BOSS_SPIRITS, BOSS_TITLES, BOSS_TOOLS, loadProgress, sparkList, toSave, type Progress } from './progress';
 import { Shots } from './shots';
-import { BUFFER, HERO, LOCK, STEP } from './tuning';
+import { BUFFER, HERO, LOCK, SPARK, STEP } from './tuning';
 
 export interface GameOptions {
   save?: Save | null;
@@ -19,6 +19,7 @@ const TOOL_TEXT: Record<ToolId, { title: string; text: string }> = {
   needles: { title: 'Bronze needles', text: 'Three quills in a fan. 1 qi.' },
   lance: { title: 'Fire lance', text: 'Hold to charge a shell that topples a reeling foe. 2 qi.' },
   thread: { title: 'Binding thread', text: 'Drags light foes to you, or you to heavy ones. 1 qi.' },
+  wheel: { title: 'Bronze wheel', text: 'Flies out through every foe in its way, and back again. 2 qi.' },
 };
 const BUFFERED: Buffered[] = ['dodge', 'guard', 'light', 'heavy', 'shoot', 'gourd', 'still', 'spirit'];
 
@@ -121,6 +122,7 @@ class Sim implements Game, Host {
     if (event.type === 'parry') this.prog.parries++;
     if (event.type === 'kill') {
       this.kills.push(event.foe);
+      if (this.prog.sparks.includes('ichor')) this.sui.heal(SPARK.ichor.heal);
       if (event.embers > 0) {
         this.prog.embers += event.embers;
         this.events.push({ type: 'embers', amount: event.embers, recovered: false });
@@ -189,17 +191,23 @@ class Sim implements Game, Host {
     return out;
   }
 
-  sparks() { return sparkList(this.prog.sparks); }
+  sparks() { return sparkList(this.prog.sparks, this.prog.cleared); }
 
   kindle(id: SparkId): boolean {
     if (this.mode !== 'rest') return false;
     const spark = this.sparks().find((s) => s.id === id);
-    if (!spark || spark.owned || this.prog.embers < spark.cost) return false;
+    if (!spark || spark.owned || spark.locked || this.prog.embers < spark.cost) return false;
     this.prog.embers -= spark.cost;
     this.prog.sparks.push(id);
     this.hero.embers = this.prog.embers;
     this.sui.refresh();
     this.sui.restore();
+    return true;
+  }
+
+  follow(id: SpiritId): boolean {
+    if (this.mode !== 'rest' || !this.prog.spirits.includes(id)) return false;
+    this.prog.spirit = this.hero.spirit = id;
     return true;
   }
 
@@ -336,9 +344,16 @@ class Sim implements Game, Host {
       const spirit = BOSS_SPIRITS[f.kind];
       if (spirit) {
         this.prog.spirit = spirit;
+        if (!this.prog.spirits.includes(spirit)) this.prog.spirits.push(spirit);
         this.hero.spirit = spirit;
         this.hero.spiritCooldown = 0;
         this.emit({ type: 'spiritgained', spirit });
+      }
+      const tool = BOSS_TOOLS[f.kind];
+      if (tool && !this.prog.tools.includes(tool)) {
+        this.prog.tools.push(tool);
+        this.hero.tool = tool;
+        this.emit({ type: 'pickup', id: `tool-${tool}`, kind: 'tool', tool, ...TOOL_TEXT[tool] });
       }
     }
     this.kills.length = 0;

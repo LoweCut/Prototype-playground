@@ -1,6 +1,6 @@
 /** Sui in the world: places the rig from `HeroView`, plays it, and adds what trails after it. */
 import * as THREE from 'three';
-import type { GameEvent, GameView, ViewPart } from '../types';
+import type { GameEvent, GameView, ToolId, ViewPart } from '../types';
 import { buildSui, HEAD_RADIUS, SUI_COLOURS, type Face, type Sui } from './characters/hero';
 import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
@@ -229,7 +229,7 @@ export class HeroBody implements ViewPart {
   private ghostAge = 9;
   private flash = 0;
   private open = 0;
-  private shownTool: 'needles' | 'lance' | 'thread' | null = null;
+  private shownTool: ToolId | null = null;
   private armHeld = 0;
   private blink = 2;
   private dead = 0;
@@ -343,10 +343,12 @@ export class HeroBody implements ViewPart {
 
     // The arm opens for the tool while it's in use and for a moment after.
     this.armHeld -= dt;
-    const using = hero.aiming || hero.state === 'aim' || hero.state === 'shoot' || hero.shotCharge > 0 || this.armHeld > 0;
-    if (using) this.shownTool = hero.tool;
+    let away = false;
+    for (const shot of view.shots) if (shot.kind === 'wheel' && shot.side === 'hero') away = true;
+    const using = away || hero.aiming || hero.state === 'aim' || hero.state === 'shoot' || hero.shotCharge > 0 || this.armHeld > 0;
+    if (using) this.shownTool = away ? 'wheel' : hero.tool;
     this.open += ((using ? 1 : 0) - this.open) * (1 - Math.exp(-dt * (using ? 24 : 9)));
-    sui.arm(this.shownTool, this.open);
+    sui.arm(this.shownTool, this.open, away);
     sui.beads(Math.floor(hero.qi + 1e-6));
     const drinking = hero.state === 'drink';
     sui.gourdHand.visible = drinking;

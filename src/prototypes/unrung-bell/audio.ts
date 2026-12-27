@@ -5,11 +5,18 @@
 import { CHAIN } from './audio/scale';
 import { Mixer, type Play } from './audio/mixer';
 import { Score, type Mood } from './audio/music';
-import type { GameEvent, GameView, Vec } from './types';
+import type { FoeKind, GameEvent, GameView, ShotKind, Vec } from './types';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** Seconds before a blow lands that the beat sounds: a quick ear answering it falls inside the parry window. */
 const BEAT = 0.28;
+const SHOT_SOUND: Record<ShotKind, string> = {
+  needle: 'needle', shell: 'lanceFire', thread: 'threadFire', wheel: 'wheelThrow', arrow: 'arrowShot', hook: 'hookShot', slag: 'slagShot',
+  lantern: 'lanternShot', feather: 'featherShot', bead: 'beadShot', ring: 'ringShot',
+};
+const IMPACT_SOUND: Partial<Record<ShotKind, string>> = { arrow: 'arrowHit', hook: 'hookHit', slag: 'slagHit', wheel: 'block' };
+/** Foes that share the one notice cry, pitched to their size; the rest have their own voice. */
+const NOTICE_RATE: Partial<Record<FoeKind, number>> = { howler: 1.2, lantern: 1.5, crane: 2, drummer: 0.65, general: 0.8, abbot: 1, belleater: 0.45 };
 /** Made one a frame after starting, so the first parry and hit never wait on synthesis. */
 const WARM: readonly (readonly [string, number])[] = [
   ...CHAIN.flatMap((_, i) => [[`parry${i}`, 0], [`parry${i}`, 1]] as const),
@@ -34,6 +41,8 @@ export class Sound {
   private charging = 0;
   /** Strikes (`f` + foe id) and shots (`s` + id) whose beat has sounded. */
   private beaten = new Set<string>();
+  /** Her wheel while it's out, to sound the catch: the sim sends no event for it. */
+  private wheel: { x: number; z: number } | null = null;
 
   /** The factory lets a test render through an OfflineAudioContext. */
   constructor(private readonly make: () => BaseAudioContext = () => new AudioContext()) {}
@@ -139,6 +148,9 @@ export class Sound {
         const name = e.power > 0.66 ? 'swingHeavy' : e.power > 0.33 ? 'swingMid' : 'swingLight';
         // Bigger foes swing lower.
         at(name, e.at, { rank: 1, rate: who ? (who.height > 2.4 ? 0.7 : 0.9) : 1.08 - e.power * 0.1, gain: who ? 0.85 : 1 }, 0.07);
+        // What the weapon is made of, under the air it moves.
+        if (who?.kind === 'gaoler' || who?.kind === 'warden') at('chain', e.at, { rank: 1, rate: who.kind === 'gaoler' ? 0.7 : 1, gain: 2.2 }, 0.08);
+        else if (who?.kind === 'huntress') at('swingLight', e.at, { rank: 1, rate: 1.7, delay: 0.05, gain: 0.7 }, 0.08);
         break;
       }
       case 'tell':
@@ -154,6 +166,9 @@ export class Sound {
         break;
       }
       case 'guard': at('guard', e.at, { rank: 6 }, 0.06); break;
+      case 'block': at('block', e.at, { rank: 6 }, 0.05); break;
+      case 'peal': at('peal', e.at, { rank: 8, wet: 0.3 }, 0); mix.duck(0.35, 0.6); break;
+      case 'secondwind': at('secondwind', null, { rank: 9, wet: 0.3 }, 0); mix.duck(0.2, 1.2, 0.6); break;
       case 'guardbreak': at('guardbreak', e.at, { rank: 7 }); mix.duck(0.4, 0.5); break;
       case 'hit': {
         if (e.how === 'fatal') break;
@@ -177,13 +192,12 @@ export class Sound {
         mix.duck(0.5, 0.5);
         break;
       case 'shoot': {
-        const name = { needle: 'needle', shell: 'lanceFire', thread: 'threadFire', lantern: 'lanternShot', feather: 'featherShot', bead: 'beadShot', ring: 'ringShot' }[e.shot];
-        at(name, e.at, { rank: e.shot === 'shell' ? 7 : 2 }, e.shot === 'needle' ? 0.09 : 0.04);
+        at(SHOT_SOUND[e.shot], e.at, { rank: e.shot === 'shell' ? 7 : 2 }, e.shot === 'needle' ? 0.09 : 0.04);
         if (e.shot === 'shell') mix.duck(0.4, 0.35);
         break;
       }
       case 'empty': at('empty', null, { rank: 2 }); break;
-      case 'impact': if (e.shot !== 'shell') at('impact', e.at, { rank: 1, rate: e.shot === 'needle' ? 1.5 : 1, gain: e.shot === 'needle' ? 0.7 : 1 }, 0.1); break;
+      case 'impact': if (e.shot !== 'shell') at(IMPACT_SOUND[e.shot] ?? 'impact', e.at, { rank: 1, rate: e.shot === 'needle' ? 1.5 : 1, gain: e.shot === 'needle' ? 0.7 : 1 }, 0.1); break;
       case 'blast': at('blast', e.at, { rank: 7, wet: 0.2, gain: 0.75 + e.power * 0.25 }, 0.06); mix.duck(0.35, 0.5); break;
       case 'shock': at('shock', e.at, { rank: 6 }); break;
       case 'chargeready': at('ready', null, { rank: 5 }, 0); break;
@@ -206,11 +220,15 @@ export class Sound {
         mix.duck(0.03, 1.5, 0.7);
         break;
       case 'thread': at('threadPull', e.pulled === 'foe' ? e.to : e.from, { rank: 5 }); break;
-      case 'spirit': at('spirit', e.at, { rank: 7, wet: 0.3 }); mix.duck(0.45, 0.6); break;
+      case 'spirit': at(e.spirit === 'general' || e.spirit === 'abbot' ? 'spirit' : `spirit_${e.spirit}`, e.at, { rank: 7, wet: 0.3 }); mix.duck(0.45, 0.6); break;
       case 'drink': at('drink', null, { rank: 4 }); break;
-      case 'tool': at('tool', null, { rank: 3, rate: { needles: 1.2, lance: 0.8, thread: 1 }[e.tool] }); break;
+      case 'tool': at('tool', null, { rank: 3, rate: { needles: 1.2, lance: 0.8, thread: 1, wheel: 0.7 }[e.tool] }); break;
       case 'lock': if (e.foe !== null) at('tick', null, { rank: 1 }); break;
-      case 'notice': at('notice', e.at, { rank: 3, rate: { howler: 1.2, lantern: 1.5, crane: 2, drummer: 0.65, general: 0.8, abbot: 1, belleater: 0.45 }[e.kind] }, 0.06); break;
+      case 'notice': {
+        const rate = NOTICE_RATE[e.kind];
+        at(rate === undefined ? `notice_${e.kind}` : 'notice', e.at, { rank: 3, rate: rate ?? 1 }, 0.06);
+        break;
+      }
       case 'kill':
         if (e.boss) break; // 'boss beaten' has the moment to itself.
         at('kill', e.at, { rank: 6, wet: 0.2 }, 0.08);
@@ -283,6 +301,15 @@ export class Sound {
     for (const key of this.beaten) if (!live.has(key)) this.beaten.delete(key);
   }
 
+  private caught(view: GameView): void {
+    let out: Vec | undefined;
+    for (const s of view.shots) if (s.kind === 'wheel' && s.side === 'hero') out = s.pos;
+    if (out) { (this.wheel ??= { x: 0, z: 0 }).x = out.x; this.wheel.z = out.z; return; }
+    // Gone close by means it came home; gone far off means it was lost.
+    if (this.wheel && Math.hypot(this.wheel.x - view.hero.pos.x, this.wheel.z - view.hero.pos.z) < 3) this.mix!.play('wheelCatch', { rank: 4 });
+    this.wheel = null;
+  }
+
   /** `yaw` is where the camera looks; without it the ears follow the hero and her lock. */
   update(view: GameView, dt: number, yaw?: number): void {
     const mix = this.mix;
@@ -293,7 +320,7 @@ export class Sound {
     const lock = hero.lock === null ? undefined : view.foes.find((f) => f.id === hero.lock);
     const want = lock ? Math.atan2(lock.pos.x - hero.pos.x, lock.pos.z - hero.pos.z) : hero.yaw;
     this.yaw = yaw ?? this.yaw + Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * (1 - Math.exp(-dt * (lock ? 6 : 1.5)));
-    if (!this.paused && view.mode === 'play') this.beats(view);
+    if (!this.paused && view.mode === 'play') { this.beats(view); this.caught(view); }
 
     if (this.warm < WARM.length) mix.prepare(...(WARM[this.warm++]! as [string, number]));
     if (this.dead && view.mode !== 'dead') { this.dead = false; this.quietUntil = now + 3; }

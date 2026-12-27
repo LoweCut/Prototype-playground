@@ -5,7 +5,7 @@ import type { Blow, Foe, World } from './ports';
 import type { Progress } from './progress';
 import type { Shots } from './shots';
 import {
-  COMBO_GRACE, DODGE, FATAL, GOURD, GUARD, HEAVY, HERO, HURT, LIGHTS, PARRY, RISE, SPIRIT, STILL, THREAD_STRIKE, TOOLS, type Move,
+  COMBO_GRACE, DODGE, FATAL, GOURD, GUARD, HEAVY, HERO, HURT, LIGHTS, PARRY, RISE, SPARK, SPIRIT, STILL, THREAD_STRIKE, TOOLS, type Move,
 } from './tuning';
 
 export interface Host extends World {
@@ -24,7 +24,11 @@ export interface Pad {
   buffer: Record<Buffered, number>;
 }
 
-interface Swing { m: Move; phase: 'windup' | 'active' | 'recover'; t: number; damage: number; poise: number; topples: boolean; how: 'light' | 'heavy'; hits: Set<number>; vx: number; vz: number }
+interface Swing {
+  m: Move; phase: 'windup' | 'active' | 'recover'; t: number; damage: number; poise: number; topples: boolean; how: 'light' | 'heavy'; hits: Set<number>; vx: number; vz: number;
+  /** Set by the first blow that bites: the swing has paid out, and at what strength. */
+  bit?: number;
+}
 
 export const alive = (f: Foe): boolean => f.health > 0 && f.state !== 'dead' && f.state !== 'dying';
 export const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -53,10 +57,16 @@ export class Hero {
   private staminaWait = 0;
   private regainLeft = 0;
   private rebuild = 0;
-  private cooldown: Record<ToolId, number> = { needles: 0, lance: 0, thread: 0 };
+  private cooldown: Record<ToolId, number> = { needles: 0, lance: 0, thread: 0, wheel: 0 };
   private fatalFoe: Foe | null = null;
   private fatalDone = false;
   private effectDone = false;
+  private spared = false;
+  private cadence = 0;
+  private cadenceLeft = 0;
+  private pealDue = false;
+  /** Shackles' extra crack, held back a step: the foe is still in the middle of its own blow. */
+  private readonly cracks: { foe: number; force: number }[] = [];
   private spirit: { kind: SpiritId; t: number; next: number; x: number; z: number; yaw: number } | null = null;
   private readonly act: ActionView = { move: '', anim: 'slashR', phase: 'windup', k: 0, duration: 0, fury: false, charge: 0, reach: 0 };
 
@@ -66,7 +76,7 @@ export class Hero {
       health: HERO.health, maxHealth: HERO.health, regain: 0, stamina: HERO.stamina, maxStamina: HERO.stamina,
       qi: HERO.qi, maxQi: HERO.qi, focus: 0, gourd: HERO.gourd, maxGourd: HERO.gourd,
       tool: 'needles', tools: w.prog.tools, aiming: false, shotCharge: 0,
-      stillCooldown: 0, stillMax: STILL.cooldown, spirit: w.prog.spirit, spiritCooldown: 0, spiritMax: SPIRIT.cooldown,
+      stillCooldown: 0, stillMax: STILL.cooldown, spirit: w.prog.spirit, spirits: w.prog.spirits, spiritCooldown: 0, spiritMax: SPIRIT.cooldown,
       embers: w.prog.embers, chain: 0, invulnerable: false, lock: null, sparks: w.prog.sparks,
     };
     this.refresh();
@@ -81,6 +91,7 @@ export class Hero {
     v.maxStamina = HERO.stamina + (this.has('breath') ? 25 : 0);
     v.maxGourd = HERO.gourd + (this.has('gourd') ? 1 : 0);
     v.maxQi = HERO.qi + (this.has('quiver') ? 2 : 0);
+    v.stillMax = STILL.cooldown - (this.has('stillness') ? SPARK.stillness.sooner : 0);
   }
 
   /** Stand somewhere, fresh: a new game, a revival or a rest. */
@@ -94,12 +105,21 @@ export class Hero {
     v.stillCooldown = 0; v.spiritCooldown = 0;
     this.spirit = null; this.zip = null; this.fatalFoe = null;
     this.pressAt = -9; this.pressParried = true; this.mercy = 0; this.rebuild = 0;
+    this.cadence = 0; this.cadenceLeft = 0; this.pealDue = false; this.cracks.length = 0;
     this.enter('move');
   }
 
   restore(): void {
     const v = this.view;
     v.health = v.maxHealth; v.stamina = v.maxStamina; v.qi = v.maxQi; v.gourd = v.maxGourd; v.regain = 0;
+    this.spared = false;
+  }
+
+  heal(amount: number): void {
+    const v = this.view;
+    if (v.state === 'dead') return;
+    v.health = Math.min(v.maxHealth, v.health + amount);
+    v.regain = Math.min(v.regain, v.maxHealth - v.health);
   }
 
   enter(state: HeroState, length = Infinity): void {
@@ -367,7 +387,7 @@ export class Hero {
     a.fury = false;
     if (this.charging) {
       a.move = 'heavycharge'; a.anim = 'overhead'; a.phase = 'windup';
-      a.k = a.charge = Math.min(1, this.charge / HEAVY.charge); a.duration = HEAVY.charge; a.reach = HEAVY.reach;
+      a.k = a.charge = Math.min(1, this.charge / HEAVY.charge); a.duration = HEAVY.charge / (this.has('whitehot') ? SPARK.whitehot.rate : 1); a.reach = HEAVY.reach;
     } else if (s) {
       const dur = s.m[s.phase];
       let k = Math.min(1, s.t / dur);
@@ -407,14 +427,17 @@ export class Hero {
       if (d - f.radius > s.m.reach) continue;
       // A wide body is easier to clip with the edge of the arc.
       if (d > f.radius + 0.2 && Math.abs(wrap(Math.atan2(dx, dz) - v.yaw)) > s.m.arc + Math.asin(Math.min(1, f.radius / d))) continue;
-      const first = s.hits.size === 0;
       s.hits.add(f.id);
       const nx = d > 1e-3 ? dx / d : Math.sin(v.yaw), nz = d > 1e-3 ? dz / d : Math.cos(v.yaw);
+      const beat = s.bit ?? (this.has('cadence') ? 1 + Math.min(SPARK.cadence.max, SPARK.cadence.step * this.cadence) : 1);
       const dealt = f.hit({
-        damage: s.damage, poise: s.poise, dirX: nx, dirZ: nz, power: s.m.power, how: s.how, weak: false, topples: s.topples,
+        damage: s.damage * beat * (this.w.shots.marked(f.id) ? SPARK.huntersmark.damage : 1), poise: s.poise, dirX: nx, dirZ: nz, power: s.m.power, how: s.how, weak: false, topples: s.topples,
         at: { x: f.pos.x - nx * f.radius, y: f.pos.y + Math.min(f.height * 0.6, 1.4), z: f.pos.z - nz * f.radius },
       }, this.w);
-      if (!first) continue;
+      if (s.bit !== undefined || dealt <= 0) continue;
+      s.bit = beat;
+      this.cadence++;
+      this.cadenceLeft = SPARK.cadence.hold;
       this.addFocus(s.m.focus);
       this.earnSip();
       if (v.regain > 0) {
@@ -429,7 +452,8 @@ export class Hero {
 
   private startShot(pad: Pad): boolean {
     const v = this.view, tool = v.tool;
-    if (this.cooldown[tool] > 0) return false; // stays buffered until ready
+    // Stays buffered until ready; there is only the one wheel to throw.
+    if (this.cooldown[tool] > 0 || (tool === 'wheel' && this.w.shots.wheelOut())) return false;
     if (tool === 'needles') {
       if (v.qi < TOOLS.needles.cost && v.stamina <= 0) return this.empty() || true;
     } else if (v.qi < TOOLS[tool].cost) return this.empty() || true;
@@ -445,7 +469,7 @@ export class Hero {
 
   private showShot(phase: ActionView['phase'], k: number, duration: number): void {
     const a = this.act, tool = this.view.tool;
-    a.move = `shot-${tool}`; a.anim = tool === 'thread' ? 'throw' : 'shoot'; a.phase = phase; a.k = Math.min(1, k); a.duration = duration;
+    a.move = `shot-${tool}`; a.anim = tool === 'thread' || tool === 'wheel' ? 'throw' : 'shoot'; a.phase = phase; a.k = Math.min(1, k); a.duration = duration;
     a.charge = tool === 'lance' ? this.view.shotCharge : 0; a.fury = false; a.reach = 0;
     this.view.action = a;
   }
@@ -496,6 +520,20 @@ export class Hero {
       if (s.t >= 0.2) { this.w.shots.ring(this.w); this.spirit = null; }
       return;
     }
+    if (s.kind === 'gaoler') {
+      if (s.t >= SPIRIT.gaoler.at) { this.chains(s.x, s.z); this.spirit = null; }
+      return;
+    }
+    if (s.kind === 'smith') {
+      if (s.t >= SPIRIT.smith.at) { this.hammer(s.x, s.z, s.yaw); this.spirit = null; }
+      return;
+    }
+    if (s.kind === 'huntress') {
+      const a = SPIRIT.huntress;
+      while (s.next < a.arrows && s.t >= a.at + s.next * a.every) this.w.shots.arrow(this.w, s.next++);
+      if (s.next >= a.arrows) this.spirit = null;
+      return;
+    }
     const g = SPIRIT.general;
     if (s.t < g.hits[s.next]!) return;
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
@@ -509,6 +547,60 @@ export class Hero {
     if (++s.next >= g.hits.length) this.spirit = null;
   }
 
+  /** Every foe within `radius` of a point, walls permitting, struck outwards from it. */
+  private burst(x: number, y: number, z: number, radius: number, rise: number, damage: number, poise: number, power: number, then?: (f: Foe, dx: number, dz: number, d: number) => void): void {
+    for (const f of this.w.foes) {
+      if (!alive(f) || Math.abs(f.pos.y - y) > rise) continue;
+      const dx = f.pos.x - x, dz = f.pos.z - z, d = Math.hypot(dx, dz) || 1e-3;
+      if (d - f.radius > radius || this.w.level.blocked(x, z, f.pos.x, f.pos.z)) continue;
+      f.hit({ damage, poise, dirX: dx / d, dirZ: dz / d, power, how: 'spirit', weak: false, topples: false, at: { x: f.pos.x, y: f.pos.y + f.height * 0.5, z: f.pos.z } }, this.w);
+      then?.(f, dx, dz, d);
+    }
+  }
+
+  private chains(x: number, z: number): void {
+    const a = SPIRIT.gaoler, y = this.view.pos.y;
+    this.w.emit({ type: 'blast', at: { x, y, z }, radius: a.radius, power: a.power });
+    this.burst(x, y, z, a.radius, 3.6, a.damage, a.poise, a.power, (f, dx, dz, d) => {
+      const stand = f.radius + a.stand;
+      if (!f.light || f.fatal || !alive(f) || d <= stand) return;
+      const tx = x + (dx / d) * stand, tz = z + (dz / d) * stand;
+      this.w.emit({ type: 'thread', foe: f.id, from: { ...f.pos }, to: { x: tx, y, z: tz }, pulled: 'foe' });
+      f.pull(tx, tz, this.w);
+    });
+  }
+
+  private hammer(x: number, z: number, yaw: number): void {
+    const a = SPIRIT.smith;
+    const reach = a.ahead * this.w.level.clear(x, z, x + Math.sin(yaw) * a.ahead, z + Math.cos(yaw) * a.ahead, 0.3);
+    const hx = x + Math.sin(yaw) * reach, hz = z + Math.cos(yaw) * reach;
+    const at = { x: hx, y: this.w.level.height(hx, hz), z: hz };
+    this.w.emit({ type: 'blast', at, radius: a.radius, power: a.power });
+    this.burst(hx, at.y, hz, a.radius, 2.5, a.damage, a.poise, a.power);
+    this.w.shots.blaze(at);
+  }
+
+  /** What a parry set off, a step later so the blow that rang it has finished. */
+  private answer(): void {
+    for (const c of this.cracks) this.w.foes.find((f) => f.id === c.foe)?.parried(c.force, this.w);
+    this.cracks.length = 0;
+    if (!this.pealDue) return;
+    this.pealDue = false;
+    const a = SPARK.peal, p = this.view.pos;
+    this.w.emit({ type: 'peal', at: { ...p }, radius: a.radius });
+    this.burst(p.x, p.y, p.z, a.radius, a.rise, a.damage, a.poise, a.power);
+  }
+
+  /** Borrowed breath: once a rest, a killing blow doesn't. */
+  private spare(): boolean {
+    if (this.spared || !this.has('secondwind')) return false;
+    this.spared = true;
+    this.view.health = SPARK.secondwind.health;
+    this.mercy = SPARK.secondwind.mercy;
+    this.w.emit({ type: 'secondwind', at: { ...this.view.pos } });
+    return true;
+  }
+
   // ------------------------------------------------------------ being hit
 
   strike(blow: Blow, shot = false): 'none' | 'guard' | 'parry' | 'missed' {
@@ -517,12 +609,13 @@ export class Hero {
     if (v.state === 'dodge' && !blow.fury) {
       const extra = this.has('afterimage') ? 0.04 : 0;
       if (this.t >= DODGE.iFrom && this.t <= DODGE.iTo + extra) {
-        if (!this.perfected && this.t <= DODGE.perfect) {
+        const eye = this.has('foresight');
+        if (!this.perfected && this.t <= (eye ? SPARK.foresight.perfect : DODGE.perfect)) {
           this.perfected = true;
           this.addFocus(this.has('afterimage') ? 2 : 1);
           // Slipping a blow close in is an answer too, and keeps a dodger's arm loaded. From range it isn't.
           const by = w.foes.find((f) => f.id === blow.foe);
-          if (by && Math.hypot(by.pos.x - v.pos.x, by.pos.z - v.pos.z) - by.radius < DODGE.qiRange) v.qi = Math.min(v.maxQi, v.qi + DODGE.qi);
+          if (eye || (by && Math.hypot(by.pos.x - v.pos.x, by.pos.z - v.pos.z) - by.radius < DODGE.qiRange)) v.qi = Math.min(v.maxQi, v.qi + DODGE.qi);
           w.emit({ type: 'perfectdodge', at: { ...v.pos }, yaw: v.yaw });
         }
         return 'missed';
@@ -538,6 +631,9 @@ export class Hero {
       v.stillCooldown = Math.max(0, v.stillCooldown - PARRY.stillRefund);
       this.earnSip();
       if (blow.dirX || blow.dirZ) v.yaw = toward;
+      // A shot sent home carries its own extra weight (see `Shots.send`).
+      if (!shot && blow.foe !== null && this.has('shackles')) this.cracks.push({ foe: blow.foe, force: (blow.fury ? PARRY.furyForce : PARRY.force) * SPARK.shackles.poise });
+      if (this.has('peal') && v.chain % SPARK.peal.every === 0) this.pealDue = true;
       this.shove(blow, 0.35);
       this.enter('parry', PARRY.recover);
       w.emit({ type: 'parry', foe: blow.foe, at: this.front(blow), chain: v.chain, fury: blow.fury, shot });
@@ -545,16 +641,17 @@ export class Hero {
     }
     const guarding = v.state === 'guard' || (v.state === 'parry' && this.guardHeld);
     if (!blow.raw && !blow.fury && guarding) {
-      const through = blow.damage * GUARD.through;
+      const rim = this.has('phalanx');
+      const through = blow.damage * (rim ? SPARK.phalanx.through : GUARD.through);
       v.health -= through;
       v.regain += through;
       this.regainLeft = HERO.regainLife;
-      this.spend(GUARD.staminaBase + blow.damage * GUARD.staminaPerDamage);
+      this.spend((GUARD.staminaBase + blow.damage * GUARD.staminaPerDamage) * (rim ? SPARK.phalanx.stamina : 1));
       if (blow.dirX || blow.dirZ) v.yaw = toward;
       this.shove(blow, 0.6);
       this.mercy = 0.05;
       w.emit({ type: 'guard', foe: blow.foe, at: this.front(blow), damage: through });
-      if (v.health <= 0) this.die();
+      if (v.health <= 0 && !this.spare()) this.die();
       else if (v.stamina <= 0) {
         this.enter('broken', GUARD.broken);
         w.emit({ type: 'guardbreak', at: { ...v.pos } });
@@ -563,7 +660,8 @@ export class Hero {
     }
     v.health -= blow.damage;
     w.emit({ type: 'hurt', at: { ...v.pos }, dirX: blow.dirX, dirZ: blow.dirZ, damage: blow.damage, power: blow.force });
-    if (v.health <= 0) { v.health = 0; this.die(); return 'none'; }
+    this.cadence = 0;
+    if (v.health <= 0 && !this.spare()) { v.health = 0; this.die(); return 'none'; }
     // Standing in fire burns but doesn't stagger.
     if (blow.raw && blow.damage < 12) return 'none';
     v.regain = 0;
@@ -571,7 +669,7 @@ export class Hero {
     this.combo = -1;
     const down = blow.down || blow.damage >= 30;
     this.enter(down ? 'down' : 'hurt', down ? HURT.downTime : HURT.time);
-    this.mercy = down ? HURT.downTime : HERO.mercy;
+    this.mercy = Math.max(this.mercy, down ? HURT.downTime : HERO.mercy);
     this.shove(blow, blow.push ?? (down ? 2 : 0.5));
     return 'none';
   }
@@ -606,6 +704,7 @@ export class Hero {
     this.t += h;
     this.guardHeld = i.guardHeld;
     this.timers(h);
+    this.answer();
 
     for (const a of ORDER) {
       if (pad.buffer[a] <= 0 || !this.can(a)) continue;
@@ -653,7 +752,7 @@ export class Hero {
           walkAt(HEAVY.holdSpeed);
           face = toTarget ?? (len > 0.1 ? Math.atan2(i.moveX, i.moveZ) : null);
           const before = this.charge;
-          this.charge += h;
+          this.charge += h * (this.has('whitehot') ? SPARK.whitehot.rate : 1);
           if (before < HEAVY.charge && this.charge >= HEAVY.charge) this.w.emit({ type: 'chargeready' });
           if (!i.heavyHeld && this.charge >= HEAVY.minHold) this.releaseHeavy(pad);
           else this.show();
@@ -728,7 +827,8 @@ export class Hero {
         if (!this.effectDone && this.t >= STILL.effect) {
           this.effectDone = true;
           const held = this.stillTargets();
-          for (const f of held) f.hold(f.boss ? STILL.bossTime : STILL.time, this.w);
+          const longer = this.has('stillness') ? SPARK.stillness.longer : 0;
+          for (const f of held) f.hold((f.boss ? STILL.bossTime : STILL.time) + longer, this.w);
           this.w.emit({ type: 'still', at: { ...v.pos }, foes: held.map((f) => f.id) });
         }
         this.showCast('still', STILL.effect, STILL.cast);
@@ -746,7 +846,9 @@ export class Hero {
         if (f && !this.fatalDone && this.t >= FATAL.blow) {
           this.fatalDone = true;
           const at = { x: f.pos.x, y: f.pos.y + f.height * 0.45, z: f.pos.z };
-          f.hit({ damage: f.boss ? f.maxHealth * FATAL.boss : FATAL.other, poise: 0, dirX: Math.sin(v.yaw), dirZ: Math.cos(v.yaw), at, power: 1, how: 'fatal', weak: true, topples: false }, this.w);
+          const kind = this.has('quietus'), q = SPARK.quietus;
+          if (kind) { this.heal(q.heal); v.qi = Math.min(v.maxQi, v.qi + q.qi); }
+          f.hit({ damage: (f.boss ? f.maxHealth * FATAL.boss : FATAL.other) * (kind ? q.damage : 1), poise: 0, dirX: Math.sin(v.yaw), dirZ: Math.cos(v.yaw), at, power: 1, how: 'fatal', weak: true, topples: false }, this.w);
           this.w.emit({ type: 'fatal', foe: f.id, at, phase: 'blow' });
         }
         if (this.t >= FATAL.time) { this.fatalFoe = null; this.mercy = 0.35; this.enter('move'); }
@@ -781,6 +883,7 @@ export class Hero {
     const v = this.view;
     this.mercy = Math.max(0, this.mercy - h);
     this.comboLeft = Math.max(0, this.comboLeft - h);
+    if (this.cadenceLeft > 0 && (this.cadenceLeft -= h) <= 0) this.cadence = 0;
     v.stillCooldown = Math.max(0, v.stillCooldown - h);
     v.spiritCooldown = Math.max(0, v.spiritCooldown - h);
     for (const k in this.cooldown) this.cooldown[k as ToolId] = Math.max(0, this.cooldown[k as ToolId] - h);

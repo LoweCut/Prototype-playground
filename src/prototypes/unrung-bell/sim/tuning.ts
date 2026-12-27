@@ -56,6 +56,11 @@ export const TOOLS = {
   empty: { damage: 1, poise: 0.006, stamina: 26, cooldown: 0.6 },
   lance: { cost: 2, speed: 27, charge: 0.7, tapDamage: 50, damage: 95, tapPoise: 0.25, poise: 0.65, tapBlast: 1.8, blast: 2.8, weak: 1.4, life: 1.4, cooldown: 0.5 },
   thread: { cost: 1, speed: 48, damage: 8, poise: 0.1, range: 14, flight: 0.24, cooldown: 0.4 },
+  /** Out `range` metres and back; hits each foe once each way. */
+  wheel: {
+    cost: 2, speed: 20, damage: 24, poise: 0.1, range: 11, cooldown: 0.8,
+    radius: 0.45, power: 0.45, clear: 0.35, catch: 0.25, life: 4,
+  },
   /** Radians within which a free shot leans onto a foe. */
   assist: 0.06,
 };
@@ -65,7 +70,33 @@ export const SPIRIT = {
   cooldown: 40, cast: 0.55,
   general: { hits: [0.2, 0.42, 0.66], damage: 28, poise: 0.18, length: 6.5, width: 1.5 },
   abbot: { beads: 12, damage: 18, poise: 0.12, speed: 14 },
+  /** Chains burst up round her: drags light foes in, cracks the rest. */
+  gaoler: { at: 0.35, radius: 7, damage: 40, poise: 0.35, power: 0.8, stand: 1.4 },
+  /** The hammer falls ahead of her and leaves fire. */
+  smith: { at: 0.45, ahead: 3.5, radius: 3.2, damage: 90, poise: 0.3, power: 1, fire: { radius: 2.4, life: 3, tick: 0.9, damage: 8 } },
+  /** Arrows that find their own way. */
+  huntress: { at: 0.2, every: 0.07, arrows: 7, damage: 20, poise: 0.06, speed: 18, homing: 14, fan: 1.9, lift: 0.55, reach: 22, asleep: 12, life: 3, power: 0.4 },
 };
 export const GOURD = { time: 1, heal: 0.45, at: 0.72, rebuild: 14 };
 export const FATAL = { time: 1.6, blow: 0.9, reach: 2.2, boss: 0.2, other: 220 };
 export const LOCK = { pick: 22, cone: 1.05, near: 8, drop: 26, hidden: 1.8 };
+
+/** Prices rise with every spark kindled. Set so that one full clear, every boss down, buys 15 to 17 of the 25. */
+export const PRICE = { base: 100, each: 35 };
+
+/** What the later sparks change. The shrine states these in words (`SPARK_NUMBERS`): keep the two in step. */
+export const SPARK = {
+  secondwind: { health: 1, mercy: 1.5 },
+  ichor: { heal: 8 },
+  peal: { every: 5, radius: 4.5, rise: 3.6, damage: 45, poise: 0.2, power: 0.6 },
+  stillness: { sooner: 10, longer: 1 },
+  kindling: { damage: 24, time: 3, ticks: 3 },
+  spokes: { hits: [0.2, 0.45], linger: 0.6, damage: 12, reach: 0.9 },
+  cadence: { step: 0.06, max: 0.3, hold: 2 },
+  quietus: { damage: 1.25, heal: 25, qi: 3 },
+  phalanx: { stamina: 0.5, through: 0.2 },
+  shackles: { poise: 0.35 },
+  whitehot: { rate: 1.35 },
+  huntersmark: { damage: 1.2, time: 5 },
+  foresight: { perfect: 0.22 },
+};
