@@ -154,7 +154,7 @@ export interface ShotView {
 }
 export type HazardKind = 'fire' | 'shockwave' | 'ash';
 /** On the ground. A shockwave is a growing ring (`radius` is its front): dodge or parry as it passes. */
-export interface HazardView { id: number; kind: HazardKind; pos: Vec; radius: number; /** 0-1 of its life */ k: number; /** still a warning, not yet hurting */ warning: boolean }
+export interface HazardView { id: number; kind: HazardKind; pos: Vec; radius: number; /** 0-1 of its life */ k: number; /** still a warning, not yet hurting */ warning: boolean; /** The hero's own: hurts only foes. */ mine?: boolean }
 
 // ---------------------------------------------------------------- progress
 

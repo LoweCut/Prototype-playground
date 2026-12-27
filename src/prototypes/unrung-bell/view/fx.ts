@@ -502,7 +502,7 @@ void main() {
     const fade = h.k > 0.8 ? (1 - h.k) / 0.2 : 1;
     const fire = h.kind === 'fire';
     // Hers (the smith's leavings) burns violet and gold, so nobody steps round it.
-    const mine = 'mine' in h && h.mine === true;
+    const mine = h.mine === true;
     this.soft.add(x, y, z, r * 2.15, r * 2.15, seeded(h.id) * 6, TILE.splat, MODE.ground, fire ? SCORCH : SMOKE, 0.75 * fade);
     // The true edge, drawn hard.
     this.sharp.add(x, y + 0.02, z, r * 2, r * 2, Math.min(0.2, 0.14 / Math.max(r, 0.6)), TILE.ring, MODE.ground, mine ? VIOLET : fire ? EMBER : PALE_ASH, 0.95 * fade);
