@@ -20,18 +20,18 @@ export function paintKiln(atlas: Atlas) {
   });
   /** Gold glaze that ran while it cooled: pooled thick at the top, dripping, the old clay showing under it. */
   const gilt = (w: number, h: number, show: number, seams: boolean) => p(w, h, (x) => {
-    x.fill(seams ? '#a87a34' : '#d79c34').speckle(seams ? '#8a6030' : '#c0842a', 0.12);
-    x.rect(0, 0, w, 3, '#ffe28a').rect(0, 3, w, 2, '#f2c454');
-    for (let i = 0; i < w; i += 3) { const d = 3 + ((i * 11) % 17) % Math.max(4, h - 10); x.rect(i, 3, 2, d, '#f2c454').rect(i, 3, 1, d, '#ffe28a').rect(i, 3 + d, 2, 1, '#fff2bc').rect(i, 4 + d, 2, 1, '#9a6422'); }
-    for (let y = 9; y < h - show; y += 9) for (let i = 0; i < w; i += 7) x.rect(i + (y % 5), y, 2, 1, '#fff2bc');
+    x.fill(seams ? '#6a4a2c' : '#d79c34').speckle(seams ? '#553a26' : '#c0842a', 0.12);
+    x.rect(0, 0, w, 3, seams ? '#a88040' : '#ffe28a').rect(0, 3, w, 2, seams ? '#8a6430' : '#f2c454');
+    for (let i = 0; i < w; i += 3) { const d = 3 + ((i * 11) % 17) % Math.max(4, h - 10); x.rect(i, 3, 2, d, seams ? '#8a6430' : '#f2c454').rect(i, 3, 1, d, seams ? '#a88040' : '#ffe28a').rect(i, 3 + d, 2, 1, seams ? '#c89a50' : '#fff2bc').rect(i, 4 + d, 2, 1, seams ? '#3c2618' : '#9a6422'); }
+    if (!seams) for (let y = 9; y < h - show; y += 9) for (let i = 0; i < w; i += 7) x.rect(i + (y % 5), y, 2, 1, '#fff2bc');
     for (let i = 0; i < w; i++) { const d = show + ((i * 5) % 7 > 3 ? 2 : 0); if (d) x.rect(i, h - d, 1, d, '#8f5034').dot(i, h - d - 1, '#ffd873'); }
-    if (seams) for (let s = 0; s < 4; s++) { let cx = 3 + s * Math.floor(w / 4); for (let y = 0; y < h; y++) { cx += ((y + s) * 7) % 5 > 2 ? 1 : ((y + s) % 3 ? 0 : -1); x.rect(cx - 1, y, 3, 1, '#4a2a1c').dot(cx, y, '#ffa23c'); } }
+    if (seams) for (let s = 0; s < 2; s++) { let cx = 7 + s * Math.floor(w / 2); for (let y = 0; y < h; y++) { cx += ((y + s) * 7) % 5 > 2 ? 1 : ((y + s) % 3 ? 0 : -1); x.rect(cx - 2, y, 5, 1, '#241410').rect(cx - 1, y, 2, 1, '#ffb23c'); } }
   });
   const goldBrick = (w: number, h: number, seams: boolean) => p(w, h, (x) => {
-    x.fill('#7e5520');
-    for (let row = 0; row * 6 < h; row++) for (let i = -1; i * 11 < w; i++) { const bx = i * 11 + (row % 2) * 5, by = row * 6; x.rect(bx, by, 10, 5, (i + row) % 2 ? '#d79c34' : '#c48a2c').rect(bx, by, 10, 1, '#ffe28a').rect(bx, by + 4, 10, 1, '#9a6422'); }
-    for (let i = 0; i < w; i += 4) x.rect(i, 0, 2, 2 + ((i * 7) % 9), '#f2c454').dot(i, 2 + ((i * 7) % 9), '#fff2bc');
-    if (seams) for (let s = 0; s < 3; s++) { let cx = 3 + s * Math.floor(w / 3); for (let y = 0; y < h; y++) { cx += ((y + s) * 5) % 4 > 1 ? 1 : -1; x.rect(cx - 1, y, 3, 1, '#4a2a1c').dot(cx, y, '#ffa23c'); } }
+    x.fill(seams ? '#3c2a1c' : '#7e5520');
+    for (let row = 0; row * 6 < h; row++) for (let i = -1; i * 11 < w; i++) { const bx = i * 11 + (row % 2) * 5, by = row * 6; x.rect(bx, by, 10, 5, (i + row) % 2 ? (seams ? '#6a4a2c' : '#d79c34') : (seams ? '#5c4028' : '#c48a2c')).rect(bx, by, 10, 1, seams ? '#a88040' : '#ffe28a').rect(bx, by + 4, 10, 1, seams ? '#4a3220' : '#9a6422'); }
+    for (let i = 0; i < w; i += 4) x.rect(i, 0, 2, 2 + ((i * 7) % 9), seams ? '#8a6430' : '#f2c454').dot(i, 2 + ((i * 7) % 9), seams ? '#c89a50' : '#fff2bc');
+    if (seams) for (let s = 0; s < 2; s++) { let cx = 5 + s * Math.floor(w / 2); for (let y = 0; y < h; y++) { cx += ((y + s) * 5) % 4 > 1 ? 1 : -1; x.rect(cx - 2, y, 5, 1, '#241410').rect(cx - 1, y, 2, 1, '#ffb23c'); } }
   });
   const eye = { c: '#a35c3c', d: '#6d3a27', k: '#241a1c', l: '#c07c54', o: '#ff9a34', y: '#ffe08a' };
   return {

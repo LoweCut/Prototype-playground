@@ -34,7 +34,8 @@ export class Grains {
     this.due += dt * rate;
     while (this.due >= 1) {
       this.due--; const i = this.next++ % this.nodes.length; this.age[i] = 0;
-      this.nodes[i]!.position.set(x + (this.rand() - 0.5) * w, y + (this.rand() - 0.5) * w * 0.5, z + (this.rand() - 0.5) * 0.4); this.v[i]!.set((this.rand() - 0.5) * 2 * push, this.rand() * push, 0);
+      this.nodes[i]!.position.set(x + (this.rand() - 0.5) * w, y + (this.rand() - 0.5) * w * 0.5, z + (this.rand() - 0.5) * 0.4); this.v[i]!.set((this.rand() - 0.5) * 2 * push,
+        this.rand() * push, 0);
     }
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i]!, a = (this.age[i]! += dt); n.visible = a < 1.1; if (!n.visible) continue;

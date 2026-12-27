@@ -93,5 +93,5 @@ export const ASLEEP: Pose = add(stoop(0.95, 0.2), { chest: [0.4, 0, 0], head: [0
 export const ROUSED: Pose = add(stoop(0.15, 0.2), { chest: [-0.32, 0, 0], head: [-0.4, 0, 0], jaw: [1.1, 0, 0] }, arms([0.2, 0, 1.3], [0.2, 0, -1.3], [-1.1, 0, 0]));
 /** The calf sat on its haunches, head hanging. */
 export const SAT: Pose = add(limbs(-0.15, 0.05, -1.35, 2.3), { 'cbody@': [0, -0.55, -0.1], cbody: [-0.5, 0, 0], cneck: [0.55, 0, 0.1], chead: [0.55, 0, 0.18] });
-export const LYING: Pose = add(limbs(-1.45, 2.2, -1.3, 2.4), { 'cbody@': [0, -0.72, 0], cbody: [0, 0, 0.08], cneck: [0.6, 0, 0.1], chead: [0.25, 0, 0.3] });
+export const LYING: Pose = add(limbs(-1.45, 2.2, -1.3, 2.4), { 'cbody@': [0, -0.72, 0], cbody: [0, 0, 0.08], cneck: [0.55, 0, 0.1], chead: [-0.2, 0, 0.3] });
 export const BAWL: Pose = add(limbs(-0.3, 0.2, 0.2, 0.2), { cbody: [-0.2, 0, 0], cneck: [-0.5, 0, 0], chead: [-0.6, 0, 0] });

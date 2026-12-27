@@ -19,9 +19,9 @@ export function look(A: KilnArt, name: Skin): Look {
   const gold = name !== 'clay';
   return {
     name, clay: gold ? (name === 'gold' ? A.gilt : A.giltCrack) : A.clay, brick: gold ? (name === 'gold' ? A.goldBrick : A.goldBrickCrack) : A.brick,
-    band: gold ? '#f2c454' : '#5c3b30', dark: gold ? '#a06a22' : '#7c412b', horn: gold ? '#ffd873' : '#ffffff',
+    band: name === 'gold' ? '#f2c454' : gold ? '#7c5a2c' : '#5c3b30', dark: name === 'gold' ? '#a06a22' : gold ? '#5a3c22' : '#7c412b', horn: name === 'gold' ? '#ffd873' : gold ? '#a89068' : '#ffffff',
     // Glowing fissures, only when the glaze is broken: [where, length, tilt, on a side face?].
-    seam(b, lines) { if (name !== 'crack') return; for (const [at, long, tilt, side] of lines) b.box({ at, rot: [side ? tilt : 0, 0, side ? 0 : tilt], size: side ? [0.07, long, 0.14] : [0.14, long, 0.07], color: '#ffa23c', glow: 1 }); },
+    seam(b, lines) { if (name !== 'crack') return; for (const [at, long, tilt, side] of lines) b.box({ at, rot: [side ? tilt : 0, 0, side ? 0 : tilt], size: side ? [0.09, long, 0.18] : [0.18, long, 0.09], color: '#ffe27a', glow: 1 }); },
   };
 }
 
