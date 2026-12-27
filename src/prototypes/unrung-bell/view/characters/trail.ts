@@ -1,7 +1,16 @@
-/** A fading ribbon behind a swung weapon: bright along the tip, gone in a sixth of a second. */
+/**
+ * A comic slash behind a swung weapon: a crisp crescent, hot along its edge and coloured inside, thinning to a
+ * point at the tail and gone in a sixth of a second.
+ */
 import * as THREE from 'three';
 
-const LIFE = 0.13;
+const LIFE = 0.14;
+/** Bands across, each with its own two edges so the steps between them stay hard: deep, colour, hot, rim. */
+const BANDS = 4;
+/** Where each band starts and ends, as a share of the crescent's width in from the weapon's tip (negative is past it). */
+const EDGES: [number, number][] = [[1, 0.56], [0.56, 0.16], [0.16, -0.01], [-0.01, -0.07]];
+/** The widest the crescent gets, as a share of the weapon from hand to tip. */
+const WIDE = 0.95;
 
 export class Trail {
   readonly mesh: THREE.Mesh;
@@ -13,7 +22,7 @@ export class Trail {
   private readonly age: Float32Array;
   private readonly tint: THREE.Color;
   private readonly geometry = new THREE.BufferGeometry();
-  private readonly material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  private readonly material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
   private live = 0;
   private wasActive = false;
   private readonly lastBase = new THREE.Vector3();
@@ -22,15 +31,15 @@ export class Trail {
   constructor(color: THREE.ColorRepresentation, segments = 24) {
     this.count = segments;
     this.tint = new THREE.Color(color);
-    // Three vertices across: faint inner edge, the body, and a hot line at the tip.
-    this.position = new Float32Array(segments * 9);
-    this.colour = new Float32Array(segments * 12);
+    this.position = new Float32Array(segments * BANDS * 6);
+    this.colour = new Float32Array(segments * BANDS * 8);
     this.age = new Float32Array(segments).fill(LIFE);
     this.bases = Array.from({ length: segments }, () => new THREE.Vector3());
     this.tips = Array.from({ length: segments }, () => new THREE.Vector3());
     const index: number[] = [];
-    for (let i = 0; i < segments - 1; i++) for (let j = 0; j < 2; j++) {
-      const a = i * 3 + j, b = a + 3;
+    const row = BANDS * 2;
+    for (let i = 0; i < segments - 1; i++) for (let j = 0; j < BANDS; j++) {
+      const a = i * row + j * 2, b = a + row;
       index.push(a, b, a + 1, a + 1, b, b + 1);
     }
     this.geometry.setIndex(index);
@@ -84,18 +93,22 @@ export class Trail {
       // Unused rows collapse onto the last live one.
       const k = Math.min(i, this.live - 1);
       const from = this.bases[k]!, to = this.tips[k]!;
-      const fade = Math.max(0, 1 - this.age[k]! / LIFE);
-      for (let j = 0; j < 3; j++) {
-        const along = j === 0 ? 0.3 : j === 1 ? 0.9 : 1.01;
-        const p = i * 9 + j * 3, c = i * 12 + j * 4;
-        this.position[p] = from.x + (to.x - from.x) * along;
-        this.position[p + 1] = from.y + (to.y - from.y) * along;
-        this.position[p + 2] = from.z + (to.z - from.z) * along;
-        const white = j === 2 ? 0.6 * fade : 0;
-        this.colour[c] = r + (1 - r) * white;
-        this.colour[c + 1] = g + (1 - g) * white;
-        this.colour[c + 2] = b + (1 - b) * white;
-        this.colour[c + 3] = j === 0 ? 0 : j === 1 ? fade * fade * 0.22 : fade * fade * 0.7;
+      const fade = i >= this.live - 1 ? 0 : Math.max(0, 1 - this.age[k]! / LIFE);
+      // Thins by age and by place, so the tail ends in a point however fast the swing was.
+      const thick = WIDE * Math.pow(fade, 0.75) * Math.min(1, 0.4 + i * 0.3);
+      const alpha = Math.min(1, fade * 2.2);
+      for (let band = 0; band < BANDS; band++) for (let e = 0; e < 2; e++) {
+        const v = i * BANDS * 2 + band * 2 + e;
+        const along = 1 - EDGES[band]![e]! * thick;
+        this.position[v * 3] = from.x + (to.x - from.x) * along;
+        this.position[v * 3 + 1] = from.y + (to.y - from.y) * along;
+        this.position[v * 3 + 2] = from.z + (to.z - from.z) * along;
+        // The hot band is brighter than white, for the bloom to catch.
+        const hot = band === 2 ? 1 : 0, deep = band === 0 ? 0.5 : 1;
+        this.colour[v * 4] = hot ? 1.5 + r * 0.6 : r * deep;
+        this.colour[v * 4 + 1] = hot ? 1.45 + g * 0.6 : g * deep;
+        this.colour[v * 4 + 2] = hot ? 1.3 + b * 0.6 : b * deep;
+        this.colour[v * 4 + 3] = alpha * (band === 0 ? (e ? 0.6 : 0.15) : band === 1 ? 0.82 : 1);
       }
     }
     this.geometry.attributes.position!.needsUpdate = true;
