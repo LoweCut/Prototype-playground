@@ -81,7 +81,7 @@ export function column(b: Builder, x: number, y: number, z: number, h: number, r
   put('plain', new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.1, 12), trim, 0, h - 0.68, 0);
   put('plain', lathe([[r * 0.82, 0], [r * 0.9, 0.14], [r * 1.34, 0.42], [r * 1.3, 0.5]], 12), trim, 0, h - 0.7, 0);
   put('concrete', new THREE.BoxGeometry(r * 2.8, 0.22, r * 2.8), stone, 0, h - 0.11, 0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) put('plain', new THREE.TorusGeometry(r * 0.24, r * 0.09, 3, 7), trim, sx * r * 1.18, h - 0.4, sz * r * 1.2);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) put('plain', new THREE.OctahedronGeometry(r * 0.28), trim, sx * r * 1.18, h - 0.4, sz * r * 1.2);
 }
 
 /** A colossus of a fallen hero: crest, round shield, long spear. About 3.4 m tall at s = 1, feet on y. */
@@ -228,7 +228,7 @@ export function chain(b: Builder, a: V, c: V, sag: number, r: number, color: num
   for (let i = 0; i < n; i++) {
     const p = at((i + 0.5) / n);
     q.setFromUnitVectors(x, dir.copy(at((i + 1) / n)).sub(at(i / n)).normalize());
-    const g = new THREE.TorusGeometry(r, r * 0.3, 3, 7).scale(1.45, 1, 1).rotateX(i & 1 ? Math.PI / 2 : 0).applyQuaternion(q).translate(p.x, p.y, p.z);
+    const g = new THREE.TorusGeometry(r, r * 0.3, 3, 6).scale(1.45, 1, 1).rotateX(i & 1 ? Math.PI / 2 : 0).applyQuaternion(q).translate(p.x, p.y, p.z);
     b.add('plain', g, color);
   }
 }

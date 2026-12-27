@@ -26,7 +26,7 @@ export interface Mood {
   /** 0-1: rays round the disc. */
   rays?: number;
   /** The river: deep colour, the glowing bands drifting on it, how bright they burn (over 1 blooms), its height. */
-  river: { deep: number; bright: number; burn: number; y: number } | null;
+  river: { deep: number; bright: number; burn: number; y: number; /** If set, climbs with the way: never lower than `y`, else this far under the path at the same z. */ follow?: number } | null;
 }
 export interface Ground { top: number; alt: number; side: number; deep: number; kerb: number; surface: Surface; depth: number }
 export interface Region {

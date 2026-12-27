@@ -105,6 +105,8 @@ export const lake: Region = {
         put('plain', new THREE.OctahedronGeometry(0.15), GOLD, 0, 2.86, f * 1.1);
       }
       horns(b, o.x, y + 3.2, o.z, o.yaw, 0.34, BONE);
+      // A warm light on the side the note lies, so the bronze reads.
+      addLamp(o.x + Math.sin(o.yaw), y + 2.2, o.z + Math.cos(o.yaw), FIRE, 4.5, 0.8);
     },
     signal(b, o, y) {
       // The ferry beacon.
@@ -153,7 +155,7 @@ export const lake: Region = {
     bellEatersRing(level, c);
 
     // Obelisks, gates and chains out on the river.
-    for (const [x, z, h, w] of [[-22, 424, 13, 2], [28, 448, 20, 2.6], [-34, 466, 16, 2.4], [32, 492, 24, 3], [-24, 508, 17, 2.4], [16, 516, 9, 1.6], [-17, 446, 6, 1.1], [15, 413, 8, 1.4], [44, 470, 12, 2], [-46, 490, 22, 3]] as const) {
+    for (const [x, z, h, w] of [[-31, 427, 13, 2], [28, 448, 20, 2.6], [-34, 466, 16, 2.4], [32, 492, 24, 3], [-24, 508, 17, 2.4], [16, 516, 9, 1.6], [-17, 446, 6, 1.1], [15, 413, 8, 1.4], [44, 470, 12, 2], [-46, 490, 22, 3]] as const) {
       const b = c.at(z);
       island(b, x, BED + 0.5, z, w * 1.1, 2, OBSIDIAN_LIT, OBSIDIAN);
       obelisk(b, x, BED + 0.4, z, h, w, x * 0.07, OBSIDIAN, { ground: BED, fade: 8 });
@@ -162,7 +164,7 @@ export const lake: Region = {
     gate(c.at(428), -25, BED - 0.6, 432, -0.5, 6, 7);
     gate(c.at(496), -21, BED - 0.5, 488, -0.3, 8, 11);
     // Chains as thick as trees, hauled up out of the river to the high rocks.
-    for (const [x0, z0, x1, z1, h] of [[-12, 455, -34, 466, 14], [13, 434, 28, 448, 17], [-9, 402, -22, 424, 11], [20, 480, 32, 492, 20], [-30, 500, -46, 490, 18]] as const) {
+    for (const [x0, z0, x1, z1, h] of [[-12, 455, -34, 466, 14], [13, 434, 28, 448, 17], [-19, 394, -34, 420, 11], [20, 480, 32, 492, 20], [-30, 500, -46, 490, 18]] as const) {
       chain(c.at(z1), [x0, BED - 0.6, z0], [x1, BED + h * 0.82, z1], 2.2, 0.62, 0x6a4a78);
     }
     // A giant's war helm, half drowned.

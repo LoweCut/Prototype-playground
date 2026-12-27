@@ -1,6 +1,7 @@
 /** Sky dome, the one enormous thing in each sky, light, fog and water, all cross-faded as the hero climbs. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { nodes, route } from '../../sim/level';
 import { ink } from '../ink';
 import { REGIONS } from './areas';
 import { clock, type Kit } from './kit';
@@ -76,6 +77,25 @@ const DOME = `
     return c;
   }`;
 
+/**
+ * A river that rises with the climb through region `area`: a strip bent at the path's own landings, `under`
+ * metres below them. Fixed in z, so nothing moves or pops as the hero goes, and it stays under the way.
+ */
+function slope(area: number, floor: number, under: number): THREE.BufferGeometry {
+  const from = (BORDERS[area - 1] ?? -300) - SOFT, to = (BORDERS[area] ?? 700) + SOFT;
+  const rows = route.map((id) => nodes[id]).filter((n) => n.z > from && n.z < to).map((n) => [n.z, Math.max(floor, n.h - under)] as const);
+  rows.unshift([-350, rows[0]![1]]);
+  rows.push([850, rows[rows.length - 1]![1]]);
+  const pos: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const [a, ha] = rows[i - 1]!, [b, hb] = rows[i]!;
+    pos.push(-350, ha, a, -350, hb, b, 350, hb, b, -350, ha, a, 350, hb, b, 350, ha, a);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
 export class Sky {
   readonly group = new THREE.Group();
   private sun = new THREE.DirectionalLight();
@@ -83,7 +103,7 @@ export class Sky {
   private uniforms = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uDisc: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uSize: { value: 0.1 }, uRock: { value: 1 }, uRays: { value: 0 } };
   private shapes: { root: THREE.Group; material: THREE.MeshBasicMaterial; area: number }[] = [];
   private gold = { value: 0 };
-  private water: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; area: number }[] = [];
+  private water: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; area: number }[] = [];
   private w = [1, 0, 0, 0];
   private a = new THREE.Color();
   private dir = new THREE.Vector3();
@@ -176,8 +196,8 @@ export class Sky {
             #include <colorspace_fragment>
           }`,
       }));
-      const mesh = new THREE.Mesh(kit.own(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2)), material);
-      mesh.position.y = river.y;
+      const shape = river.follow === undefined ? new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2) : slope(area, river.y, river.follow);
+      const mesh = new THREE.Mesh(kit.own(shape), material);
       mesh.frustumCulled = false;
       this.water.push({ mesh, area });
       this.group.add(mesh);
@@ -242,7 +262,9 @@ export class Sky {
       u.uShow!.value = show;
       u.uNear!.value = near;
       u.uFar!.value = far * 1.25;
-      mesh.position.set(hero.x, river.y, hero.z);
+      // A climbing river is laid out in the world already, so it only keeps pace sideways.
+      if (river.follow === undefined) mesh.position.set(hero.x, river.y, hero.z);
+      else mesh.position.set(hero.x, 0, 0);
     }
   }
 }

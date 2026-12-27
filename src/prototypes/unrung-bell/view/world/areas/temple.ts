@@ -102,7 +102,7 @@ export const temple: Region = {
         put('plain', new THREE.CylinderGeometry(0.4, 0.4, 0.1, 8), BRONZE, 0, 0.5);
         return;
       }
-      const put = stand(b, x, y, z, 0.3, 1, { ground: y, fade: 1.2 });
+      const put = stand(b, x, y, z, 1.97, 1, { ground: y, fade: 1.2 });
       put('concrete', new THREE.BoxGeometry(1, 0.26, 0.7), MARBLE_SHADE, 0, 0.13);
       put('concrete', cut([[-0.4, 0], [0.4, 0], [0.34, 1.35], [0.48, 1.4], [0.14, 1.66], [0.05, 1.56], [0, 1.9], [-0.48, 1.4], [-0.34, 1.35]], 0.22), MARBLE, 0, 0.26);
       put('plain', new THREE.TorusGeometry(0.2, 0.045, 4, 12), GOLD, 0, 1.2, 0.13);

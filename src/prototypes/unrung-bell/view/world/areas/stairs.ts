@@ -86,7 +86,7 @@ function lavaFall(b: Builder, x: number, top: number, z: number, w: number, yaw:
 
 export const stairs: Region = {
   id: 'stairs',
-  mood: { top: 0x170610, horizon: 0x7c2416, near: 18, far: 120, sun: 0xffca90, power: 1.1, from: [0.7, 0.9, -0.4], shade: 0x4e1c3a, rim: 0xff9a3a, disc: 0xffb050, size: 0.07, at: [-0.55, 0.5, 1], shape: 0x2a0a14, river: { deep: 0xa82604, bright: 0xffac20, burn: 1.9, y: MAGMA } },
+  mood: { top: 0x170610, horizon: 0x7c2416, near: 18, far: 120, sun: 0xffca90, power: 1.1, from: [0.7, 0.9, -0.4], shade: 0x4e1c3a, rim: 0xff9a3a, disc: 0xffb050, size: 0.07, at: [-0.55, 0.5, 1], shape: 0x2a0a14, river: { deep: 0xa82604, bright: 0xffac20, burn: 1.9, y: MAGMA, follow: 12 } },
   ground: { top: 0x946468, alt: 0x855860, side: 0x4c2638, deep: 0x7a2410, kerb: 0xa8746a, surface: 'concrete', depth: 40 },
   landmark() {
     const parts: THREE.BufferGeometry[] = [];
