@@ -7,6 +7,8 @@ import { region } from './areas';
 import { seeded, type Builder, type Surface } from './kit';
 
 const CELL = 1, LIP = 0.3;
+/** Metal let into the kerbs, and the groove cut beside it. */
+const BRONZE = 0xc8903f, GROOVE = 0x241a2a, SEAM = 0xff7a18;
 
 /** Ramps steep enough to be cut into steps. */
 const stairs = layout.pieces.filter((p) => {
@@ -39,6 +41,19 @@ export function buildGround(level: Level, at: (z: number) => Builder): void {
     list.pos.push(...a, ...b, ...c);
   };
   const quad = (z: number, surface: Surface, color: number, a: V, b: V, c: V, d: V): void => { tri(z, surface, color, a, b, c); tri(z, surface, color, a, c, d); };
+
+  /** A molten crack wandering down the face under the kerb. */
+  const seam = (p: V, q: V, nx: number, nz: number, z: number): void => {
+    let t = rand(), drop = 0.45;
+    for (let i = 0; i < 4; i++) {
+      const next = Math.min(1, Math.max(0, t + (rand() - 0.5) * 0.7)), deeper = drop + 0.25 + rand() * 0.35, w = 0.09 - i * 0.02;
+      const on = (k: number, down: number): V => [p[0] + (q[0] - p[0]) * k + nx * 0.02, p[1] + (q[1] - p[1]) * k - down, p[2] + (q[2] - p[2]) * k + nz * 0.02];
+      const a = on(t - w / 2, drop), b = on(t + w / 2, drop), c = on(next + w / 3, deeper), d = on(next - w / 3, deeper);
+      quad(z, 'glow', SEAM, a, b, c, d);
+      quad(z, 'glow', SEAM, d, c, b, a);
+      t = next; drop = deeper;
+    }
+  };
 
   const cache = new Map<number, number>();
   const sd = (i: number, j: number): number => {
@@ -86,6 +101,9 @@ export function buildGround(level: Level, at: (z: number) => Builder): void {
     const up = (v: V, h: number, back = 0): V => [v[0] - nx * back, v[1] + h, v[2] - nz * back];
     const kh = 0.2;
     quad(mz, 'concrete', g.kerb, up(p, kh), up(q, kh), up(q, kh, 0.32), up(p, kh, 0.32));
+    quad(mz, 'plain', BRONZE, up(p, kh + 0.006, 0.07), up(q, kh + 0.006, 0.07), up(q, kh + 0.006, 0.15), up(p, kh + 0.006, 0.15));
+    quad(mz, 'plain', GROOVE, up(p, kh + 0.006, 0.22), up(q, kh + 0.006, 0.22), up(q, kh + 0.006, 0.255), up(p, kh + 0.006, 0.255));
+    if (level.area(mx, mz) === 'stairs' && rand() < 0.3) seam(p, q, nx, nz, mz);
     quad(mz, 'concrete', g.kerb, up(p, -0.3, 0.32), up(p, kh, 0.32), up(q, kh, 0.32), up(q, -0.3, 0.32));
     quad(mz, 'concrete', g.kerb, up(q, -0.5), up(q, kh), up(p, kh), up(p, -0.5));
     // Sides: two bands, darkening into whatever is below. Slight flare for the embankment in the grove.
@@ -117,13 +135,8 @@ function flight(p: Piece, at: (z: number) => Builder): void {
     const b = at(z);
     const width = p.r * 2 + LIP * 2;
     b.box(g.surface, i % 2 ? g.top : g.alt, width, 0.6, tread + 0.04, { x, y: h - 0.3, z, ry: yaw });
-    if (p.area === 'stairs') for (const side of [-1, 1]) {
-      // Snow that nobody has walked on, along the outer ends of the treads.
-      const k = side * (width / 2 - 0.35 - Math.abs(Math.sin(i * 2.3 + side)) * 0.35), w = 0.5 + Math.abs(Math.sin(i * 1.7 + side * 3)) * 0.7;
-      b.box('plain', 0xf0f3f9, w, 0.05, tread * 0.7, { x: x + Math.cos(yaw) * k, y: h + 0.02, z: z - Math.sin(yaw) * k, ry: yaw });
-    }
     // A darker nosing so each step reads through fog.
-    b.box('plain', g.kerb, width, 0.07, 0.1, { x: x - (dx / len) * tread / 2, y: h - 0.02, z: z - (dz / len) * tread / 2, ry: yaw });
+    b.box('plain', p.area === 'stairs' ? 0x8a5a34 : g.kerb, width, 0.07, 0.1, { x: x - (dx / len) * tread / 2, y: h - 0.02, z: z - (dz / len) * tread / 2, ry: yaw });
     for (const side of [-1, 1]) {
       const sx = x + Math.cos(yaw) * side * (width / 2 + 0.2), sz = z - Math.sin(yaw) * side * (width / 2 + 0.2);
       if (outside(sx, sz) < LIP) continue;

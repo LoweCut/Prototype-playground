@@ -60,7 +60,7 @@ const aBlinkOut = move('veilOut', 'cast', 0.45, 0, 0, { active: 0.15, blink: 9 }
 const aGrab = move('embrace', 'grab', 1.1, 2.8, 44, { fury: true, force: 1, down: true, arc: 0.8, lunge: lunge(5, 0.3) });
 
 export const abbot: KindSpec = {
-  name: 'The Faceless Abbot', health: 2900, radius: 0.7, height: 3.0, head: 0.34, worth: 700, boss: true, light: false,
+  name: 'The Faceless Oracle', health: 2900, radius: 0.7, height: 3.0, head: 0.34, worth: 700, boss: true, light: false,
   speed: 2.6, range: 6, poiseMul: 0.45,
   strings: [
     string('threeAndOne', 4, 30, 3, 1.5, [step(aThree)], { phase: 1, punish: true }),
