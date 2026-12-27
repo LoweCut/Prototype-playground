@@ -130,15 +130,16 @@ function cut(geometry: THREE.BufferGeometry, colour: string, x = 0, y = 0, z = 0
 }
 
 /** A marble shaft with a gold leaf head and four swept vanes, facing +Z. `fat` swells it for the ink edge. */
-export function arrowGeometry(fat = 0): THREE.BufferGeometry {
+export function arrowGeometry(fat = 0, spectral = false): THREE.BufferGeometry {
   const f = fat;
+  const marble = spectral ? '#d8c4ff' : '#fff4dc', gold = spectral ? '#8a48ff' : '#ffb01e', lit = spectral ? '#a874ff' : '#ffc84a';
   const parts = [
-    cut(new THREE.CylinderGeometry(0.035 + f, 0.035 + f, 1.15, 6), '#fff4dc', 0, 0, -0.05, Math.PI / 2),
-    cut(new THREE.OctahedronGeometry(1, 0).scale(0.13 + f, 0.05 + f, 0.26 + f), '#ffb01e', 0, 0, 0.64),
-    cut(new THREE.OctahedronGeometry(1, 0).scale(0.05 + f, 0.13 + f, 0.26 + f), '#ffc84a', 0, 0, 0.64),
-    cut(new THREE.CylinderGeometry(0.055 + f, 0.055 + f, 0.08, 6), '#e89a20', 0, 0, 0.42, Math.PI / 2),
+    cut(new THREE.CylinderGeometry(0.035 + f, 0.035 + f, 1.15, 6), marble, 0, 0, -0.05, Math.PI / 2),
+    cut(new THREE.OctahedronGeometry(1, 0).scale(0.13 + f, 0.05 + f, 0.26 + f), gold, 0, 0, 0.64),
+    cut(new THREE.OctahedronGeometry(1, 0).scale(0.05 + f, 0.13 + f, 0.26 + f), lit, 0, 0, 0.64),
+    cut(new THREE.CylinderGeometry(0.055 + f, 0.055 + f, 0.08, 6), gold, 0, 0, 0.42, Math.PI / 2),
   ];
-  for (let i = 0; i < 4; i++) parts.push(cut(new THREE.OctahedronGeometry(1, 0).scale(0.012 + f, 0.1 + f, 0.25 + f).translate(0, 0.11, 0), i % 2 ? '#ffb01e' : '#fff4dc', 0, 0, -0.55, 0, 0, (i * Math.PI) / 2 + Math.PI / 4));
+  for (let i = 0; i < 4; i++) parts.push(cut(new THREE.OctahedronGeometry(1, 0).scale(0.012 + f, 0.1 + f, 0.25 + f).translate(0, 0.11, 0), i % 2 ? gold : marble, 0, 0, -0.55, 0, 0, (i * Math.PI) / 2 + Math.PI / 4));
   return merge(parts);
 }
 

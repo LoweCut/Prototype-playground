@@ -645,7 +645,7 @@ export function buildSui(): Sui {
     jaws.forEach((jaw, i) => { jaw.position.y = (i ? -1 : 1) * open * 0.035; jaw.rotation.z = (i ? -1 : 1) * (away ? 0.45 : 0); });
     disc.visible = !away;
     disc.position.x = open * 0.04;
-    disc.scale.setScalar(0.45 + open * 0.55);
+    disc.scale.setScalar(0.6 + open * 0.75);
     disc.rotation.x = open * 5;
     lids.forEach((lid, i) => { lid.rotation.z = (i ? 1 : -1) * open * 1.25; lid.position.x = (i ? -1 : 1) * (0.028 + open * 0.042); });
     fan.scale.setScalar(Math.max(0.01, open));
