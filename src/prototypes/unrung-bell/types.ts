@@ -135,7 +135,7 @@ export interface FoeView {
 
 export type ShotKind =
   | 'needle' | 'shell' | 'thread'            // hero
-  | 'lantern' | 'feather' | 'bead' | 'ring'; // foes: ember, paper feather, prayer bead, a bell's shock wave thrown as a disc
+  | 'lantern' | 'feather' | 'bead' | 'ring'; // foes: ember, bronze feather, prayer bead, a bell's shock wave thrown as a disc
 export interface ShotView {
   id: number; kind: ShotKind; pos: Vec; vel: Vec; radius: number;
   /** 'hero' also after being sent back by a parry. */

@@ -149,7 +149,7 @@ export const RECIPES: Record<string, Recipe> = {
   ready: make(-23, 0.45, (o) => { wood(o, note(17), 0.7, 0, 0.09); partial(o, note(17) * 2.01, 0.3, 0.1); }, 1),
   focus: make(-24, 0.7, (o) => { partial(o, note(5), 0.8, 0.22, { to: note(10), glide: 0.15, attack: 0.08 }); noise(o, 0.5, 0.4, 0.16, 500, { type: 'band', q: 2, to: 2500, attack: 0.15 }); }, 1),
   notice: make(-22, 0.5, (o) => { partial(o, 185, 1, 0.12, { to: 277, glide: 0.1, attack: 0.05 }); noise(o, 0.35, 0.7, 0.1, 900, { type: 'band', q: 3, attack: 0.06 }); }),
-  // A foe comes apart: paper and breath going up.
+  // A foe comes apart: ash and breath going up.
   kill: make(-19, 1.3, (o) => { thud(o, 0.3); noise(o, 1.1, 0.9, 0.35, 600, { type: 'band', q: 1.5, to: 3400, attack: 0.15 }); grains(o, 16, 0.8, 0.35, 3200, 0.1); partial(o, note(10), 0.3, 0.35, { to: note(12), attack: 0.2 }); }, 2),
   bossdown: make(-12, 6, (o) => { gong(o, 73.4, 1, 2.4); boom(o, 1.2); noise(o, 4, 0.5, 1.2, 500, { at: 0.3, type: 'band', q: 1.4, to: 3000, attack: 1 }); }, 1),
   gong: make(-15, 4.5, (o) => gong(o, 98, 1, 1.6), 1),

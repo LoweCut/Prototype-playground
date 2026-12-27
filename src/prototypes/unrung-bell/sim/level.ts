@@ -8,7 +8,7 @@ import type { AreaId, Encounter, GateSpec, Level, PickupSpec, ShrineSpec, SpawnS
 /** Corridor from a to b with half width r. Flat for `ma` metres from a and `mb` from b, a ramp between. */
 export interface Piece { ax: number; az: number; bx: number; bz: number; r: number; ha: number; hb: number; ma: number; mb: number; area: AreaId; kind: 'path' | 'landing' | 'arena' | 'nook' }
 /** What the view should build where something solid stands. */
-export type Dress = 'bamboo' | 'rock' | 'pool' | 'brazier' | 'pillar' | 'slab' | 'head' | 'statue' | 'chair' | 'vending' | 'door' | 'signal' | 'stele';
+export type Dress = 'cypress' | 'rock' | 'font' | 'brazier' | 'pillar' | 'obelisk' | 'skull' | 'statue' | 'throne' | 'altar' | 'tomb' | 'beacon' | 'stele';
 export interface Obstacle { x: number; z: number; /** Round if set; else a box of half sizes hw (across) and hd (along yaw). */ r: number; hw: number; hd: number; yaw: number; /** Stops sight, shots and the camera. */ tall: boolean; dress: Dress }
 
 /** Main path nodes: x, z, height, flat length either side of it. */
@@ -118,21 +118,21 @@ const shrines: ShrineSpec[] = [
 ];
 for (const s of shrines) round(s.x, s.z, 0.45, 'brazier', false);
 
-round(19, 88, 3.4, 'pool', false);
-round(-9.5, 71.5, 0.9, 'bamboo');
-round(0.8, 66.6, 0.7, 'bamboo');
-round(-25.6, 46.6, 0.5, 'chair', false);           // the red chair, in the bamboo
-box(16.2, 222, 0.7, 0.45, -1.4, 'vending');        // glowing in the snow
-round(-23.6, 243, 1.4, 'head');                    // half-buried Buddha head on a landing
-round(-2.2, 217, 0.8, 'slab');
+round(19, 88, 3.4, 'font', false);
+round(-9.5, 71.5, 0.9, 'cypress');
+round(0.8, 66.6, 0.7, 'cypress');
+round(-25.6, 46.6, 0.5, 'throne', false);           // an empty bone throne among the cypresses
+box(16.2, 222, 0.7, 0.45, -1.4, 'altar');        // urns still burning
+round(-23.6, 243, 1.4, 'skull');                    // a horned skull on a landing
+round(-2.2, 217, 0.8, 'obelisk');
 box(-1, 293, 0.55, 0.55, 0.7, 'pillar');
 box(9.5, 301, 0.55, 0.55, 0.7, 'pillar');
 box(18.5, 310, 0.55, 0.55, 0.8, 'pillar');
 box(27.5, 319.5, 0.55, 0.55, 0.8, 'pillar');
 round(37.8, 311, 0.8, 'statue');
 round(-11.2, 303.4, 0.6, 'stele');
-box(-16.6, 421, 0.8, 0.15, 1.8, 'door');            // a door, standing on the water's edge
-round(-3.9, 437, 0.35, 'signal');
+box(-16.6, 421, 0.8, 0.15, 1.8, 'tomb');            // a sealed tomb at the water's edge
+round(-3.9, 437, 0.35, 'beacon');
 
 const ARENAS = { general: { r: 12, area: 'grove' as const, from: 'g5' as const, to: 'g6' as const }, abbot: { r: 12.5, area: 'temple' as const, from: 't3' as const, to: 't4' as const }, belleater: { r: 15, area: 'lake' as const, from: 'l2' as const, to: 'bell' as const } };
 
@@ -177,17 +177,17 @@ const encounters: Encounter[] = [
 const embers = (id: string, x: number, z: number, amount: number): PickupSpec => ({ id, kind: 'embers', amount, x, z });
 const note = (id: string, x: number, z: number, title: string, text: string): PickupSpec => ({ id, kind: 'note', title, text, x, z });
 const pickups: PickupSpec[] = [
-  note('note-chair', -25, 44, 'Scratched into a bone throne', 'I was a king, or near enough. I waited here for the bell to call me to judgement. No bell, no judge. Ring me off this seat.'),
-  embers('embers-chair', -23, 43, 60),
-  embers('embers-pool', 24, 82, 80),
+  note('note-throne', -25, 44, 'Scratched into a bone throne', 'I was a king, or near enough. I waited here for the bell to call me to judgement. No bell, no judge. Ring me off this seat.'),
+  embers('embers-throne', -23, 43, 60),
+  embers('embers-font', 24, 82, 80),
   embers('embers-ledge', -32, 197, 100),
   { id: 'tool-lance', kind: 'tool', tool: 'lance', x: 12.5, z: 223.5 },
-  note('note-snow', -33, 249, 'A singed page', 'We counted our penance by the bell: a thousand strokes, then rest. I lost count long ago, and no one can tell me I am done.'),
-  embers('embers-snow', -30.5, 246, 120),
+  note('note-ash', -33, 249, 'A singed page', 'We counted our penance by the bell: a thousand strokes, then rest. I lost count long ago, and no one can tell me I am done.'),
+  embers('embers-ash', -30.5, 246, 120),
   embers('embers-stele', -10, 300.5, 120),
   { id: 'tool-thread', kind: 'tool', tool: 'thread', x: 36, z: 312.5 },
   embers('embers-court', 36, 308.5, 150),
-  note('note-door', -13, 419.5, 'A scroll by the black gate', 'I kept the gate while the ringer kept the hours. Then came a thing that had never been given one, and it was hungry. Go armed.'),
+  note('note-tomb', -13, 419.5, 'A scroll by the black gate', 'I kept the gate while the ringer kept the hours. Then came a thing that had never been given one, and it was hungry. Go armed.'),
 ];
 
 // ---------------------------------------------------------------- queries
@@ -246,7 +246,7 @@ function push(o: Obstacle, radius: number, out: { x: number; z: number }): void 
   out.z = o.z - across * s + along * c;
 }
 
-const walls: ReadonlyMap<string, Obstacle> = new Map(gates.map((g) => [g.id, { x: g.x, z: g.z, r: 0, hw: g.width / 2, hd: 0.3, yaw: g.yaw, tall: true, dress: 'slab' }]));
+const walls: ReadonlyMap<string, Obstacle> = new Map(gates.map((g) => [g.id, { x: g.x, z: g.z, r: 0, hw: g.width / 2, hd: 0.3, yaw: g.yaw, tall: true, dress: 'obelisk' }]));
 
 function keepOn(radius: number, out: { x: number; z: number }): void {
   let best: Piece | null = null, d = Infinity;

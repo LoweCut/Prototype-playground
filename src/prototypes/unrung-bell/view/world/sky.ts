@@ -224,6 +224,10 @@ export class Sky {
       at.x += m.at[0] * k; at.y += m.at[1] * k; at.z += m.at[2] * k;
       from.x += m.from[0] * k; from.y += m.from[1] * k; from.z += m.from[2] * k;
     }
+    // Two saturated hues average to mud: where regions meet, the haze passes through violet instead.
+    const meet = Math.max(w[0]! * w[1]!, w[1]! * w[2]!, w[2]! * w[3]!) * 4;
+    u.uHorizon.value.lerp(this.a.set(0x4b1f58), meet * 0.75);
+    u.uTop.value.lerp(this.a.set(0x120818), meet * 0.6);
     at.normalize();
     this.gold.value = dawn * dawn * (3 - 2 * dawn);
     u.uSize.value = size;

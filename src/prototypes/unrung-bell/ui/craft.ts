@@ -38,7 +38,7 @@ const brush = (): string => svg(96, 40,
   path('M24 7.5L50 7L72 7.5', 'none', GOLD, 1) + path('M24 32.5L50 33L72 32.5', 'none', GOLD, 1) +
   path('M14 9L4 8M15 31L5 34M82 9L92 8M81 32L93 33', 'none', INK, 1.2));
 
-/** A parchment scroll between two lacquered rods. */
+/** A parchment scroll between two black rods. */
 const scroll = (): string => {
   const rod = (y: number): string =>
     path(`M5 ${y}H67V${y + 9}H5Z`, CRIMSON, INK) + path(`M5 ${y + 2.5}H67`, 'none', CRIMSON_HI, 1.4) +

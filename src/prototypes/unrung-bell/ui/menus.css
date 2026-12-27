@@ -118,7 +118,7 @@
   min-height: var(--tap-lg);
   padding: 4px 12px;
   border: 0;
-  border-bottom: 2px solid var(--ub-lacquer-lit);
+  border-bottom: 2px solid var(--ub-obsidian-lit);
   background: transparent;
   color: var(--ub-pale);
   font: 0.9375rem var(--ub-sans);
@@ -130,7 +130,7 @@
 .unrung-bell-toggle[aria-pressed='true'] em { color: var(--ub-gilt); }
 .unrung-bell-toggle[aria-pressed='true'] i { background-image: var(--ubc-ember-on); }
 @media (hover: hover) {
-  .unrung-bell-toggle:hover { background: var(--ub-lacquer-lit); }
+  .unrung-bell-toggle:hover { background: var(--ub-obsidian-lit); }
 }
 .unrung-bell-toggle:active { background: #3c2c49; }
 .unrung-bell-toggle:active i { transform: translateY(2px); }
@@ -199,7 +199,7 @@
 .unrung-bell-spark.is-owned { border-image-source: var(--ubc-teal); }
 .unrung-bell-spark.is-owned small { color: var(--ub-pale); }
 .unrung-bell-spark.is-owned::before { background-image: var(--ubc-ember-on); }
-.unrung-bell-spark.is-short { border-image-source: none; box-shadow: 0 2px var(--ub-lacquer-lit); }
+.unrung-bell-spark.is-short { border-image-source: none; box-shadow: 0 2px var(--ub-obsidian-lit); }
 .unrung-bell-spark.is-short > b { color: var(--ub-dim); }
 .unrung-bell-spark[aria-disabled='true'] { cursor: default; }
 .unrung-bell-spark.is-short strong { color: var(--ub-dim); }
@@ -226,7 +226,7 @@
   .unrung-bell-tabs button:not([aria-pressed='true']):hover { filter: brightness(1.35); color: var(--ub-pale); }
 }
 .unrung-bell-tabs button:active { filter: brightness(0.82); transform: translateY(2px); }
-.unrung-bell-bindings div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 2px; border-bottom: 2px solid var(--ub-lacquer-lit); font-size: 0.875rem; line-height: 1.35; }
+.unrung-bell-bindings div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 2px; border-bottom: 2px solid var(--ub-obsidian-lit); font-size: 0.875rem; line-height: 1.35; }
 .unrung-bell-bindings dt { font-family: var(--ub-serif); color: var(--ub-dim); }
 .unrung-bell-menu[data-menu='controls'] .unrung-bell-sheet { width: min(480px, 100%); }
 

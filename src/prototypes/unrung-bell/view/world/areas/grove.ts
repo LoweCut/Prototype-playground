@@ -82,7 +82,7 @@ export const grove: Region = {
     return parts;
   },
   dress: {
-    bamboo(b, o, y, c) {
+    cypress(b, o, y, c) {
       const { x, z } = o;
       // A black cypress grown in a stone ring as wide as what stops you.
       b.cyl('concrete', STONE_DEEP, o.r * 0.95, o.r, 0.6, 10, { x, y: y + 0.3, z, ground: y });
@@ -92,7 +92,7 @@ export const grove: Region = {
         c.stalks(z).push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, base: y + 0.3, height: i ? between(3.5, 5) : 8, thick: (o.r / 1.3) * (i ? 0.6 : 0.95), turn: a, tint: rand() });
       }
     },
-    pool(b, o, y) {
+    font(b, o, y) {
       const { x, z } = o;
       // A font of jade water, rimmed in bronze.
       b.cyl('glow', 0x0e6448, o.r - 0.35, o.r - 0.35, 0.06, 28, { x, y: y + 0.1, z });
@@ -108,7 +108,7 @@ export const grove: Region = {
     rock(b, o, y) {
       toppled(b, o.x, y, o.z, o.x, o.r * 0.55, STONE);
     },
-    chair(b, o, y) {
+    throne(b, o, y) {
       const { x, z } = o;
       // An empty seat of bone, waiting.
       const yaw = -0.46, f: V = [Math.sin(yaw), 0, Math.cos(yaw)], r: V = [Math.cos(yaw), 0, -Math.sin(yaw)];

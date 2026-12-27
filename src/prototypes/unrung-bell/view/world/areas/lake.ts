@@ -86,7 +86,7 @@ export const lake: Region = {
     return out;
   },
   dress: {
-    door(b, o, y) {
+    tomb(b, o, y) {
       // A sealed tomb at the water's edge: bronze leaves in an obsidian face, chained shut.
       const put = stand(b, o.x, y, o.z, o.yaw, 1, { ground: y, fade: 1.4 });
       const w = o.hw * 2, d = o.hd * 2;
@@ -108,7 +108,7 @@ export const lake: Region = {
       // A warm light on the side the note lies, so the bronze reads.
       addLamp(o.x + Math.sin(o.yaw), y + 2.2, o.z + Math.cos(o.yaw), FIRE, 4.5, 0.8);
     },
-    signal(b, o, y) {
+    beacon(b, o, y) {
       // The ferry beacon.
       const put = stand(b, o.x, y, o.z, 0, 1, { ground: y, fade: 1.4 });
       put('concrete', lathe([[0.35, 0], [0.3, 0.3], [0.17, 0.45], [0.11, 3.2], [0.2, 3.35]], 6), OBSIDIAN_LIT);

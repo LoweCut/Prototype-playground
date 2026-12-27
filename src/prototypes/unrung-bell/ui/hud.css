@@ -85,14 +85,14 @@
 /* Marks in the world */
 .unrung-bell-marks, .unrung-bell-marks > * { position: absolute; top: 0; left: 0; }
 .unrung-bell-lock::before { content: ''; position: absolute; width: 24px; height: 24px; margin: -12px; background: var(--ubc-lock) center / 100% 100%; }
-.unrung-bell-lock.is-open::before { width: 34px; height: 34px; margin: -17px; outline: 2px solid var(--ub-gilt); box-shadow: 0 0 0 4px var(--ub-lacquer); }
+.unrung-bell-lock.is-open::before { width: 34px; height: 34px; margin: -17px; outline: 2px solid var(--ub-gilt); box-shadow: 0 0 0 4px var(--ub-obsidian); }
 .unrung-bell-tag > * { position: absolute; left: -28px; }
-.unrung-bell-tag div { top: -8px; width: 52px; height: 4px; border: 2px solid var(--ub-lacquer); outline: 1px solid var(--ub-brass); background: #2a0a12; transform: skewX(-24deg); }
+.unrung-bell-tag div { top: -8px; width: 52px; height: 4px; border: 2px solid var(--ub-obsidian); outline: 1px solid var(--ub-brass); background: #2a0a12; transform: skewX(-24deg); }
 .unrung-bell-tag i { display: block; height: 100%; background: var(--ub-red-lit); transform-origin: left; }
 .unrung-bell-tag.is-open div, .unrung-bell-tag.is-fatal div { outline: 2px solid var(--ub-gilt); height: 6px; top: -10px; }
 .unrung-bell-tag b { top: -38px; left: -30px; width: 60px; font: 700 0.75rem/1.4 var(--ub-sans); text-align: center; }
 /* Open is a gilt slip with dark words; Down is bigger and crimson. */
-.unrung-bell-tag b:not(:empty) { left: -23px; width: 46px; background: var(--ub-gilt); color: var(--ub-ink); border: 2px solid var(--ub-lacquer); }
+.unrung-bell-tag b:not(:empty) { left: -23px; width: 46px; background: var(--ub-gilt); color: var(--ub-ink); border: 2px solid var(--ub-obsidian); }
 .unrung-bell-tag.is-fatal b:not(:empty) { left: -27px; width: 54px; top: -40px; background: var(--ub-red); color: var(--ub-pale); outline: 2px solid var(--ub-pale); font-size: 0.875rem; }
 /* Aiming: gold corners that close in as the shot charges. */
 .unrung-bell-reticle { position: absolute; left: 50%; top: 50%; }
@@ -113,7 +113,7 @@
 }
 .unrung-bell-reticle::after { content: ''; position: absolute; width: 4px; height: 4px; margin: -3px; border: 1px solid var(--ub-ink); background: #fff; }
 .unrung-bell-reticle.is-full i { --c: var(--ub-qi); transform: none; outline: 2px solid var(--ub-qi); outline-offset: 2px; }
-.unrung-bell-reticle span { position: absolute; top: 30px; transform: translateX(-50%); padding: 2px 8px; background: var(--ub-lacquer); border: 1px solid var(--ub-brass); color: var(--ub-pale); font-size: 0.75rem; white-space: nowrap; }
+.unrung-bell-reticle span { position: absolute; top: 30px; transform: translateX(-50%); padding: 2px 8px; background: var(--ub-obsidian); border: 1px solid var(--ub-brass); color: var(--ub-pale); font-size: 0.75rem; white-space: nowrap; }
 /* Bottom centre: hint, prompt, boss */
 .unrung-bell-low {
   position: absolute;
@@ -171,8 +171,8 @@
 .unrung-bell-boss .unrung-bell-meter--poise .unrung-bell-meter__regain { display: none; }
 .unrung-bell-boss.is-open .unrung-bell-meter--poise, .unrung-bell-boss.is-fatal .unrung-bell-meter--poise { width: 100%; height: 8px; }
 /* The cue to act: the whole plate is framed and the words become a label. */
-.unrung-bell-boss.is-open { outline: 3px solid var(--ub-gilt); box-shadow: 0 0 0 5px var(--ub-lacquer); }
-.unrung-bell-boss.is-fatal { outline: 4px solid #e0233c; box-shadow: 0 0 0 6px var(--ub-pale), 0 0 0 8px var(--ub-lacquer); }
+.unrung-bell-boss.is-open { outline: 3px solid var(--ub-gilt); box-shadow: 0 0 0 5px var(--ub-obsidian); }
+.unrung-bell-boss.is-fatal { outline: 4px solid #e0233c; box-shadow: 0 0 0 6px var(--ub-pale), 0 0 0 8px var(--ub-obsidian); }
 .unrung-bell-boss:is(.is-open, .is-fatal) .unrung-bell-boss__state { font-size: 0.875rem; }
 .unrung-bell-boss.is-open .unrung-bell-boss__state { background: var(--ub-gilt); color: var(--ub-ink); }
 .unrung-bell-boss.is-fatal .unrung-bell-boss__state { background: var(--ub-red); color: #fff; outline: 2px solid var(--ub-pale); text-transform: uppercase; letter-spacing: 0.04em; animation: unrung-bell-strike 700ms var(--ease-in-out) infinite; }
@@ -309,7 +309,7 @@
   height: 112px;
   margin: -58px;
   border: 2px solid var(--ub-brass);
-  outline: 2px solid var(--ub-lacquer);
+  outline: 2px solid var(--ub-obsidian);
   border-radius: 50%;
   --stud: var(--ub-gilt) 0 0;
   background:
@@ -374,7 +374,7 @@
 .unrung-bell-btn--small.is-spent { border-image-source: var(--ubc-slip); }
 .unrung-bell-btn--small.is-spent::before { inset: -1px; }
 .unrung-bell-btn--small[aria-pressed='true'] { border-image-source: var(--ubc-red); }
-.unrung-bell-btn--small[aria-pressed='true']::after { content: ''; position: absolute; top: -8px; width: 8px; height: 8px; background: var(--ub-gilt); outline: 2px solid var(--ub-lacquer); rotate: 45deg; }
+.unrung-bell-btn--small[aria-pressed='true']::after { content: ''; position: absolute; top: -8px; width: 8px; height: 8px; background: var(--ub-gilt); outline: 2px solid var(--ub-obsidian); rotate: 45deg; }
 .unrung-bell-btn--small .icon { width: 15px; height: 15px; }
 .unrung-bell-btn--small .unrung-bell-btn__note { font-size: 0.5625rem; line-height: 1; }
 /* The contextual button is a stroke of ink, like the prompt it stands in for. */

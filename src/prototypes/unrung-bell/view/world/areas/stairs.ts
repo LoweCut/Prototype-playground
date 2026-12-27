@@ -117,7 +117,7 @@ export const stairs: Region = {
     return parts;
   },
   dress: {
-    head(b, o, y) {
+    skull(b, o, y) {
       const { x, z } = o;
       // Something horned, sunk to the jaw in the landing.
       for (let i = 0; i < 7; i++) {
@@ -127,7 +127,7 @@ export const stairs: Region = {
       b.cyl('concrete', BASALT[1]!, 0.95, 1.1, 0.8, 6, { x, y: y + 0.4, z, ground: y });
       hornedSkull(b, x, y + 0.6, z, 1.6, 2.4);
     },
-    slab(b, o, y) {
+    obelisk(b, o, y) {
       const { x, z } = o;
       b.cyl('concrete', BASALT[1]!, o.r * 0.95, o.r, 0.5, 6, { x, y: y + 0.25, z, ground: y });
       b.cyl('plain', OBSIDIAN, 0.34, o.r * 0.78, 2.7, 4, { x, y: y + 1.8, z, ry: 0.5, ground: y });
@@ -142,7 +142,7 @@ export const stairs: Region = {
       }
       addLamp(x, y + 2, z, EMBER.lamp, 4, 0.5);
     },
-    vending(b, o, y) {
+    altar(b, o, y) {
       const { x, z } = o;
       // An offering altar under a bronze gable, its urns still burning.
       const put = (dx: number, dy: number, dz: number): { x: number; y: number; z: number; ry: number } => ({ x: x + Math.cos(o.yaw) * dx + Math.sin(o.yaw) * dz, y: y + dy, z: z - Math.sin(o.yaw) * dx + Math.cos(o.yaw) * dz, ry: o.yaw });
