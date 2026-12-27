@@ -376,8 +376,8 @@ export interface Sui {
   /** 0-1: how much she shows her own colours whatever the light. */
   self: { value: number };
   face(face: Face): void;
-  /** Opens the arm for a tool: 0 closed, 1 fully out. */
-  arm(tool: ToolId | null, open: number): void;
+  /** Opens the arm for a tool: 0 closed, 1 fully out. `away`: the wheel has left its cradle. */
+  arm(tool: ToolId | null, open: number, away?: boolean): void;
   /** Lights as many of the six beads on the forearm. */
   beads(qi: number): void;
   staffTip: THREE.Object3D; staffBase: THREE.Object3D; muzzle: THREE.Object3D;
@@ -614,14 +614,39 @@ export function buildSui(): Sui {
   reel.loft(C.bronze, 10, [{ y: 0.028, rx: 0.064, rz: 0.064, c: C.gold }, { y: 0.046, rx: 0.06, rz: 0.06 }], undefined, HARD);
   hang(spool, reel);
   thread.add(spool);
-  j.foreL.add(needles, lance, thread);
+  // Wheel: two jaws part on the outside of the arm and a small toothed wheel unfolds between them.
+  const wheel = new THREE.Group();
+  const jaws = [1, -1].map((s) => {
+    const jaw = new THREE.Group();
+    hang(jaw, new Bag().lock(C.bronze, [[0, 0, 0], [0.028, s * 0.055, 0], [0.066, s * 0.066, 0]], [0.03, 0.024, 0.006], 0.55, [0, 0, 0]));
+    hang(jaw, new Bag().loft(C.seam, 6, [{ y: -0.008, rx: 0.012, rz: 0.03 }, { y: 0.008, rx: 0.012, rz: 0.03 }], place(0.024, s * 0.05, 0)), gilt);
+    wheel.add(jaw);
+    return jaw;
+  });
+  const disc = new THREE.Group();
+  const flat = place(0, 0, 0, 0, 0, Math.PI / 2);
+  const rim = new Bag().loft(C.bronzeDeep, 10, [{ y: -0.01, rx: 0.07, rz: 0.07 }, { y: 0.01, rx: 0.07, rz: 0.07 }], flat, HARD);
+  rim.loft(C.gold, 8, [{ y: -0.02, rx: 0.03, rz: 0.03 }, { y: 0.02, rx: 0.026, rz: 0.026 }], flat, HARD);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, b = a + 0.5;
+    rim.lock(C.gold, [[0, Math.cos(a) * 0.06, Math.sin(a) * 0.06], [0, Math.cos(a + 0.25) * 0.088, Math.sin(a + 0.25) * 0.088], [0, Math.cos(b) * 0.112, Math.sin(b) * 0.112]], [0.036, 0.026, 0], 0.35, [0, 0, 0]);
+  }
+  hang(disc, rim);
+  wheel.add(disc);
+  j.foreL.add(needles, lance, thread, wheel);
 
   const muzzle = new THREE.Object3D();
   j.foreL.add(muzzle);
 
-  const tools = { needles, lance, thread };
-  const setArm = (tool: ToolId | null, open: number): void => {
-    for (const name of ['needles', 'lance', 'thread'] as const) tools[name].visible = name === tool && open > 0.02;
+  const tools = { needles, lance, thread, wheel };
+  const setArm = (tool: ToolId | null, open: number, away = false): void => {
+    for (const name of ['needles', 'lance', 'thread', 'wheel'] as const) tools[name].visible = name === tool && open > 0.02;
+    wheel.position.set(0.03 + open * 0.035, -0.13, 0);
+    jaws.forEach((jaw, i) => { jaw.position.y = (i ? -1 : 1) * open * 0.035; jaw.rotation.z = (i ? -1 : 1) * (away ? 0.45 : 0); });
+    disc.visible = !away;
+    disc.position.x = open * 0.04;
+    disc.scale.setScalar(0.45 + open * 0.55);
+    disc.rotation.x = open * 5;
     lids.forEach((lid, i) => { lid.rotation.z = (i ? 1 : -1) * open * 1.25; lid.position.x = (i ? -1 : 1) * (0.028 + open * 0.042); });
     fan.scale.setScalar(Math.max(0.01, open));
     lance.position.set(0, -0.08 - open * 0.11, 0.026 + open * 0.044);
