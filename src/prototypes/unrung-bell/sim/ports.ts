@@ -35,7 +35,7 @@ export interface World {
   spawn(spec: SpawnSpec, awake?: boolean): Foe;
 }
 
-export interface HitOnFoe { damage: number; /** 0-1 of its poise bar */ poise: number; dirX: number; dirZ: number; at: Vec; power: number; how: Extract<GameEvent, { type: 'hit' }>['how']; weak: boolean; /** Charged heavy or shell: topples it when open. */ topples: boolean }
+export interface HitOnFoe { damage: number; /** 0-1 of its poise bar */ poise: number; dirX: number; dirZ: number; at: Vec; power: number; how: Extract<GameEvent, { type: 'hit' }>['how']; weak: boolean; /** Charged heavy or shell: topples it when open. */ topples: boolean; /** A tick of burning: it hurts but never makes a foe flinch. */ quiet?: boolean }
 
 /** A foe: its view plus the ways the rest of the simulation acts on it. */
 export interface Foe extends FoeView {

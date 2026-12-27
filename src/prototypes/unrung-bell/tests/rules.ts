@@ -1,8 +1,10 @@
 /** Headless checks of the hero, combat and game flow. See run.mjs. */
+import { KINDS } from '../sim/foes';
 import { createGame } from '../sim/game';
 import { level as realLevel } from '../sim/level';
 import type { Foe, World, HitOnFoe } from '../sim/ports';
-import type { Game, GameEvent, Input, Level, SpawnSpec } from '../types';
+import { SPARK, SPIRIT } from '../sim/tuning';
+import type { Game, GameEvent, Input, Level, Save, SparkId, SpawnSpec, SpiritId } from '../types';
 
 let failed = 0, passed = 0;
 const ok = (cond: unknown, name: string, extra = ''): void => {
@@ -331,8 +333,8 @@ const far = (z = 8) => rig(flat({ encounters: foesAt(z) }));
   ok(r.game.view.prompt?.kind === 'rest', 'shrine prompt', String(r.game.view.prompt?.kind));
   r.press({ interactPressed: true });
   ok(r.game.view.mode === 'rest' && r.game.view.litShrines.has(0), 'rest');
-  ok(!r.game.kindle('vigour') === false && r.hero.maxHealth === 125 && r.hero.health === 125 && r.hero.embers === 420, 'kindle a spark', `${r.hero.maxHealth} ${r.hero.embers}`);
-  ok(r.game.sparks().length === 25 && r.game.sparks()[1]!.cost === 110, 'prices rise');
+  ok(!r.game.kindle('vigour') === false && r.hero.maxHealth === 125 && r.hero.health === 125 && r.hero.embers === 400, 'kindle a spark', `${r.hero.maxHealth} ${r.hero.embers}`);
+  ok(r.game.sparks().length === 25 && r.game.sparks()[1]!.cost === 135, 'prices rise');
   r.game.leaveShrine();
   r.hero.pos.x = 8; r.run(F); r.press({ interactPressed: true });
   ok(r.hero.tool === 'lance' && r.hero.tools.includes('lance') && r.game.view.taken.has('p1'), 'pickup');
@@ -341,17 +343,17 @@ const far = (z = 8) => rig(flat({ encounters: foesAt(z) }));
   ok(r.game.view.shut.has('boss-in') && r.game.view.boss !== null && r.events.some((e) => e.type === 'boss' && e.stage === 'enter'), 'fog shuts, boss enters');
   r.blow({ damage: 999 });
   r.run(0.1);
-  ok(r.game.view.mode === 'dead' && r.game.view.remains?.amount === 420 && r.hero.embers === 0 && r.game.view.deaths === 1, 'death drops embers', `${r.game.view.mode} ${r.game.view.remains?.amount}`);
-  ok(r.game.save().embers === 420, 'save keeps dropped embers');
+  ok(r.game.view.mode === 'dead' && r.game.view.remains?.amount === 400 && r.hero.embers === 0 && r.game.view.deaths === 1, 'death drops embers', `${r.game.view.mode} ${r.game.view.remains?.amount}`);
+  ok(r.game.save().embers === 400, 'save keeps dropped embers');
   r.game.revive(); r.run(F);
   ok(r.game.view.mode === 'play' && r.hero.health === 125 && !r.game.view.shut.has('boss-in') && r.game.view.boss === null, 'revive resets the boss');
   r.hero.pos.x = 0; r.hero.pos.z = 18.4; r.run(F); r.press({ interactPressed: true });
-  ok(r.hero.embers === 420 && r.game.view.remains === null, 'embers recovered');
+  ok(r.hero.embers === 400 && r.game.view.remains === null, 'embers recovered');
   r.hero.pos.z = 24; r.run(F);
   const boss = r.game.view.foes.find((f) => f.boss)! as unknown as Dummy;
   boss.hit({ damage: 5000, poise: 0, dirX: 0, dirZ: 1, at: boss.pos, power: 1, how: 'light', weak: false, topples: false }, r.world);
   r.run(0.1);
-  ok(r.events.some((e) => e.type === 'boss' && e.stage === 'beaten') && !r.game.view.shut.has('boss-in') && r.hero.spirit === 'general' && r.hero.embers === 470, 'boss beaten', `${r.hero.spirit} ${r.hero.embers}`);
+  ok(r.events.some((e) => e.type === 'boss' && e.stage === 'beaten') && !r.game.view.shut.has('boss-in') && r.hero.spirit === 'general' && r.hero.embers === 450, 'boss beaten', `${r.hero.spirit} ${r.hero.embers}`);
   const save = r.game.save();
   const again = rig(level, { save: JSON.parse(JSON.stringify(save)) });
   ok(JSON.stringify(again.game.save()) === JSON.stringify(save), 'save round-trip');
@@ -453,6 +455,262 @@ const finite = (o: unknown): boolean => {
   const near = rig(); near.hero.qi = 2; near.press({ dodgePressed: true }); near.run(5 * F); near.blow();
   const off = rig(flat({ encounters: foesAt(12) })); off.hero.qi = 2; off.press({ dodgePressed: true }); off.run(5 * F); off.blow();
   ok(near.hero.qi === 3 && off.hero.qi === 2, 'dodge qi only close in', `${near.hero.qi} ${off.hero.qi}`);
+}
+
+// ---------------------------------------------------------------- later sparks
+
+const saved = (over: Partial<Save> = {}): Save => ({ version: 1, shrine: -1, litShrines: [], sparks: [], embers: 0, tools: ['needles', 'lance', 'thread', 'wheel'], spirit: null, cleared: [], deaths: 0, time: 0, ...over });
+/** A rig with these sparks and foes at these depths. */
+const lit = (sparks: SparkId[], zs: number[] = [2], over: Partial<Save> = {}, level: Partial<Level> = {}) => rig(flat({ encounters: foesAt(...zs), ...level }), { save: saved({ sparks, ...over }) });
+const close = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+const total = (d: Dummy): number => 1000 - d.health;
+const parries = (r: ReturnType<typeof rig>, n: number): void => { for (let i = 0; i < n; i++) { r.press({ guardPressed: true }); r.blow(); r.run(0.05); } };
+
+{ // borrowed breath
+  const r = lit(['secondwind']);
+  r.blow({ damage: 500 });
+  ok(r.hero.health === 1 && (r.hero.state as string) === 'down' && r.count('secondwind') === 1, 'second wind stands her', `${r.hero.health} ${r.hero.state}`);
+  r.run(1.3);
+  ok(r.blow({ damage: 500 }) === 'missed', 'mercy after second wind');
+  r.run(0.3); r.blow({ damage: 500 }); r.run(F);
+  ok(r.game.view.mode === 'dead' && r.count('secondwind') === 1, 'only once');
+  r.game.revive(); r.blow({ damage: 500 });
+  ok(r.hero.health === 1, 'back after waking');
+  const q = lit(['secondwind']);
+  q.press({ guardPressed: true, guardHeld: true }); q.run(0.3, { guardHeld: true });
+  q.hero.health = 2; q.blow();
+  ok(q.hero.health === 1 && q.count('secondwind') === 1, 'saves through a guard', String(q.hero.health));
+  const s = lit(['secondwind'], [2], {}, { shrines: [{ id: 0, name: 's', x: -10, z: 0, yaw: 0, area: 'grove' }] });
+  s.blow({ damage: 500 }); s.run(2);
+  s.hero.pos.x = -9; s.run(F); s.press({ interactPressed: true }); s.game.leaveShrine(); s.blow({ damage: 500 });
+  ok(s.count('secondwind') === 2, 'a rest renews it', `${s.count('secondwind')} ${s.game.view.mode}`);
+}
+{ // gold in the blood
+  const r = lit(['ichor']);
+  r.hero.health = 50;
+  r.made[0]!.hit({ damage: 5000, poise: 0, dirX: 0, dirZ: 1, at: r.made[0]!.pos, power: 1, how: 'light', weak: false, topples: false }, r.world);
+  ok(r.hero.health === 58, 'kills heal', String(r.hero.health));
+}
+{ // rolling peal
+  const r = lit(['peal'], [2, 4, 9]);
+  parries(r, 4);
+  ok(r.count('peal') === 0, 'not before the fifth');
+  parries(r, 1); r.run(0.1);
+  ok(r.count('peal') === 1 && r.made[0]!.hits.length === 1 && r.made[1]!.hits[0]?.damage === 45 && r.made[2]!.hits.length === 0 && close(r.made[1]!.hits[0]!.poise, 0.2), 'fifth parry bursts', `${r.count('peal')} ${r.made.map((d) => d.hits.length)}`);
+  parries(r, 5); r.run(0.1);
+  ok(r.count('peal') === 2, 'and the tenth');
+}
+{ // held breath
+  const r = lit(['stillness']);
+  r.made[0]!.awake = true;
+  ok(r.hero.stillMax === 22, 'sooner', String(r.hero.stillMax));
+  r.press({ stillPressed: true }); r.run(0.5);
+  ok(r.made[0]!.held === 4 && r.hero.stillCooldown < 22, 'longer', String(r.made[0]!.held));
+}
+{ // lit quills
+  const head = { aimYaw: Math.atan2(0.6, 8), aimPitch: Math.atan2(-0.05, Math.hypot(0.6, 8)) };
+  const shoot = (r: ReturnType<typeof rig>): void => { r.press({ shootPressed: true, shootHeld: true, ...head }); r.run(0.3, { shootHeld: true, ...head }); r.press(head); r.run(0.4, head); };
+  const r = lit(['kindling'], [8]);
+  const d = r.made[0]!;
+  shoot(r);
+  ok(d.hits.some((h) => h.weak) && !d.hits.some((h) => h.quiet), 'no burn yet');
+  const before = d.health;
+  r.run(3.2);
+  const ticks = d.hits.filter((h) => h.quiet);
+  ok(ticks.length === SPARK.kindling.ticks && close(before - d.health, 24) && ticks.every((h) => h.power === 0 && h.poise === 0), 'burns 24 in three ticks', `${ticks.length} ${before - d.health}`);
+  r.run(2);
+  ok(d.hits.filter((h) => h.quiet).length === 3, 'then goes out');
+  const q = lit(['kindling'], [8]);
+  q.press({ shootPressed: true }); q.run(4);
+  ok(!q.made[0]!.hits.some((h) => h.weak) && !q.made[0]!.hits.some((h) => h.quiet), 'body hits do not kindle');
+}
+/** Light string, one press per swing; returns the damage of each hit. */
+const lights = (r: ReturnType<typeof rig>, n: number): number[] => {
+  for (let i = 0; i < n; i++) { r.hero.stamina = 100; r.press({ lightPressed: true }); r.run(0.55); }
+  return r.made[0]!.hits.map((h) => h.damage);
+};
+{ // marching time
+  const r = lit(['cadence']);
+  const got = lights(r, 8), plain = lights(lit([]), 8);
+  const k = got.map((d, i) => d / plain[i]!);
+  ok(k.every((x, i) => close(x, 1 + Math.min(0.3, 0.06 * i))), 'cadence grows to +30%', k.map((x) => x.toFixed(2)).join());
+  r.run(2.2); r.made[0]!.hits.length = 0;
+  ok(lights(r, 1)[0] === 13, 'lapses after 2 s');
+  lights(r, 2); r.blow(); r.run(0.7); r.made[0]!.hits.length = 0;
+  ok(lights(r, 1)[0] === 13, 'lost on being hit', String(r.made[0]!.hits[0]?.damage));
+}
+{ // last kindness
+  const fatal = (boss: boolean): { dealt: number; hero: ReturnType<typeof rig>['hero'] } => {
+    const r = lit(['quietus']);
+    const f = r.made[0]!;
+    f.boss = boss; f.fatal = true; f.state = 'toppled';
+    r.hero.health = 40; r.hero.qi = 1;
+    r.press({ interactPressed: true }); r.run(1.7);
+    return { dealt: total(f), hero: r.hero };
+  };
+  const a = fatal(false), b = fatal(true);
+  ok(a.dealt === 275 && a.hero.health === 65 && a.hero.qi === 4, 'quietus on a foe', `${a.dealt} ${a.hero.health} ${a.hero.qi}`);
+  ok(b.dealt === 250, 'quietus on a boss', String(b.dealt));
+}
+{ // champion's rim
+  const g = (sparks: SparkId[]) => { const r = lit(sparks); r.press({ guardPressed: true, guardHeld: true }); r.run(0.3, { guardHeld: true }); r.blow(); return r.hero; };
+  const a = g([]), b = g(['phalanx']);
+  ok(close(b.regain, 4) && close(100 - b.stamina, (100 - a.stamina) / 2), 'phalanx', `${b.regain} ${b.stamina} ${a.stamina}`);
+}
+{ // gaoler's link
+  const r = lit(['shackles']);
+  const d = r.made[0]!;
+  parries(r, 1); r.run(0.1);
+  ok(d.parries.length === 1 && close(d.parries[0]!, 0.2 * 0.35), 'shackles adds 35% of a parry', d.parries.join());
+  d.parries.length = 0;
+  r.press({ guardPressed: true }); r.blow({ fury: true }); r.run(0.1);
+  ok(close(d.parries[0] ?? 0, 0.4 * 0.35), 'and of a fury parry', d.parries.join());
+  const q = lit(['shackles'], [8]);
+  q.world.shoot({ kind: 'bead', foe: q.made[0]!.id, from: { x: 0, y: 1, z: 6 }, vel: { x: 0, y: 0, z: -9 }, radius: 0.22, damage: 11, force: 0.3 });
+  for (let i = 0; i < 120 && !q.count('parry'); i++) q.press((q.game.view.shots[0]?.pos.z ?? 9) < 1.6 && q.hero.state !== 'guard' ? { guardPressed: true, guardHeld: true } : {});
+  q.run(1);
+  ok(close(q.made[0]!.hits[0]?.poise ?? 0, 0.45 * 1.35) && q.made[0]!.parries.length === 0, 'and weights a sent-back shot once', `${q.made[0]!.hits[0]?.poise} ${q.made[0]!.parries}`);
+}
+{ // white-hot head
+  const ready = (sparks: SparkId[]): number => { const r = lit(sparks); r.press({ heavyPressed: true, heavyHeld: true }); let t = 0; while (!r.count('chargeready') && t < 2) { r.run(F, { heavyHeld: true }); t += F; } return t; };
+  const a = ready([]), b = ready(['whitehot']);
+  ok(Math.abs(a / b - 1.35) < 0.06, 'charges 35% faster', `${a} ${b}`);
+}
+{ // hunter's mark
+  const r = lit(['huntersmark']);
+  r.press({ shootPressed: true }); r.run(0.5); r.made[0]!.hits.length = 0;
+  ok(close(lights(r, 1)[0]!, 13 * 1.2), 'marked foe takes more', String(r.made[0]!.hits[0]?.damage));
+  r.run(5); r.made[0]!.hits.length = 0;
+  ok(lights(r, 1)[0] === 13, 'the mark wears off');
+}
+{ // unlidded eye
+  const slip = (sparks: SparkId[]) => { const r = lit(sparks, [12]); r.hero.qi = 1; r.press({ dodgePressed: true }); r.run(11 * F); r.blow(); return r; };
+  const a = slip([]), b = slip(['foresight']);
+  ok(a.count('perfectdodge') === 0 && b.count('perfectdodge') === 1 && b.hero.qi === 2 && a.hero.qi === 1, 'foresight: wider window, qi from afar', `${a.hero.qi} ${b.hero.qi}`);
+}
+
+// ---------------------------------------------------------------- the wheel
+
+const throwWheel = (r: ReturnType<typeof rig>): void => { r.press({ tool: 'wheel' }); r.press({ shootPressed: true }); };
+{
+  const r = lit([], [3, 6, 9]);
+  throwWheel(r);
+  r.run(0.1);
+  const w = r.game.view.shots[0];
+  ok(w?.kind === 'wheel' && r.hero.qi === 4 && r.events.some((e) => e.type === 'shoot' && e.shot === 'wheel'), 'wheel thrown for 2 qi', `${w?.kind} ${r.hero.qi}`);
+  let far = 0, last = 0, lastX = 0;
+  for (let i = 0; i < 150 && r.game.view.shots.length; i++) { const s = r.game.view.shots[0]!; far = Math.max(far, s.pos.z); last = s.pos.z; lastX = s.pos.x; r.run(F); }
+  ok(far > 10 && far < 12, 'turns at its range', String(far));
+  ok(!r.game.view.shots.length && last < 1.2 && lastX > 0, 'comes home to her left hand', `${last} ${lastX}`);
+  ok(r.made.every((d) => d.hits.length === 2 && d.hits.every((h) => h.damage === 24 && h.how === 'thread')), 'every foe once each way', r.made.map((d) => d.hits.length).join());
+}
+{ // one at a time, walls turn it, no parrying of it
+  const r = lit([], [20]);
+  throwWheel(r); r.run(0.85); r.press({ shootPressed: true }); r.run(F);
+  ok(r.game.view.shots.filter((s) => s.kind === 'wheel').length === 1 && r.hero.qi === 4, 'only one wheel out');
+  const q = lit([], [8], {}, { blocked: (_ax, az, _bx, bz) => az < 5 !== bz < 5 });
+  throwWheel(q); q.run(1.5);
+  ok(q.count('impact') === 1 && q.made[0]!.hits.length === 0 && q.game.view.shots.length === 0, 'turns back at a wall', `${q.count('impact')} ${q.made[0]!.hits.length}`);
+  const s = lit([], [20]);
+  throwWheel(s); s.run(0.3);
+  s.press({ guardPressed: true }); s.run(1.2);
+  ok(s.count('parry') === 0 && s.game.view.shots.length === 0, 'hers cannot be parried');
+}
+{ // toothed rim
+  const r = lit(['spokes'], [11]);
+  throwWheel(r);
+  let lingered = false;
+  for (let i = 0; i < 180; i++) { r.run(F); lingered ||= r.game.view.shots[0]?.charge === 1; }
+  const d = r.made[0]!.hits.map((h) => h.damage);
+  ok(lingered && d.join() === '24,12,12,24' && !r.game.view.shots.length, 'lingers for two more', d.join());
+  // Modest against one big body: no more per qi than the lance.
+  ok(d.reduce((a, b) => a + b, 0) / 2 < 95 / 2, 'wheel stays under the lance');
+}
+
+// ---------------------------------------------------------------- spirits
+
+const call = (spirit: SpiritId, zs: number[]) => { const r = lit([], zs, { spirit }); for (const d of r.made) d.awake = true; r.press({ spiritPressed: true }); return r; };
+{
+  const r = call('gaoler', [3, 6, 9]);
+  r.made[1]!.light = false;
+  r.run(0.3);
+  ok(r.made[0]!.hits.length === 0, 'chains wait');
+  r.run(0.2);
+  ok(r.count('blast') === 1 && r.made[0]!.hits[0]?.damage === 40 && r.made[1]!.hits.length === 1 && r.made[2]!.hits.length === 0, 'chains burst round her', r.made.map((d) => d.hits.length).join());
+  ok(r.made[0]!.pulled === 1 && r.made[1]!.pulled === 0 && r.made[0]!.pos.z < 2 && r.count('thread') === 1 && close(r.made[0]!.hits[0]!.poise, SPIRIT.gaoler.poise), 'light foes dragged in');
+  ok(r.hero.spiritCooldown > 38, 'cooldown');
+}
+{
+  const r = call('smith', [3.5, 12]);
+  r.run(0.3);
+  ok(r.made[0]!.hits.length === 0, 'hammer waits');
+  r.run(0.2);
+  ok(r.count('blast') === 1 && r.made[0]!.hits[0]?.damage === 90 && r.made[1]!.hits.length === 0 && r.game.view.hazards.length === 1, 'hammer falls ahead');
+  r.hero.pos.z = 3.5;
+  r.run(3.2);
+  ok(r.made[0]!.hits.filter((h) => h.quiet).length >= 3 && r.hero.health === 100 && r.game.view.hazards.length === 0, 'its fire burns foes, not her', `${r.made[0]!.hits.length} ${r.hero.health}`);
+}
+{
+  const r = call('huntress', [6, 10]);
+  r.made[1]!.pos.x = 5;
+  r.run(2.5);
+  const n = r.made.reduce((a, d) => a + d.hits.filter((h) => h.how === 'spirit' && h.damage === 20).length, 0);
+  ok(n === 7 && r.made.every((d) => d.hits.length >= 3) && r.events.filter((e) => e.type === 'shoot' && e.shot === 'arrow').length === 7, 'seven arrows find their marks', r.made.map((d) => d.hits.length).join());
+  const q = call('huntress', [8, 12]);
+  q.run(0.3);
+  q.made[0]!.health = 0; q.made[0]!.state = 'dead';
+  q.run(2.5);
+  ok(q.made[1]!.hits.length === 7, 'arrows look again when a mark falls', String(q.made[1]!.hits.length));
+}
+{
+  const r = call('abbot', [3]);
+  r.run(1);
+  ok(r.made[0]!.hits.some((h) => h.how === 'spirit'), 'oracle beads still');
+}
+
+// ---------------------------------------------------------------- relics, follow, gifts, saves
+
+const side = (id: 'gaoler' | 'smith' | 'huntress') => flat({ encounters: [{ id, area: 'grove', boss: true, arena: { x: 0, z: 30, radius: 10 }, foes: [{ kind: id, x: 0, z: 34, yaw: 0 }] }] });
+const rest = (r: ReturnType<typeof rig>): void => { r.hero.pos.x = -9; r.hero.pos.z = 0; r.run(F); r.press({ interactPressed: true }); };
+for (const [id, spark] of [['gaoler', 'shackles'], ['smith', 'whitehot'], ['huntress', 'huntersmark']] as const) {
+  const level = side(id);
+  const r = rig(level, { save: saved({ tools: ['needles'], embers: 2000, spirit: 'general', spirits: ['general'], cleared: ['general'] }) });
+  rest(r);
+  ok(r.game.sparks().find((s) => s.id === spark)!.locked && !r.game.kindle(spark) && !r.game.follow(id), `${id}: locked until it falls`);
+  r.game.leaveShrine();
+  r.hero.pos.x = 0; r.hero.pos.z = 24; r.run(F);
+  (r.game.view.foes.find((d) => d.kind === id) as unknown as Dummy).hit({ damage: 5000, poise: 0, dirX: 0, dirZ: 1, at: { x: 0, y: 0, z: 34 }, power: 1, how: 'light', weak: false, topples: false }, r.world);
+  r.run(0.1);
+  const wheel = id === 'smith';
+  ok(r.hero.spirit === id && r.hero.spirits.join() === `general,${id}` && r.hero.tools.includes('wheel') === wheel && (!wheel || r.events.some((e) => e.type === 'pickup' && e.tool === 'wheel')), `${id}: gifts`, `${r.hero.spirits} ${r.hero.tools}`);
+  ok(!r.game.follow('general'), `${id}: no choosing away from a shrine`);
+  r.run(3); rest(r);
+  ok(r.game.kindle(spark) && r.game.follow('general') && (r.hero.spirit as string) === 'general', `${id}: unlocked, and she can choose`);
+  const s = r.game.save();
+  const again = rig(level, { save: JSON.parse(JSON.stringify(s)) });
+  ok(JSON.stringify(again.game.save()) === JSON.stringify(s) && again.hero.spirit === 'general' && again.hero.spirits.join() === `general,${id}` && again.hero.sparks.includes(spark) && again.hero.tools.includes('wheel') === wheel, `${id}: a reload keeps it all`);
+}
+{
+  const old = rig(flat(), { save: saved({ spirit: 'abbot', cleared: ['general', 'abbot'], tools: ['needles'] }) });
+  ok(old.hero.spirits.slice().sort().join() === 'abbot,general' && old.hero.spirit === 'abbot', 'old save gets every spirit it won', old.hero.spirits.join());
+  ok(rig(flat(), { save: saved({ spirit: 'general' }) }).hero.spirits.join() === 'general', 'old save with one spirit');
+  ok(rig(flat()).hero.spirits.length === 0, 'fresh game has none');
+}
+{ // the bell asks only for the Bell-Eater
+  const g = createGame({ seed: 1, save: saved({ cleared: ['belleater'] }) });
+  g.view.hero.pos.x = 0; g.view.hero.pos.z = 497; g.step(F, idle());
+  ok(g.view.prompt?.kind === 'bell', 'bell rings with the side bosses standing', String(g.view.prompt?.kind));
+}
+{ // one full clear, every boss down, buys most but not all
+  let embers = realLevel.pickups.reduce((a, p) => a + (p.amount ?? 0), 0);
+  for (const e of realLevel.encounters) for (const f of e.foes) embers += KINDS[f.kind].worth;
+  const g = createGame({ save: saved({ embers, cleared: realLevel.encounters.filter((e) => e.boss).map((e) => e.id), shrine: 0 }) });
+  const w = g as unknown as World;
+  const s = realLevel.shrines[0]!;
+  w.hero.pos.x = s.x; w.hero.pos.z = s.z + 1; g.step(F, idle()); g.step(F, idle({ interactPressed: true }));
+  let n = 0;
+  for (const spark of g.sparks()) if (g.kindle(spark.id)) n++;
+  ok(n >= 14 && n <= 17, 'a full clear buys 14 to 17 of 25', `${n} for ${embers}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
