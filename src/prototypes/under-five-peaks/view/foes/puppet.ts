@@ -15,13 +15,19 @@ export const snap = (k: number): number => 1 - (1 - clamp(k)) ** 4;
 export const smooth = (k: number): number => { const t = clamp(k); return t * t * (3 - 2 * t); };
 export const clone = (geometry: THREE.BufferGeometry, atlas: Atlas): THREE.Mesh => new THREE.Mesh(geometry, atlas.material);
 
+/** Creatures never go fully black: a little light of their own, more on upward faces, so they read against a dark cave. */
+function rimmed(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.computeVertexNormals(); const tone = g.getAttribute('tone'), n = g.getAttribute('normal');
+  for (let i = 0; i < tone.count; i++) tone.setW(i, Math.max(tone.getW(i), n.getY(i) > 0.5 ? 0.55 : 0.26));
+  return g;
+}
 /** The atlas, and every shape built once: pooled creatures of a kind share geometry. */
 export class FoeKit {
   readonly atlas = new Atlas(512, 41); readonly art: Art = paint(this.atlas);
   private readonly shapes = new Map<string, THREE.BufferGeometry>();
   shape(key: string, draw: (b: Build) => void): THREE.BufferGeometry {
     let g = this.shapes.get(key);
-    if (!g) { const b = new Build(); draw(b); g = b.geometry(); this.shapes.set(key, g); }
+    if (!g) { const b = new Build(); draw(b); g = rimmed(b.geometry()); this.shapes.set(key, g); }
     return g;
   }
   mesh(key: string, draw: (b: Build) => void): THREE.Mesh { return clone(this.shape(key, draw), this.atlas); }

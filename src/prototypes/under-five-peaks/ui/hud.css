@@ -143,7 +143,7 @@
 .ufp-right { display: grid; justify-items: end; gap: 10px; width: 268px; }
 .ufp-vitals { display: grid; gap: 5px; padding: 8px 10px; background: rgb(18 22 28 / 0.82); }
 .ufp-vital-row { display: flex; align-items: end; gap: 10px; }
-.ufp-peaches { display: block; }
+.ufp-peaches { display: block; width: calc(var(--w, 59) * var(--px, 2) * 1px); }
 .ufp-health { font: 26px/20px var(--face); }
 .ufp-health::after { content: attr(data-max); color: var(--muted); font-size: 20px; }
 .ufp-knock { animation: ufp-knock 240ms steps(4); }
@@ -402,12 +402,24 @@
   .ufp-ui:not([data-device='touch']) .ufp-belt .ufp-slot { width: 38px; height: 44px; }
 }
 @media (max-width: 385px) and (orientation: portrait) {
+  .ufp-peaches { --px: 1.5; }
+  .ufp-vitals { padding: 5px 6px; }
+  .ufp-clock { width: 108px; }
+  .ufp-sky { width: 45px; height: 28px; }
+  .ufp-top-row { width: 116px; }
+  .ufp-menu-btn { min-width: 54px; }
   [data-device='touch'] .ufp-belt { display: grid; grid-template-columns: repeat(4, auto); }
   [data-device='touch'] .ufp-cluster { bottom: calc(118px + env(safe-area-inset-bottom)); }
   [data-device='touch'] .ufp-powers { bottom: calc(266px + env(safe-area-inset-bottom)); }
   .ufp-low { bottom: calc(328px + env(safe-area-inset-bottom)); }
   .ufp-ui:not([data-device='touch']) .ufp-slot-weapon { display: none; }
   .ufp-ui:not([data-device='touch']) .ufp-belt .ufp-slot { width: 34px; }
+}
+
+/* Little room between the thumbs and the hero on a short phone: lessons go up under the goal, which folds to make way. */
+@media (max-height: 720px) and (orientation: portrait) {
+  .ufp-ui[data-device='touch'] .ufp-low { top: calc(172px + env(safe-area-inset-top)); bottom: auto; }
+  .ufp-ui[data-device='touch'] .ufp-hud:has(.ufp-teach:not([hidden])) .ufp-fold { grid-template-rows: 0fr; }
 }
 
 /* Short, wide phones: finds move under the health so the thumbs keep the right side. */

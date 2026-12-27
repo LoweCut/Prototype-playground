@@ -30,6 +30,8 @@ export const dunewalker = {
     p.both('shin', (b) => { b.box({ at: [0, 0.08, 0], size: [0.32, 0.27, 0.34], from: 'top', taper: 1.98, color: SAND_DARK, patch: tex.cloth() }); b.box({ at: [0, -0.17, 0], size: [0.27, 0.12, 0.29], from: 'top', color: BRICK, patch: tex.wrap() }); });
     shoes(p, { color: '#6d4d38', sole: '#e8d2a2', width: 0.31, length: 0.5 }); p.both('foot', (b) => b.box({ at: [0, -0.02, 0.32], rot: [0.65, 0, 0], size: [0.18, 0.24, 0.12], from: 'base', taper: 0.3, color: '#6d4d38' }));
     p.hang('hips', [-0.32, 0.12, 0.08], { rest: [0, 0, -0.2], loose: 0.8, settle: 0.28, lift: 0.5 }, (d) => d.box({ at: [0, 0, 0], size: [0.07, 0.62, 0.22], from: 'top', taper: 0.7, color: BRICK, patch: tex.cloth() }));
+    // The sash ends trail a long way behind, and lift at a run.
+    for (const s of [1, -1]) { const top = p.hang('hips', [s * 0.14, 0.1, -0.3], { rest: [0.85, 0, s * 0.16], loose: 0.7, settle: 0.3, lift: 0.5 }, (d) => d.box({ at: [0, 0, 0], size: [0.3, 0.54, 0.08], from: 'top', taper: 1.15, color: BRICK, patch: tex.cloth() })); p.hang(top, [0, -0.52, 0], { rest: [0.35, 0, 0], loose: 0.9, settle: 0.35 }, (d) => d.box({ at: [0, 0, 0], size: [0.34, s > 0 ? 0.56 : 0.4, 0.07], from: 'top', taper: 0.8, color: '#d8703f', patch: tex.cloth() })); }
   },
 };
 
@@ -53,7 +55,11 @@ export const tombox = {
     for (let i = 0; i < 3; i++) b.box({ at: [0, 0.62 - i * 0.22, -0.22], rot: [-1.0, 0, 0], size: [0.26, 0.42 - i * 0.06, 0.2], from: 'base', taper: 0.3, color: i % 2 ? OLD_BONE : BONE });
   },
   legs(p: Piece): void {
-    p.hide('skirt'); hips(p, { color: GRAVE }); thighs(p, { color: GRAVE }); const b = p.on('hips');
+    p.hide('skirt', 'tail'); hips(p, { color: GRAVE }); thighs(p, { color: GRAVE }); const b = p.on('hips');
+    // Shoulder blades of something large, worn on the hips and standing well out.
+    for (const s of [1, -1]) b.box({ at: [s * 0.4, 0.1, -0.02], rot: [0, 0, s * 2.15], size: [0.22, 0.66, 0.5], from: 'base', taper: [0.3, 0.6], color: BONE, patch: tex.bone() }).box({ at: [s * 0.84, -0.2, -0.02], rot: [0, 0, s * 2.7], size: [0.1, 0.3, 0.16], from: 'base', taper: 0.15, color: '#e6d9b6' });
+    // And its tail: vertebrae out behind, each with a spur.
+    for (let i = 0; i < 5; i++) { const z = -0.3 - i * 0.24, y = 0.1 - i * 0.07 + (i > 2 ? (i - 2) * 0.12 : 0), w = 0.3 - i * 0.04; b.box({ at: [0, y, z], rot: [0.25 - i * 0.14, 0, 0], size: [w, w * 0.8, 0.2], color: i % 2 ? '#e6d9b6' : BONE, patch: tex.bone() }).box({ at: [0, y + w * 0.3, z], rot: [-0.45, 0, 0], size: [0.07, 0.26 - i * 0.03, 0.1], from: 'base', taper: 0.2, color: '#e6d9b6' }); }
     b.box({ at: [0, 0.13, 0], size: [0.66, 0.13, 0.5], color: BLOOD, patch: tex.wrap() }); knob(b, [0, 0.12, 0.28], 0.1, '#e6d9b6');
     const slab = painted('tasset', 12, 26, (q) => { q.fill('#574a47').rect(0, 0, 12, 1, '#7a6a62').rect(0, 0, 1, 26, '#352c30').rect(11, 0, 1, 26, '#352c30'); for (const y of [2, 8, 14]) q.rect(1, y, 10, 4, '#cdbd96').rect(1, y, 10, 1, '#efe4c4').rect(1, y + 4, 10, 1, '#352c30').dot(2, y + 2, '#7d6a4c').dot(9, y + 2, '#7d6a4c'); q.rect(1, 20, 10, 3, '#a23a2c').rect(1, 23, 10, 3, '#d8c9a4').rect(5, 20, 1, 3, '#d8c9a4'); });
     // Two long tails a side, split at the hip, swinging with the thigh.

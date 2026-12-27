@@ -12,8 +12,8 @@ export class Mirror implements DollPort {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly target = new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.NoColorSpace });
   private readonly scene = new THREE.Scene();
-  // Room for plumes above and capes either side.
-  private readonly camera = new THREE.OrthographicCamera(-W / H * 2.15, W / H * 2.15, 3.95, -0.35, 0.1, 40);
+  // Room for tall hats above, and behind him (screen left) for the shouldered weapon and whatever trails. Same shape as the canvas.
+  private readonly camera = new THREE.OrthographicCamera(-2.3, -2.3 + W / H * 5.3, 4.9, -0.4, 0.1, 40);
   private readonly bytes = new Uint8Array(W * H * 4);
   private readonly picture = new ImageData(W, H);
   private readonly stand = new THREE.Group();

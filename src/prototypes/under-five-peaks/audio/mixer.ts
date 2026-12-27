@@ -38,7 +38,7 @@ export class Mixer {
     this.reverbIn = gain(1, reverb);
     this.duckGain = gain(1, this.master);
     // Weather and birds, heard through however much earth is overhead.
-    this.outside = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 9000, Q: 0.4 }); this.outside.connect(this.duckGain);
+    this.outside = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: Math.min(9000, ctx.sampleRate * 0.45), Q: 0.4 }); this.outside.connect(this.duckGain);
     const sfx = gain(1, this.master), music = gain(1, this.duckGain), amb = gain(1, this.outside), ui = gain(1, this.master);
     this.bus = { sfx, music, amb, ui };
     this.send = gain(0.06, this.reverbIn); sfx.connect(this.send);
@@ -67,7 +67,7 @@ export class Mixer {
   /** 0 open air, 1 deep: more echo, and duller. */
   depth(k: number): void {
     const now = this.ctx.currentTime;
-    this.send.gain.setTargetAtTime(0.05 + k * 0.2, now, 0.4); this.reverbTone.frequency.setTargetAtTime(4500 - k * 3000, now, 0.4); this.outside.frequency.setTargetAtTime(9000 - k * 4500, now, 0.6);
+    this.send.gain.setTargetAtTime(0.05 + k * 0.2, now, 0.4); this.reverbTone.frequency.setTargetAtTime(4500 - k * 3000, now, 0.4); this.outside.frequency.setTargetAtTime(Math.min(9000 - k * 4500, this.ctx.sampleRate * 0.45), now, 0.6);
   }
 
   private store(name: string, v: number, d: Float32Array<ArrayBuffer>): void {

@@ -24,10 +24,10 @@ export class Imp extends Biped {
     this.pot = this.pivot(this.body, 0, 0.74, 0);
     const pot = this.add(this.pot, 'imp.pot', [0, 0, 0], (b) => { b.lathe({ sides: 7, patch: A.pot, color: elite ? '#b9c4d8' : '#ffffff', profile: [[0.24, 0], [0.42, 0.16], [0.43, 0.36], [0.36, 0.46]] }).lathe({ sides: 7, color: elite ? '#d9a441' : '#a87456', profile: [[0.36, 0.42], [0.45, 0.44], [0.45, 0.54], [0.36, 0.54]] }); for (const s of [1, -1]) b.box({ at: [s * 0.45, 0.3, 0], size: [0.14, 0.18, 0.1], color: '#5e3a2c' }); });
     this.coals = this.add(this.pot, 'imp.coals', [0, 0.5, 0], (b) => { b.lathe({ sides: 7, color: '#c8482a', glow: 1, profile: [[0.36, 0], [0, 0.05]] }); for (const [x, z, s, c] of [[0.14, 0.1, 0.2, '#ff8a3c'], [-0.12, 0.14, 0.17, '#ffb45a'], [-0.08, -0.12, 0.21, '#ff8a3c'], [0.13, -0.13, 0.15, '#3b2420'], [0.0, 0.02, 0.16, '#ffd27a']] as const) b.box({ at: [x, 0.07, z], rot: [x * 5, 0.4, z * 5], size: [s, s, s], color: c, glow: c === '#3b2420' ? 0 : 1 }); });
-    this.inHand = this.add(this.grip, 'imp.ember', [0, 0.02, 0.04], (b) => { b.box({ rot: [0.5, 0.4, 0.2], size: [0.24, 0.24, 0.24], color: '#ff8a3c', glow: 1 }).box({ at: [0.02, 0.03, 0.02], rot: [0.9, 0, 0.3], size: [0.18, 0.18, 0.26], color: '#ffd27a', glow: 1 }); });
+    this.inHand = this.add(this.grip, 'imp.ember', [0, 0.02, 0.04], (b) => { b.box({ rot: [0.5, 0.4, 0.2], size: [0.42, 0.42, 0.42], color: '#ff8a3c', glow: 1 }).box({ at: [0.02, 0.05, 0.03], rot: [0.9, 0, 0.3], size: [0.3, 0.3, 0.46], color: '#ffd27a', glow: 1 }); });
     this.pennant(this.torso, 0, 0.1, -0.2, 1.6); this.comesOff(pot, 0.2, 1); this.lie = 0.2;
     this.stands({ crouch: 0.35, lean: 0.12, rx: -2.55, rz: 0.55, rf: -0.45, lx: -2.55, lz: 0.55, lf: -0.45, hx: 0 }); this.gait = { leg: 0.9, bob: 0.08, arm: 0, lean: 0.12, length: 1.1, roll: 0.12 };
-    this.strikes = { throw: [{ crouch: 0.6, stance: -0.5, lean: -0.4, twist: -1, rx: -2.9, rz: 0.7, rf: -0.7, lx: -1.6, lz: 0.2, lf: 0 }, { crouch: 0.5, stance: 0.7, dz: 0.2, lean: 0.55, twist: 0.7, rx: -0.9, rz: 0.1, rf: 0, lx: 0.8, lz: 0.5 }] };
+    this.strikes = { throw: [{ crouch: 0.6, stance: -0.5, lean: -0.4, twist: -1, rx: -2.6, rz: 1.5, rf: -0.7, lx: -1.6, lz: 0.2, lf: 0 }, { crouch: 0.5, stance: 0.7, dz: 0.2, lean: 0.55, twist: 0.7, rx: -0.9, rz: 0.1, rf: 0, lx: 0.8, lz: 0.5 }] };
     this.ready();
   }
   protected override act(foe: Foe, p: Pose): void {

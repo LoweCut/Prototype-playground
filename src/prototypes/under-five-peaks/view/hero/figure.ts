@@ -32,7 +32,7 @@ export class Figure {
   private readonly pieces: Partial<Record<Part, Piece>> = {}; private look: Look | null = null; private tool: Tool = 'weapon'; private bender: Bender | null = null; private toolPop = 1; private sipping = false;
   constructor(readonly stuffing: Stuffing = 'fur') {
     this.body = buildMonkey(this.rig, stuffing); this.dangles.add(this.body.dangles, this.root); this.rig.belt.position.set(-0.29, 0.08, -0.1);   // the gourd rides on the near hip, where it can be seen
-    bindFx(this.root, this.fx);
+    lift(this.root); bindFx(this.root, this.fx);
   }
   /** Change what's worn. Only what differs is rebuilt, and it lands with a pop. */
   setLook(look: Look, pop = true): boolean {
@@ -47,18 +47,18 @@ export class Figure {
     if (old?.gourd !== look.gourd || !this.gourd) { changed = true; if (this.gourd) disposeGourd(this.gourd); this.gourd = buildGourd(look.gourd); (this.sipping ? this.rig.joints.handL : this.rig.belt).add(this.gourd); }
     if (!changed) return false;
     this.look = { ...look }; const hide = new Set<Bit>(); for (const p of Object.values(this.pieces)) for (const b of p.model.hides) hide.add(b);
-    if (this.pieces.head) hide.add('cloth'); if (this.pieces.legs) hide.add('skirt'); this.body.hide(hide); this.stow(); bindFx(this.root, this.fx); return true;
+    if (this.pieces.head) hide.add('cloth'); if (this.pieces.legs) hide.add('skirt'); this.body.hide(hide); this.stow(); lift(this.root); bindFx(this.root, this.fx); for (const m of [this.weapon, this.pick]) if (m) lift(m.group); if (this.gourd) lift(this.gourd); return true;
   }
   private drop(m: WeaponModel | null): void { if (m) { this.dangles.remove(m.dangles); m.group.removeFromParent(); m.dispose(); } }
   /** What's in the right hand. The weapon goes on the back when it isn't. */
   hold(tool: Tool, item: ItemId | null = null): void {
     if (this.prop && this.prop.id !== item) { this.prop.dispose(); this.prop = null; }
-    if (item && !this.prop) { this.prop = buildProp(item); this.rig.grip.add(this.prop.group); bindFx(this.prop.group, this.fx); this.toolPop = 0; }
+    if (item && !this.prop) { this.prop = buildProp(item); this.rig.grip.add(this.prop.group); lift(this.prop.group); bindFx(this.prop.group, this.fx); this.toolPop = 0; }
     if (tool === this.tool) return; this.tool = tool; this.toolPop = 0; this.stow();
   }
   private stow(): void {
     const w = this.weapon?.group, p = this.pick?.group; if (!w || !p) return;
-    if (this.tool === 'weapon') { this.rig.grip.add(w); w.position.set(0, 0, 0); w.rotation.set(0, 0, 0); } else { this.rig.back.add(w); w.rotation.set(0, Math.PI / 2, 0); w.quaternion.premultiply(TILT); w.position.set(0.32, -0.42, this.pieces.body?.model.on.back ? -0.26 : -0.06); }
+    if (this.tool === 'weapon') { this.rig.grip.add(w); w.position.set(0, 0, 0); w.rotation.set(0, 0, 0); } else { this.rig.back.add(w); w.rotation.set(0, Math.PI / 2, 0); w.quaternion.premultiply(TILT); w.position.set(0.32, -0.42, this.pieces.body?.model.on.back ? -0.42 : -0.3); }
     w.scale.set(1, 1, 1); if (this.tool === 'pick') this.rig.grip.add(p); else p.removeFromParent();
   }
   sip(on: boolean): void { if (on === this.sipping || !this.gourd) return; this.sipping = on; (on ? this.rig.joints.handL : this.rig.belt).add(this.gourd); if (on) { this.gourd.position.set(0, -0.12, 0.1); this.gourd.rotation.set(2.2, 0, 0); } else { this.gourd.position.set(0, 0, 0); this.gourd.rotation.set(0, 0, 0); } }
@@ -75,5 +75,10 @@ export class Figure {
   /** Where held light comes from, if there is any. */
   light(out: THREE.Vector3): boolean { if (this.tool !== 'item' || !this.prop?.light) return false; out.set(0, 0.4, 0).applyMatrix4(this.prop.group.matrixWorld); return true; }
   dispose(): void { for (const p of Object.values(this.pieces)) { for (const o of Object.values(p.model.on)) o?.removeFromParent(); p.model.dispose(); } this.weapon?.dispose(); this.pick?.dispose(); if (this.gourd) disposeGourd(this.gourd); this.prop?.dispose(); this.body.dispose(); this.root.removeFromParent(); }
+}
+/** The hero never quite goes dark: a share of his own colour shows whatever the light, so he reads against anything. */
+const FLOOR = 0.2;
+function lift(root: THREE.Object3D): void {
+  root.traverse((n) => { if (!(n instanceof THREE.Mesh)) return; const t = n.geometry.getAttribute('tone') as THREE.BufferAttribute | undefined; if (!t) return; const a = t.array as Float32Array; for (let i = 3; i < a.length; i += 4) if (a[i]! < FLOOR) { a[i] = FLOOR; t.needsUpdate = true; } });
 }
 const TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.62);

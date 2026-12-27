@@ -28,7 +28,7 @@ export class Spider extends Puppet {
     let y = 0.46 + Math.sin(t * 2.2) * 0.03, pitch = 0, rear = Math.sin(t * 1.4) * 0.05, curl = 0, front = 0, nod = Math.sin(t * 0.9) * 0.14, sq = 1;
     if (a) {
       const b = beat(a), spit = a.anim === 'shoot' || a.anim === 'cast' || a.anim === 'throw';
-      if (spit) { rear = arc(b, rear, 1.0, 1.3); pitch = arc(b, 0, 0.25, 0.1); y = arc(b, y, 0.34, 0.5); } else { pitch = arc(b, 0, -0.75, 0.35); front = arc(b, 0, 1.25, -0.5); y = arc(b, y, 0.36, 0.55); rear = arc(b, rear, -0.35, 0.2); sq = arc(b, 1, 0.9, 1.12); }
+      if (spit) { rear = arc(b, rear, 1.0, 1.3); pitch = arc(b, 0, 0.25, 0.1); y = arc(b, y, 0.34, 0.5); } else { pitch = arc(b, 0, -0.5, 0.35); front = arc(b, 0, 1.7, -0.5); y = arc(b, y, 0.72, 0.55); rear = arc(b, rear, -0.1, 0.2); sq = arc(b, 1, 1.12, 1.12); }
       nod = arc(b, nod, 0.5, -0.4); y += strain(a, t);
     }
     if (s === 'hurt') { y = 0.3; pitch = -0.3; sq = 0.8; curl = 0.35; nod = 0.5; } if (s === 'stagger') { y = 0.24; nod = Math.sin(t * 5) * 0.5; curl = -0.25; } if (s === 'dying') { curl = smooth(foe.time / 0.7) * 1.05; pitch = -0.2; }
@@ -37,7 +37,7 @@ export class Spider extends Puppet {
       const ph = w * 1.6 + (l.i % 2 === (l.s > 0 ? 0 : 1) ? 0 : Math.PI), lift = Math.max(0, Math.sin(ph)) * 0.45 * going, swing = Math.cos(ph) * 0.35 * going, fr = l.i === 0 ? front : l.i === 1 ? front * 0.5 : 0;
       l.g.rotation.set(-fr, l.s * swing, l.s * (lift + (0.46 - y) * 0.6 - curl + fr * 0.2)); l.g.scale.setScalar(1 - Math.max(0, curl) * 0.18);
     }
-    if (s !== 'dying') this.mask.rotation.set(-pitch - rear * 0.6 - 0.12, 0, nod);
+    if (s !== 'dying') this.mask.rotation.set(clamp(-pitch - rear * 0.6 - 0.12, -0.7, 0.2), 0, nod);
   }
   protected override live(foe: Foe): void { if (foe.state !== 'dying') this.mask.rotation.y = -this.turn.rotation.y * 0.62; }
 }
@@ -66,7 +66,7 @@ export class Spiderling extends Puppet {
 
 const SEGMENTS = 7, GAP = 0.66;
 export class Worm extends Puppet {
-  private readonly links: THREE.Object3D[] = []; private readonly head: THREE.Group; private readonly halves: THREE.Object3D[] = []; private open = 0;
+  private readonly links: THREE.Object3D[] = []; private readonly head: THREE.Group; private readonly halves: THREE.Object3D[] = []; private open = 0; private rise = 0;
   constructor(kit: FoeKit, elite: boolean) {
     super(kit, elite, 1.3); const A = kit.art, tiles = elite ? A.roofTilesE : A.roofTiles, ridge = elite ? '#d9a441' : '#5f3a28';
     this.shatters = true; this.tilt.visible = false; this.head = this.pivot(this.root, 0, 0, 0); this.head.scale.setScalar(this.size);
@@ -93,13 +93,13 @@ export class Worm extends Puppet {
     for (const h of this.halves) this.comesOff(h, 0.2, 0.8); this.comesOff(skull, 0.45, 0.6); this.ready();
   }
   protected override pose(foe: Foe): void {
-    const a = foe.action; let want = Math.max(0, Math.sin(this.t * 1.7)) * 0.07; if (a) { const b = beat(a); want = arc(b, want, 0.75, a.phase === 'active' && a.k > 0.55 ? 0.1 : 1) + strain(a, this.t) * 2; } if (foe.state === 'stagger' || foe.state === 'hurt') want = 0.5 + Math.sin(this.t * 7) * 0.15; this.open = want;
+    const a = foe.action; let want = Math.max(0, Math.sin(this.t * 1.7)) * 0.07; this.rise = 0; if (a) { const b = beat(a); this.rise = arc(b, 0, 1, 0.15); want = arc(b, want, 0.75, a.phase === 'active' && a.k > 0.55 ? 0.1 : 1) + strain(a, this.t) * 2; } if (foe.state === 'stagger' || foe.state === 'hurt') want = 0.5 + Math.sin(this.t * 7) * 0.15; this.open = want;
   }
   private place(o: THREE.Object3D, x: number, y: number, dir: number, yaw: number): void { o.position.set(x, y, 0); o.rotation.set(Math.cos(dir) < -0.05 ? Math.PI : 0, yaw, dir, 'ZYX'); }
   protected override live(foe: Foe, frame: Frame): void {
     if (foe.state === 'dying') return; this.halves[0]!.rotation.set(0, -this.open * 1.55, 0); this.halves[1]!.rotation.set(0, this.open * 1.55, 0);
     const mid = (this.tall * this.size) / 2, heading = foe.angle, t = foe.bound > 0 || foe.state === 'bound' ? 0 : frame.time;
-    this.place(this.head, 0, mid + (foe.state === 'stagger' ? Math.sin(t * 9) * 0.12 : 0), heading, -0.75);
+    this.place(this.head, 0, mid + this.rise * 0.55 * this.size + (foe.state === 'stagger' ? Math.sin(t * 9) * 0.12 : 0), heading + this.rise * (Math.cos(heading) < -0.05 ? -0.6 : 0.6), -0.75);
     // Links sit at even distances along the path the head took.
     const trail = foe.trail, end = trail.length - 1; let px = foe.x, py = foe.y, i = 0, need = 0.68 * this.size, lastX = foe.x, lastY = foe.y, back = heading + Math.PI;
     if (end > 0) back = Math.atan2(trail[end]!.y - trail[end - 1]!.y, trail[end]!.x - trail[end - 1]!.x);

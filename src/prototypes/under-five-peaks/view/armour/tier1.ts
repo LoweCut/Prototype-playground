@@ -65,7 +65,9 @@ export const porter = {
     p.both('leg', (b) => b.box({ at: [0, -0.35, 0], size: [0.54, 0.17, 0.56], color: '#7c8792', patch: tex.wrap() }));
     shins(p, { color: '#d8cdb8', patch: tex.wrap() }, 0.23, 1.1); shoes(p, { color: '#39343c', sole: '#d8cdb8', width: 0.31 });
     // Coil of rope on the right hip.
-    p.on('hips').lathe({ at: [-0.38, -0.05, 0.02], rot: [0, 0, 1.25], sides: 7, profile: [[0.13, -0.07], [0.25, -0.05], [0.25, 0.05], [0.13, 0.07]], color: ROPE, patch: tex.wrap() }).box({ at: [0, 0.17, 0], size: [0.62, 0.08, 0.48], color: MUSTARD });
+    p.on('hips').lathe({ at: [-0.38, -0.05, 0.02], rot: [0, 0, 1.25], sides: 7, profile: [[0.18, -0.09], [0.36, -0.06], [0.36, 0.06], [0.18, 0.09]], color: ROPE, patch: tex.wrap() }).box({ at: [0, 0.17, 0], size: [0.62, 0.08, 0.48], color: MUSTARD });
+    // A bedroll tied across the small of the back, sticking out past both hips.
+    p.on('hips').tube({ sides: 7, points: [[-0.66, 0.02, -0.44], [0.66, 0.02, -0.44]], radii: 0.21, color: '#93a06a', patch: tex.wrap() }).box({ at: [-0.36, 0.02, -0.44], size: [0.08, 0.45, 0.45], color: ROPE }).box({ at: [0.36, 0.02, -0.44], size: [0.08, 0.45, 0.45], color: ROPE });
   },
 };
 

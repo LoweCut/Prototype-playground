@@ -10,7 +10,7 @@ const HOME = WORLD.surface;
 // ---------------------------------------------------------------- the surface round home
 export function home(g: Gen): void {
   const x = WORLD.home;
-  g.world.spawn = { x: x + 0.5, y: HOME };
+  g.world.spawn = { x: x + 5.5, y: HOME };         // clear of the shrine, or he is lost against it
   g.hold({ x: FLAT.from + 4, y: HOME - 2, w: 62, h: 12 });
   g.thing('shrine', x - 2, HOME);
   g.thing('bell', x + 11, HOME);

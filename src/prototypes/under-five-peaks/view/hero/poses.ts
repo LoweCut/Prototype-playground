@@ -82,7 +82,7 @@ function run(p: Pose, q: HumanoidParams, speed: number, carry: Carry): void {
   p.y -= w * (beat * mix(0.03, 0.09, f) - 0.02 * f); p.x += 0.1 * f; p.spin += 0.22 * f * w;
   p.hp += 0.16 * f; p.cp += 0.3 * f; p.np -= 0.32 * f; p.hy = swing * 0.16 * w; p.cy -= swing * 0.24 * w; p.hr = swing * 0.05 * w; p.nr -= swing * 0.03; p.np += beat * 0.05 * f;
   p.lx = mix(p.lx, 0.18 - swing * mix(0.25, 0.62, f), w); p.ly = mix(p.ly, 0.95 + max(0, -swing) * 0.35 * f, w); p.lz = -0.4;
-  if (carry === 'staff') { const s = smooth(0.12, 0.45, speed); p.wx = mix(p.wx, 0.36, s); p.wy = mix(p.wy, 1.2, s) + beat * 0.05 * f; p.wz = 0.5; p.wa = mix(p.wa, 2.72 + beat * 0.06, s); if (s < 0.6) { p.wy += 0.12 * w; p.wa -= 0.1 * w * swing; } }
+  if (carry === 'staff') { const s = smooth(0.12, 0.45, speed); p.wx = mix(p.wx, 0.36, s); p.wy = mix(p.wy, 1.18, s) + beat * 0.05 * f; p.wz = 0.54; p.wa = mix(p.wa, 2.72 + beat * 0.06, s); p.wt = mix(p.wt, -0.28, s); }
   else if (carry === 'none') { p.wx = mix(p.wx, 0.02 + swing * mix(0.25, 0.62, f), w); p.wy = mix(p.wy, 0.95 + max(0, swing) * 0.35 * f, w); }
   else { p.wy += beat * 0.06 * w; p.wx -= 0.06 * swing * w; }
   p.tu = 0.5 * f; p.ts = swing * 0.3 * w;
@@ -163,7 +163,7 @@ function mood(p: Pose, q: HumanoidParams, carry: Carry): void {
     case 'talk': p.lx = 0.62; p.ly = 1.25 + sin(t * 5) * 0.1; p.lz = -0.3 + sin(t * 3.1) * 0.12; p.np += sin(t * 6.3) * 0.05; p.nr += sin(t * 2.2) * 0.08; p.ny -= 0.15; break;
     case 'sit': p.y = -0.48; p.lfx = 0.5; p.rfx = 0.38; p.lfp = p.rfp = 0.35; p.cp += 0.08; p.lx = 0.42; p.ly = 1.28; if (carry === 'none') { p.wx = 0.3; p.wy = 1.24; p.wz = 0.4; } else p.wy += 0.3; p.tu = -0.3; break;
     case 'scared': p.cp = 0.6; p.y -= 0.18; p.x = -0.12 + sin(t * 60) * 0.02; p.lx = 0.36; p.ly = 1.95; p.lz = -0.2; p.wx = 0.36; p.wy = 1.9; p.wz = 0.3; p.np = 0.2; p.lfx = 0.02; p.rfx = 0; break;
-    case 'proud': p.cp = -0.02; p.np = -0.12; p.y = 0; p.lfx = 0.26; p.rfx = -0.2; p.lx = 0.24; p.ly = 0.98; p.lz = -0.62; if (carry === 'staff') { p.wx = 0.62; p.wy = 1.3; p.wz = 0.62; p.wa = 1.54; } p.cr = -0.04; p.nr = 0.08; p.ny = -0.5; p.tu = 0.7; break;
+    case 'proud': p.cp = -0.02; p.np = -0.12; p.y = 0; p.lfx = 0.26; p.rfx = -0.2; p.lx = 0.24; p.ly = 0.98; p.lz = -0.62; if (carry === 'staff') { p.wx = 0.68; p.wy = 1.3; p.wz = 0.55; p.wa = 1.5; p.wt = 0; } p.cr = -0.04; p.nr = 0.08; p.ny = -0.5; p.tu = 0.7; break;
     case 'tpose': Object.assign(p, REST, { y: 0, cp: 0, np: 0, ny: 0, hp: 0, lfx: 0, rfx: 0, wx: -0.62, wy: 1.5, wz: 0.98, lx: 0.62, ly: 1.5, lz: -0.98, wa: 1.57 }); break;
     case 'climb': { const s = sin((q.gait ?? 0) * 2 * PI); p.spin = 0.42; p.x = 0.02; p.cp = 0.12; p.np = -0.5; p.ny = -0.5; p.lx = 0.5; p.ly = 1.75 + s * 0.3; p.lz = -0.35; p.wx = 0.5; p.wy = 1.75 - s * 0.3; p.wz = 0.42; p.wa = 1.57; p.lfx = 0.3; p.rfx = 0.32; p.lfy = 0.32 - s * 0.24; p.rfy = 0.32 + s * 0.24; p.lfp = p.rfp = 1.1; p.tu = -0.6; p.ts = s * 0.5; break; }
     case 'swim': { const s = sin(t * 7), c = cos(t * 7); p.tilt = 0.5; p.cp = 0.15; p.np = -0.65; p.lfx = s * 0.35; p.rfx = -s * 0.35; p.lfy = p.rfy = 0.12; p.lfp = p.rfp = -0.9; p.lx = 0.5 + c * 0.3; p.ly = 1.3 + s * 0.35; p.lz = -0.6; if (carry === 'staff') { p.wx = 0.2; p.wy = 1.1; p.wa = 2.9; } else { p.wx = 0.5 - c * 0.3; p.wy = 1.3 - s * 0.35; } p.tu = 0.3 * s; break; }
@@ -181,7 +181,9 @@ export function targetPose(p: Pose, q: HumanoidParams): void {
   Object.assign(p, REST);
   const speed = q.speed ?? 0, carry = q.carry ?? 'none', h = q.hunch ?? 1, moving = speed > 0.08 || q.air !== undefined, t = q.time + (q.seed ?? 0);
   p.cp = 0.3 * h; p.np = -0.24 * h; if (h > 1) p.y -= 0.08 * (h - 1);
-  if (carry === 'low') { p.wx = 0.5; p.wy = 0.95; p.wa = 0.55; } else if (carry === 'item') { p.wx = 0.55; p.wy = 1.32; p.wz = 0.42; p.wa = 1.5; } else if (carry === 'none') { p.wx = 0.08; p.wy = 0.76; p.wz = 0.5; }
+  // a long weapon rests on the shoulder, its head behind and above: the face, scarf and tail stay clear
+  if (carry === 'staff') { p.wx = 0.46; p.wy = 1.1; p.wz = 0.56; p.wa = 2.3; p.wt = -0.34; }
+  else if (carry === 'low') { p.wx = 0.5; p.wy = 0.95; p.wa = 0.55; } else if (carry === 'item') { p.wx = 0.55; p.wy = 1.32; p.wz = 0.42; p.wa = 1.5; } else if (carry === 'none') { p.wx = 0.08; p.wy = 0.76; p.wz = 0.5; }
   if (q.air !== undefined) air(p, q.air, carry); else if (speed > 0.03) run(p, q, speed, carry); else idle(p, !q.action && (!q.mood || q.mood === 'idle') ? t : t % 4, carry);
   if (q.skid) { p.cp -= 0.42; p.x -= 0.22; p.y -= 0.12; p.lfx = 0.58; p.rfx = 0.2; p.lfy = p.rfy = 0; p.lfp = 0.4; p.rfp = 0.2; p.lx = -0.2; p.ly = 1.35; p.lz = -0.7; p.np += 0.2; p.tu = 1; }
   if (q.mood) mood(p, q, carry);

@@ -39,31 +39,35 @@ export class Rat extends Biped {
   constructor(kit: FoeKit, elite: boolean) {
     super(kit, elite, 1.7, 'rat', FRAME, limbs(kit, false, elite));
     this.tail = this.add(this.torso, 'rat.tail', [0, 0.02, -0.2], tail);
-    const cleaver = this.add(this.grip, 'cleaver', [0, 0, 0], (b) => { b.box({ at: [0, 0, 0], size: [0.09, 0.34, 0.09], color: '#4a3226' }).box({ at: [0, 0.42, 0.1], size: [0.08, 0.52, 0.4], taper: [1, 1.12], color: '#7f8587', faces: { left: kit.art.iron, right: kit.art.iron, front: '#c9ccc2' } }); });
+    const cleaver = this.add(this.grip, 'cleaver', [0, 0, 0], (b) => { b.box({ at: [0, 0, 0], size: [0.09, 0.34, 0.09], color: '#4a3226' }).box({ at: [0, 0.42, 0.1], size: [0.08, 0.52, 0.4], taper: [1, 1.12], color: '#b9c0bc', faces: { left: kit.art.iron, right: kit.art.iron, front: '#eef0e2' } }).box({ at: [0, 0.42, 0.31], size: [0.1, 0.56, 0.05], color: '#f4f6e8', glow: 0.55 }); });
     this.pennant(this.torso, -0.1, 0.1, -0.28, 1.25); this.comesOff(cleaver, 0.06, 1.1);
     this.stands({ crouch: 0.35, lean: 0.3, hx: 0, rx: -0.35, rf: -0.9, wx: -0.75, lx: -0.15, lf: -0.7, stance: 0.12 }); this.gait = { leg: 0.95, bob: 0.09, arm: 0.45, lean: 0.3, length: 1.7, roll: 0.09 };
-    this.strikes = { slashA: [{ crouch: 0.2, stance: -0.45, lean: -0.3, twist: -0.6, rx: -2.85, rz: 0.15, rf: -0.35, lx: -1.3, lf: -0.2, wx: -1.2, hx: 0.25 }, { crouch: 0.75, stance: 0.7, dz: 0.35, lean: 0.75, twist: 0.5, rx: -0.75, rf: -0.05, lx: 1.1, lz: 0.5, wx: -0.2, hx: -0.35 }] };
+    this.strikes = { slashA: [{ crouch: 0.2, stance: -0.45, lean: -0.3, twist: -0.6, rx: -2.85, rz: 0.55, rf: -0.35, lx: -1.3, lf: -0.2, wx: 1.15, hx: 0.25, hop: 0.14 }, { crouch: 0.75, stance: 0.7, dz: 0.35, lean: 0.75, twist: 0.5, rx: -1.35, rf: -0.05, lx: 1.1, lz: 0.5, wx: 1.35, hx: -0.35 }] };
     this.ready();
   }
   protected override act(_foe: Foe, p: Pose): void { this.tail.rotation.set(-p.lean * 0.6 - this.sway * 0.7 + Math.sin(this.t * 3) * 0.06, Math.sin(this.t * 2.1) * 0.35 + Math.sin((this.stride / 1.7) * Math.PI * 2) * 0.3, 0); }
 }
 
 export class Archer extends Biped {
-  private readonly tail: THREE.Object3D; private readonly bow: THREE.Object3D;
+  private readonly tail: THREE.Object3D; private readonly bow: THREE.Object3D; private readonly nocked: THREE.Object3D;
   constructor(kit: FoeKit, elite: boolean) {
     super(kit, elite, 1.7, 'archer', FRAME, limbs(kit, true, elite));
     this.tail = this.add(this.torso, 'rat.tail', [0, 0.02, -0.2], tail);
     // The hat sits crooked, and is a third of him.
     const hat = this.add(this.head, 'hat', [0, 0.42, 0.02], (b) => { b.lathe({ rot: [-0.06, 0, 0.09], sides: 8, patch: kit.art.straw, color: elite ? '#e0b0a0' : '#ffffff', profile: [[0.72, -0.12], [0.76, -0.06], [0.3, 0.22], [0.06, 0.4]] }).lathe({ rot: [-0.06, 0, 0.09], sides: 8, color: '#5a4a30', profile: [[0.02, 0.05], [0.72, -0.12]] }).box({ at: [-0.02, 0.4, 0.02], size: [0.1, 0.12, 0.1], color: elite ? '#d9a441' : '#8a3a30' }); });
     this.bow = this.pivot(this.foreL, 0, -0.31, 0); this.bow.rotation.x = Math.PI / 2;
-    const bow = this.add(this.bow, 'bow', [0, 0, 0], (b) => { b.tube({ points: [[0, -0.74, -0.2], [0, -0.62, -0.02], [0, -0.3, 0.1], [0, 0, 0.03], [0, 0.3, 0.1], [0, 0.62, -0.02], [0, 0.74, -0.2]], radii: [0.045, 0.055, 0.06, 0.07, 0.06, 0.055, 0.045], color: elite ? '#7c2d28' : '#6e4a30' }).tube({ points: [[0, -0.7, -0.17], [0, 0.7, -0.17]], radii: 0.016, color: '#cfc0a0' }).box({ size: [0.12, 0.2, 0.12], color: '#b5382e' }); });
+    const bow = this.add(this.bow, 'bow', [0, 0, 0], (b) => { b.tube({ points: [[0, -0.74, -0.2], [0, -0.62, -0.02], [0, -0.3, 0.1], [0, 0, 0.03], [0, 0.3, 0.1], [0, 0.62, -0.02], [0, 0.74, -0.2]], radii: [0.045, 0.055, 0.06, 0.07, 0.06, 0.055, 0.045], color: elite ? '#7c2d28' : '#6e4a30' }).tube({ points: [[0, -0.7, -0.17], [0, 0.7, -0.17]], radii: 0.028, color: '#f0e6c8' }).box({ size: [0.12, 0.2, 0.12], color: '#b5382e' }); });
+    // The arrow shows only while it's drawn: a lit head pointing where it will go.
+    this.nocked = this.add(this.bow, 'bow.arrow', [0, 0, 0], (b) => { b.box({ at: [0, 0, 0.26], size: [0.05, 0.05, 0.92], color: '#e8dcb8' }).box({ at: [0, 0, 0.78], size: [0.17, 0.17, 0.22], taper: 0.5, color: '#ff8a5a', glow: 1 }).box({ at: [0, 0, -0.16], size: [0.04, 0.2, 0.2], color: '#d8493a' }); });
     this.pennant(this.torso, 0.15, 0.1, -0.3, 1.45); this.comesOff(hat, 0.15, 1.2); this.comesOff(bow, 0.08);
     this.stands({ crouch: 0.3, lean: 0.15, stance: 0.15, lx: -0.55, lf: -0.5, lz: 0.2, rx: 0.05, rf: -0.6 }); this.gait = { leg: 0.85, bob: 0.08, arm: 0.35, lean: 0.2, length: 1.7, roll: 0.07 };
+    // Side on, bow arm straight out, the string hand pulled back past the ear, hat tipped clear.
+    this.strikes = { shoot: [{ crouch: 0.45, stance: 0.55, twist: 0.5, lean: -0.14, lx: -1.65, lf: 0, lz: 0.15, rx: -1.55, rz: 1.25, rf: -2.3, hx: -0.28, hy: 0 }, { crouch: 0.3, stance: 0.5, twist: 0.45, lx: -1.7, lf: 0, lz: 0.2, rx: -0.5, rz: 1.6, rf: -0.4, lean: -0.28, hx: -0.3 }] };
     this.ready();
   }
   protected override act(foe: Foe, p: Pose): void {
-    this.tail.rotation.set(-0.1 - this.sway * 0.7, Math.sin(this.t * 1.7) * 0.4, 0); const a = foe.action;
-    if (a?.anim === 'shoot') { const up = Math.asin(Math.sin(a.angle)); p.lx -= up * 0.75; p.rx -= up * 0.75; p.lean -= up * 0.25; p.hx -= up * 0.3; }
+    this.tail.rotation.set(-0.1 - this.sway * 0.7, Math.sin(this.t * 1.7) * 0.4, 0); const a = foe.action; this.nocked.visible = a?.anim === 'shoot' && a.phase === 'windup';
+    if (a?.anim === 'shoot') { p.twist *= foe.facing; const up = Math.asin(Math.sin(a.angle)); p.lx -= up * 0.75; p.rx -= up * 0.75; p.lean -= up * 0.25; p.hx -= up * 0.3; }
     // Held upright whatever the arm does.
     this.bow.rotation.x = -(p.lean + p.lx + p.lf) - (a?.anim === 'shoot' ? Math.asin(Math.sin(a.angle)) : 0.25);
   }

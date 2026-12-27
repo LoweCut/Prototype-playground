@@ -33,7 +33,7 @@ float bayer(vec2 p) { vec2 a = mod(floor(p), 4.0), hi = floor(a / 2.0), lo = mod
 void main() {
   vec3 c = texture2D(tScene, vUv).rgb; float d = bayer(gl_FragCoord.xy);
   // shadows lean blue, lights lean warm, and nothing is quite as colourful as it was
-  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 0.9); c += mix(vec3(-0.004, 0.0, 0.014), vec3(0.018, 0.006, -0.014), smoothstep(0.05, 0.75, l)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+  float l = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(l), c, 0.9); c += mix(vec3(-0.004, 0.0, 0.014), vec3(0.018, 0.006, -0.014), smoothstep(0.05, 0.75, l)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
   vec2 q = (vUv - 0.5) * 2.0; float edge = dot(q * q, vec2(0.55, 0.5)); c *= 1.0 - 0.42 * smoothstep(0.35, 1.15, edge + (d - 0.5) * 0.16);
   float beat = 0.6 + 0.4 * sin(uTime * 5.0), rim = smoothstep(0.35, 1.1, edge + (d - 0.5) * 0.4);
   c = mix(c, vec3(0.42, 0.06, 0.05), rim * max(uHurt * 0.8, uLow * 0.45 * beat)); c *= 1.0 - uFade;

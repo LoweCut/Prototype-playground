@@ -76,7 +76,7 @@ export class Golem extends Biped {
     for (const node of [this.head.children[0]!, ...this.swaps.map((s) => s.mesh), ...this.legs.flatMap((l) => [l.thigh.children[0]!, l.shin.children[0]!]), this.foreR.children[0]!, this.foreL.children[0]!]) this.comesOff(node, 0.22, 0.8);
     this.comesOff(helm, 0.12, 1.1); this.shatters = true;
     this.stands({ crouch: 0.2, lean: 0.1, rx: 0.05, rz: 0.28, rf: -0.35, lx: 0.05, lz: 0.28, lf: -0.35 }); this.gait = { leg: 0.5, bob: 0.05, arm: 0.3, lean: 0.06, length: 2.4, roll: 0.16 };
-    const slam = [{ crouch: 0.1, stance: -0.3, lean: -0.3, rx: -2.9, rz: 0.15, rf: -0.5, lx: -2.9, lz: 0.15, lf: -0.5, hx: 0.25 }, { crouch: 1.05, stance: 0.4, dz: 0.3, lean: 0.95, rx: -1.0, rz: 0, rf: 0, lx: -1.0, lz: 0, lf: 0, hx: -0.4 }] as const;
+    const slam = [{ crouch: 0.1, stance: -0.3, lean: -0.3, rx: -2.9, rz: 0.55, rf: -0.5, lx: -2.9, lz: 0.55, lf: -0.5, hx: 0.25 }, { crouch: 1.05, stance: 0.4, dz: 0.3, lean: 0.95, rx: -1.0, rz: 0, rf: 0, lx: -1.0, lz: 0, lf: 0, hx: -0.4 }] as const;
     this.strikes = { slam, smash: slam, slashA: [{ crouch: 0.4, stance: -0.5, lean: 0, twist: -1.1, rx: 0.5, rz: 0.9, rf: -1.6, lx: -1.3, lf: -0.6 }, { crouch: 0.6, stance: 0.7, dz: 0.35, lean: 0.4, twist: 0.9, rx: -1.6, rz: 0, rf: -0.1, lx: 0.6, lz: 0.4, lf: -1 }] };
     this.ready(); bindFx(this.root, this.fx);
   }

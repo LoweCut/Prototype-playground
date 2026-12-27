@@ -62,12 +62,12 @@ export class Bursts {
       case 'hit': {
         const p = Math.max(0.12, Math.min(1, e.power)), a = Math.atan2(e.dy, e.dx), t = FOE_COLOR[e.kind], heavy = e.how === 'heavy';
         if (e.how === 'burn' || e.how === 'zone' || e.how === 'thorn') { this.fan('spark', 3, e.x, e.y, 1.57, 1, 3, 7, 0.12, 0.3, [C.ember, C.lamp], 1); m.number(e.damage, e.x, e.y + 0.7, C.ember, 1, false, 0.5); break; }
-        const size = heavy ? 1.25 + 0.75 * p : 0.62 + 0.4 * p + (e.crit ? 0.35 : 0);
-        m.add('hit', e.x, e.y, size, heavy ? 0.3 : 0.2, C.white, e.crit || heavy ? C.gold : e.how === 'power' ? C.jade : C.cream, a);
+        const size = heavy ? 1.25 + 0.75 * p : 0.85 + 0.45 * p + (e.crit ? 0.35 : 0);
+        m.add('hit', e.x, e.y, size, heavy ? 0.3 : 0.2, C.white, e.crit || heavy ? C.gold : e.how === 'power' ? C.jade : C.ember, a);
         if (heavy) { m.add('ring', e.x, e.y, 1.5 + 1.3 * p, 0.32, C.white, C.gold); this.flash(e.x, e.y, 5, '#ffe0a0', 0.8, 0.18); }
         if (e.crit) m.add('glint', e.x, e.y, 1.5, 0.26, C.white, C.gold, 0.4);
         this.fan('chunk', heavy ? 9 : 3 + 3 * p, e.x, e.y, a + 0.3 * Math.sign(e.dx || 1), 0.75, 5, heavy ? 17 : 11, heavy ? 0.2 : 0.15, 2.4, t, 0.25);
-        m.number(e.damage, e.x + e.dx * 0.4, e.y + 0.9, e.crit ? C.gold : heavy ? C.cream : C.white, e.crit || heavy ? 2 : 1); break;
+        m.number(e.damage, e.x + e.dx * 0.6, e.y + (e.crit || heavy ? 2 : 1.3), e.crit ? C.gold : heavy ? C.cream : C.white, e.crit || heavy ? 2 : 1); break;
       }
       case 'clank': m.add('hit', e.x, e.y, 0.8, 0.18, C.white, C.volt, Math.atan2(0.5, h.x - e.x)); this.fan('spark', 9, e.x, e.y, Math.atan2(0.6, h.x - e.x), 0.8, 9, 20, 0.14, 0.28, [C.volt, C.white], 1); this.flash(e.x, e.y, 3.5, '#bfe6ff', 0.6, 0.15); break;
       case 'crack': m.add('cracks', e.x, e.y, 2.3, 0.45, C.white, C.jade); m.add('burst', e.x, e.y, 1, 0.2, C.white, C.jade); this.fan('shard', 16, e.x, e.y, 1.2, 2.6, 6, 18, 0.19, 5, [C.jade, C.verdigris, C.cream], 0.35, big); this.flash(e.x, e.y, 6, '#a4f0d8', 1, 0.3); break;
@@ -146,7 +146,7 @@ export class Bursts {
       this.fan('chunk', 46, e.x, y, 1.57, 2.6, 6, 24, 0.34, 9, t, 0.3, big); this.fan('spark', 30, e.x, y, 0, 3.14, 14, 34, 0.26, 0.7, [C.gold, C.white, t[1]], 1); this.puff(18, e.x, y - 1, 3, 11, 0.6, 1.1, [C.dust, C.smoke, t[0]]); this.motes(16, e.x, y, [C.gold, C.cream], 1.3); this.flash(e.x, y, 16, '#ffe0b0', 1.4, 0.8); return;
     }
     const k = e.elite ? 1.6 : 1; m.add('burst', e.x, y, 0.85 * k, 0.2, C.white, t[1]); m.add('ring', e.x, y, 1.9 * k, 0.3, C.white, e.elite ? C.gold : t[1]); this.puff(6 * k, e.x, y - 0.3, 0.8, 4, 0.34, 0.5, [C.dust, C.ash]);
-    const fly = (kind: Loose, n: number, size: number, life: number, c: readonly RGB[], glow = 0, half = 1.1, fast = 15) => this.fan(kind, n * k, e.x, y, a, half, 4, fast, size, life, c, glow);
+    const fly = (kind: Loose, n: number, size: number, life: number, c: readonly RGB[], glow = 0, half = 1.1, fast = 15) => this.fan(kind, n * k, e.x, y, a, half, 4, fast, size, life, c, Math.max(0.3, glow));
     switch (e.kind) {
       case 'frog': fly('chunk', 14, 0.2, 5, [t[0], t[1], C.gilt], 0.45, 1.4); this.fan('dust', 7, e.x, y - 0.3, 1.57, 1.8, 3, 7, 0.28, 0.5, [t[0], t[2]]); break;
       case 'crow': fly('flake', 18, 0.24, 3.5, [t[0], t[1], t[2]], 0.05, 2.2, 13); fly('chunk', 4, 0.17, 4, [C.vermilion, C.ink]); break;
@@ -159,7 +159,7 @@ export class Bursts {
       case 'ox': fly('shard', 9, 0.21, 7, [C.bone, t[0]], 0.1, 1.7); fly('chunk', 12, 0.25, 6, t, 0, 1.7); break;
       case 'worm': fly('chunk', 18, 0.23, 5, t, 0, 2.2); this.fan('dust', 9, e.x, y, 1.57, 2.6, 3, 8, 0.32, 0.6, [C.sand, C.sandDark]); break;
       case 'imp': fly('chunk', 12, 0.17, 4, t, 0.8, 1.8); this.fan('spark', 16, e.x, y, 1.57, 2.2, 6, 17, 0.18, 0.5, [C.lamp, C.flame], 1); this.flash(e.x, y, 6, '#ff8a3c', 1, 0.35); break;
-      default: fly('chunk', 13, 0.2, 5, t, 0, 1.2); fly('flake', 6, 0.18, 3, [t[0], t[2], C.vermilion], 0, 1.8);   // rags and dust: rats, wolves, archers
+      default: fly('chunk', 15, 0.23, 5, [t[0], t[1], C.bone], 0.4, 1.2); fly('flake', 9, 0.22, 3, [t[0], C.vermilion, C.cream], 0.4, 1.8);   // rags and dust: rats, wolves, archers
     }
     this.motes(e.elite ? 7 : 3, e.x, y, [C.gold, C.cream]);
   }

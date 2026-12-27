@@ -26,7 +26,7 @@ interface Lamp { x: number; y: number; z: number; r: number; c: RGB; s: number }
 export class LightGrid {
   private w = 0; private h = 0; private x0 = 0; private y0 = 0;
   private goal = new Float32Array(0); private now = new Float32Array(0); private spare = new Float32Array(0); private fallA = new Float32Array(0); private fallB = new Float32Array(0); private data = new Uint16Array(0);
-  private texture: THREE.DataTexture | null = null; private since = 1; private readonly lamps: Lamp[] = []; private used = 0; private hold = 1; private lampR = 5; private fresh = true;
+  private texture: THREE.DataTexture | null = null; private since = 1; private readonly lamps: Lamp[] = []; private used = 0; private hold = 1; private lampR = 8; private fresh = true;
   /** Milliseconds the last solve took, for tuning. */ cost = 0;
   constructor(private readonly world: World) {}
 
@@ -91,8 +91,8 @@ export class LightGrid {
       const n = (Math.sin(t12 * 0.9 + thing.id * 7.3) + Math.sin(t12 * 2.3 + thing.id * 3.1)) * 0.5, b = (1 + n * g.flicker * (frame.calm ? 0.3 : 1)) * hold; this.put(thing.x + g.x, thing.y + g.y, g.c[0] * b, g.c[1] * b, g.c[2] * b);
     }
     for (const z of s.zones) if (z.warning <= 0) { const b = Math.min(1, (z.life) * 3) * (0.94 + 0.06 * Math.sin(t12 * 1.7 + z.id)); if (z.kind === 'fire' || z.kind === 'firering' || z.kind === 'pillar') this.put(z.x, z.y + 0.5, 1.25 * b, 0.8 * b, 0.36 * b); else if (z.kind === 'bloom') this.put(z.x, z.y + 0.5, 0.95 * b, 0.62 * b, 0.7 * b); }
-    // a whisper of light round the hero, so the shape is never lost entirely
-    const o = s.hero; this.put(o.x, o.y + 1.2, 0.3, 0.27, 0.25);
+    // his own small light goes through the grid too, so it spreads round corners and stops at rock
+    const o = s.hero; this.put(o.x, o.y + 1.2, 0.54, 0.49, 0.44);
   }
 
   /** Spread through all eight neighbours, down-left to up-right and back. Two rounds are enough for light to turn corners. */
@@ -111,8 +111,8 @@ export class LightGrid {
   /** The six strongest moving lights go to the shader directly. The hero's own lamp always has a place. */
   private points(frame: Frame): void {
     const { state, camera } = frame, h = state.hero, sees = (h.sets?.moth ?? 0) > 0 || (state.bag?.curios ?? []).some((c) => c?.id === 'catseye'), night = (h.buffs?.night ?? 0) > 0;
-    this.lampR = ease(this.lampR, 5 + (sees ? 4 : 0) + (night ? 4 : 0), frame.dt, 0.4);
-    const P = LIGHT.uPoints.value, C = LIGHT.uPointColors.value; P[0]!.set(h.x, h.y + 1.6, 2.2, this.lampR); const b = 0.3 + (sees ? 0.06 : 0) + (night ? 0.08 : 0); C[0]!.set(b * 1.06, b, b * 0.92);
+    this.lampR = ease(this.lampR, 8 + (sees ? 4 : 0) + (night ? 4 : 0), frame.dt, 0.4);
+    const P = LIGHT.uPoints.value, C = LIGHT.uPointColors.value; P[0]!.set(h.x, h.y + 1.6, 2.2, this.lampR); const b = 0.5 + (sees ? 0.06 : 0) + (night ? 0.08 : 0); C[0]!.set(b * 1.06, b, b * 0.92);
     const near = this.lamps.slice(0, this.used).filter((l) => Math.abs(l.x - camera.x) < camera.halfW + l.r && Math.abs(l.y - camera.y) < camera.halfH + l.r).sort((p, q) => q.s * q.r - p.s * p.r); this.used = 0;
     for (let i = 1; i < MAX_POINTS; i++) { const l = near[i - 1]; if (l) { P[i]!.set(l.x, l.y, l.z, l.r); C[i]!.set(l.c[0] * l.s, l.c[1] * l.s, l.c[2] * l.s); } else P[i]!.w = 0; }
   }

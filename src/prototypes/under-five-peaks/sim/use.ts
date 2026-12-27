@@ -6,7 +6,7 @@ import { T, W, type BossId, type ItemId, type ThingKind } from '../ids';
 import type { Input, State, Thing, Vec } from '../types';
 import { eat, openChest, take } from './bag';
 import { wakeBoss } from './bosses';
-import { canDig, digTile, digTime, digWall, footing, hitThing, placeItem, reachOf, smartDig, smartPlace, tierOf, tileDistance, toggleDoor, whyNot } from './dig';
+import { canDig, digTile, digTime, digWall, fixed, footing, hitThing, placeItem, reachOf, smartDig, smartPlace, tierOf, tileDistance, toggleDoor, whyNot } from './dig';
 import { SIZE } from './grid';
 import { deny, heal, mind, SHOULDER } from './mind';
 import { teach } from './powers';
@@ -86,7 +86,7 @@ function aim(s: State, at: Vec | null, tier: number): void {
   const h = s.hero;
   if (!at) { h.target = null; return; }
   const thing = s.world.thing(at.x, at.y);
-  if (thing && s.world.tile(at.x, at.y) === T.air) { h.target = { x: thing.x, y: thing.y, w: thing.w, h: thing.h, mode: 'dig', ok: thing.kind !== 'shrine' && thing.kind !== 'altar', tough: false }; return; }
+  if (thing && s.world.tile(at.x, at.y) === T.air) { h.target = { x: thing.x, y: thing.y, w: thing.w, h: thing.h, mode: 'dig', ok: !fixed(s, thing), tough: false }; return; }
   const can = canDig(s, at.x, at.y, tier);
   h.target = { x: at.x, y: at.y, w: 1, h: 1, mode: 'dig', ok: can === 'yes', tough: can === 'tough' };
 }

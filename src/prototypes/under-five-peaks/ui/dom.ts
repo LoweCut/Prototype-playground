@@ -28,8 +28,8 @@ export interface Ports {
 
 type Kids = (Node | string | null | false | undefined)[];
 const real = (kids: Kids) => kids.filter((k): k is Node | string => k !== null && k !== false && k !== undefined);
-const names = (name: string) => name.split(' ').filter(Boolean).map((n) => (n.startsWith('.') ? n.slice(1) : `ufp-${n}`)).join(' ');
-/** `div('slip big')` has classes ufp-slip and ufp-big. A leading dot leaves a name alone. */
+const names = (name: string) => name.split(' ').filter(Boolean).map((n) => (n.startsWith('.') ? n.slice(1) : n.startsWith('ufp-') ? n : `ufp-${n}`)).join(' ');
+/** `div('slip big')` has classes ufp-slip and ufp-big. A leading dot, or an `ufp-` already there, leaves a name alone. */
 export const div = (name: string, ...kids: Kids): HTMLDivElement => el('div', { className: names(name) }, ...real(kids));
 export const span = (name: string, ...kids: Kids): HTMLSpanElement => el('span', { className: names(name) }, ...real(kids));
 

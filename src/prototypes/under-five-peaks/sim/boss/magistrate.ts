@@ -84,9 +84,9 @@ export const magistrate: BossBrain = {
     m.wait = 0.35 + s.random() * 0.45;
     if (get(f, 'blocked') > 0.3 || prey(s).y > f.y + 7) { m.blocked = 0; begin(s, f, moves, 'hop'); return; }
     const near = d < 6.5, clones = get(f, 'c0') || get(f, 'c1') ? 0 : 1;
-    begin(s, f, moves, choose(s, f, moves, f.phase === 1 ? [['gavel', near ? 4 : 0.5], ['throwgavel', near ? 1.4 : 4], ['clones', clones * 2], ['hop', d < 2.6 ? 3 : 0.5]]
-      : f.phase === 2 ? [['burrow', 3], ['blades', 2], ['order', near ? 3 : 0.5], ['throwgavel', near ? 0.6 : 2], ['clones', clones], ['hop', d < 2.6 ? 2 : 0.3]]
-      : [['twisters', get(f, 'calm') ? 0 : 6], ['burrow', 2.5], ['blades', 2], ['order', near ? 3 : 1], ['clones', clones * 1.5], ['hop', 0.6]]));
+    begin(s, f, moves, choose(s, f, moves, f.phase === 1 ? [['gavel', near ? 4 : 0.5], ['throwgavel', near ? 1.4 : 4], ['clones', clones * 2], ['hop', d < 2.6 ? 1.6 : 0.3]]
+      : f.phase === 2 ? [['burrow', 3], ['blades', 2], ['order', near ? 3 : 0.5], ['throwgavel', near ? 0.6 : 2], ['clones', clones], ['hop', d < 2.6 ? 1 : 0.2]]
+      : [['twisters', get(f, 'calm') ? 0 : 6], ['burrow', 2.5], ['blades', 2], ['order', near ? 3 : 1], ['clones', clones * 1.5], ['hop', 0.4]]));
   },
   always(s, f, dt) {
     const m = f.mind; m.calm = Math.max(0, get(f, 'calm') - dt);

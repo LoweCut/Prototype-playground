@@ -12,6 +12,7 @@ import { checkRoom } from './housing';
 import { stepLiquid } from './liquid';
 import { stepDrops } from './loot';
 import { deny } from './mind';
+import { regrow } from './regrow';
 import { pack, unpack } from './save';
 import { stepShots } from './shots';
 import { stepSpawner } from './spawner';
@@ -52,7 +53,7 @@ export function createGame(save?: string | null, seed = Math.floor(Math.random()
 
   function clock(dt: number): void {
     s.clock += dt / DAY.length;
-    if (s.clock >= 1) { s.clock -= 1; s.day++; s.night = s.redMoon = false; s.events.push({ type: 'dawn' }); }
+    if (s.clock >= 1) { s.clock -= 1; s.day++; s.night = s.redMoon = false; s.events.push({ type: 'dawn' }); regrow(s); }
     if (!s.night && s.clock >= DAY.dayPart) {
       s.night = true; s.redMoon = s.day >= DAY.redMoonNight && (s.day - DAY.redMoonNight) % 4 === 0;
       s.events.push({ type: 'dusk', red: s.redMoon });

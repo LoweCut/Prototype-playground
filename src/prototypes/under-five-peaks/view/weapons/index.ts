@@ -164,9 +164,10 @@ export function buildPick(id: PickId): WeaponModel { const f = new Forge(); f.po
 
 /** Hangs from the origin by its cord, about 0.45 tall. Call `disposeGourd` when done. */
 export function buildGourd(id: GourdId): Group {
-  const f = new Forge(), { p, b } = f, tier = Number(id.slice(5)), s = 1 + tier * 0.06, body = tier === 3 ? { patch: p.jade } : { patch: p.gourd, ...(tier === 2 ? { color: '#ffd9a0' } : {}) };
+  const f = new Forge(), { p, b } = f, tier = Number(id.slice(5)), s = 1 + tier * 0.06, // each gourd has its own colour, so they can't be mistaken for one another: dry, bronze-bound, red lacquer, jade
+    body = tier === 3 ? { patch: p.jade } : tier === 2 ? { patch: p.gourd, color: '#e0685a' } : { patch: p.gourd, ...(tier === 1 ? { color: '#a8b890' } : {}) };
   b.lathe({ at: [0, -0.5 * s, 0], profile: [[0.06, 0], [0.18 * s, 0.05], [0.19 * s, 0.17], [0.08 * s, 0.27], [0.125 * s, 0.35], [0.05, 0.44]], sides: 7, ...body }).box({ at: [0, -0.05, 0], size: [0.09, 0.12, 0.09], color: tier === 3 ? '#d9a441' : '#6e4d36' });
-  b.lathe({ at: [0, -0.24 * s, 0], profile: [[0.09 * s, -0.035], [0.12 * s, 0], [0.09 * s, 0.035]], sides: 7, color: tier ? '#d9a441' : '#b5382e' }); if (tier === 1 || tier === 3) b.lathe({ at: [0, -0.42 * s, 0], profile: [[0.185 * s, -0.03], [0.205 * s, 0], [0.19 * s, 0.03]], sides: 7, patch: tier === 1 ? p.bronze : p.gilt }); if (tier === 2) b.box({ at: [0, -0.38 * s, 0.17 * s], size: [0.13, 0.13, 0.05], color: '#b5382e' }).box({ at: [0, -0.38 * s, -0.17 * s], size: [0.13, 0.13, 0.05], color: '#b5382e' });
+  b.lathe({ at: [0, -0.24 * s, 0], profile: [[0.09 * s, -0.035], [0.12 * s, 0], [0.09 * s, 0.035]], sides: 7, color: tier ? '#d9a441' : '#b5382e' }); if (tier === 1 || tier === 3) b.lathe({ at: [0, -0.42 * s, 0], profile: [[0.19 * s, -0.06], [0.23 * s, 0], [0.19 * s, 0.06]], sides: 7, patch: tier === 1 ? p.bronze : p.gilt }); if (tier === 2) b.box({ at: [0, -0.38 * s, 0.17 * s], size: [0.13, 0.13, 0.05], color: '#b5382e' }).box({ at: [0, -0.38 * s, -0.17 * s], size: [0.13, 0.13, 0.05], color: '#b5382e' });
   b.box({ at: [0.07, -0.26, 0.05], rot: [0, 0, 0.25], size: [0.06, 0.26, 0.05], from: 'top', color: '#b5382e' });
   const g = f.finish(); g.userData.dispose = (): void => f.dispose(); return g;
 }

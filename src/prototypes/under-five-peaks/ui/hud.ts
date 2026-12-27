@@ -190,12 +190,13 @@ export class Hud {
   }
   /** Each peach is 20 health and drains from the top. */
   private drawPeaches(health: number, max: number): void {
-    const count = Math.max(1, Math.ceil(max / PER_PEACH)), across = Math.min(8, count), rows = Math.ceil(count / 8);
+    // Never more than two rows: past that each peach stands for more, and the number says the rest.
+    const per = Math.max(PER_PEACH, max / 16), count = Math.max(1, Math.ceil(max / per - 1e-6)), across = Math.min(8, count), rows = Math.ceil(count / 8);
     this.peaches.width = across * 12 - 1; this.peaches.height = rows * 11 + (rows - 1);
-    this.peaches.style.width = `${this.peaches.width * 2}px`;
+    setVar(this.peaches, '--w', String(this.peaches.width));
     const g = this.peaches.getContext('2d')!, full = pixels(PEACH, FULL), gone = pixels(PEACH, GONE);
     for (let i = 0; i < count; i++) {
-      const x = (i % 8) * 12, y = Math.floor(i / 8) * 12, size = Math.min(PER_PEACH, max - i * PER_PEACH), k = Math.max(0, Math.min(1, (health - i * PER_PEACH) / size));
+      const x = (i % 8) * 12, y = Math.floor(i / 8) * 12, size = Math.min(per, max - i * per), k = Math.max(0, Math.min(1, (health - i * per) / size));
       g.drawImage(gone, x, y);
       const tall = k <= 0 ? 0 : Math.max(2, Math.round(k * 11));
       if (tall) g.drawImage(full, 0, 11 - tall, 11, tall, x, y + 11 - tall, 11, tall);

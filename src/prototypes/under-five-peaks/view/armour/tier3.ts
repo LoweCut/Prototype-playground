@@ -24,7 +24,9 @@ export const mantis = {
     for (const s of [1, -1]) p.hang('chest', [s * 0.12, 0.56, -0.28], { rest: [0.38, s * 0.2, s * 0.2], loose: 0.4, settle: 0.24, lift: 0.5 }, (d) => { d.poly({ patch: wing, points: [[-0.26, -1.36, -0.02], [0.26, -1.36, -0.02], [0.26, 0, 0], [-0.26, 0, 0]] }); blade(d, 0, 0.05, [[0.04, 0], [0.02, -1.3], [-0.16, -0.7], [-0.12, -0.1]], '#c4d67c', LEAF); });
   },
   legs(p: Piece): void {
-    p.hide('skirt'); hips(p, { color: DEEP, patch: tex.segment() });
+    p.hide('skirt', 'tail'); hips(p, { color: DEEP, patch: tex.segment() });
+    // The long abdomen, carried out behind and tipped up.
+    p.on('hips').tube({ sides: 6, points: [[0, 0.08, -0.16], [0, -0.02, -0.55], [0, -0.04, -0.98], [0, 0.14, -1.36], [0, 0.42, -1.58]], radii: [0.17, 0.3, 0.27, 0.16, 0.03], color: GREEN, colors: [GREEN, LEAF, GREEN, '#e8e3b0'], patch: tex.segment() });
     p.both('leg', (b, s) => { b.box({ at: [s * 0.03, 0.1, 0], size: [0.24, 0.5, 0.28], from: 'top', taper: [1.5, 1.8], color: GREEN, patch: tex.plate() }); blade(b, s * 0.03, 0.1, [[0.15, -0.2], [0.58, 0.02], [0.17, -0.42]], '#e8e3b0'); });
     shins(p, { color: LEAF, patch: tex.segment() }, 0.21, 1.1);
     p.both('shin', (b) => { blade(b, 0, 0.09, [[-0.1, 0.02], [-0.6, 0.24], [-0.1, -0.14]], '#e8e3b0'); blade(b, 0, 0.09, [[-0.1, -0.14], [-0.46, -0.02], [-0.1, -0.28]], PINK); });

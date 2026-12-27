@@ -58,7 +58,8 @@ export class Marks {
           break;
         }
         case 'ring': { const q = r * (0.35 + 0.65 * out(k)), w = Math.max(0.07, r * 0.26 * (1 - k)); s.ink(m.b, 1, 1 - k * k * 0.7); s.ring(x, y, q, w, 18, k > 0.55 ? 0.6 : 1, seed); if (k < 0.5) { s.ink(m.a, 1); s.ring(x, y, q, w * 0.45, 18, 1, seed); } break; }
-        case 'burst': {   // two plain circles beat any smoke texture
+        case 'burst': {   // two plain circles beat any smoke texture, set behind the bodies so nobody is lost inside one
+          const s = ink.back; s.z = -0.7;
           if (k < 0.3) { s.ink(m.a, 1); s.disc(x, y, r, 9, seed); } else if (k < 0.58) { s.ink(m.b, 1); s.disc(x, y, r * 1.05, 9, seed + 1); s.ink(m.a, 1); s.disc(x, y, r * 0.62, 9, seed); }
           else { s.ink(m.b, 1, 1 - (k - 0.58) * 1.6); s.ring(x, y, r * (1.05 + (k - 0.58) * 0.7), r * 0.34 * (1 - k) * 2, 11, 0.7, seed); } break;
         }

@@ -17,6 +17,9 @@ const isOre = (t: number): boolean => ORE[t] !== undefined;
 /** Things that keep the ground under them whole. */
 const ANCHORED = new Set<ThingKind>(['shrine', 'altar', 'chest']);
 const HANGS = new Set<ThingKind>(['lantern', 'banner']);
+/** Home's own furniture stays put: the shrine, the altars, and the bell hung beside the shrine (a made bell elsewhere is fair game). */
+export const fixed = (s: State, t: Thing): boolean => t.kind === 'shrine' || t.kind === 'altar'
+  || (t.kind === 'bell' && !!s.world.marks.shrine && t.y === s.world.marks.shrine.y && Math.abs(t.x - s.world.marks.shrine.x - 10.5) < 1);
 
 export const digTime = (tile: number, tier: number): number => DIG[tile]?.[tier] ?? Infinity;
 export const reachOf = (s: State): number => MOVE.reach + (wears(s, 'porter', 2) ? 2 : 0);
@@ -29,7 +32,7 @@ export function tileDistance(s: State, x: number, y: number): number {
 // ---------------------------------------------------------------- breaking
 const guarded = (s: State, x: number, y: number): boolean => {
   const over = s.world.thing(x, y + 1);
-  return over !== null && over.y === y + 1 && ANCHORED.has(over.kind);
+  return over !== null && over.y === y + 1 && (ANCHORED.has(over.kind) || fixed(s, over));
 };
 /** Can this tile be broken at all, with this pick? */
 export function canDig(s: State, x: number, y: number, tier: number): 'yes' | 'tough' | 'no' {
@@ -92,7 +95,7 @@ export function held(s: State, kind: ThingKind, x: number, y: number, w: number,
   return floorUnder(s, x, y, w);
 }
 function stands(s: State, t: Thing): boolean {
-  if (t.kind === 'shrine' || t.kind === 'altar') return true;
+  if (fixed(s, t)) return true;
   // cocoons hang wherever the web took them, and trees only need their own root
   if (t.kind === 'cocoon' || t.kind === 'geode') return true;
   return held(s, t.kind, t.x, t.y, t.w, t.h);
@@ -105,7 +108,7 @@ export function breakThing(s: State, t: Thing): void {
 }
 /** True if it gave way. */
 export function hitThing(s: State, t: Thing, damage: number): boolean {
-  if (t.kind === 'shrine' || t.kind === 'altar') return false;
+  if (fixed(s, t)) return false;
   if (t.kind === 'chest') {
     if (t.loot === undefined) { deny(s, 'Open it first'); return false; }
     if (t.loot.some(Boolean)) { deny(s, 'Empty it first'); return false; }
@@ -137,7 +140,7 @@ export function smartDig(s: State, dirX: number, dirY: number, skip = 0): Vec | 
     if (tileDistance(s, x, y) > reach) return false;
     const t = g.tile(x, y);
     if (t === T.platform) return uy < -0.7 && canDig(s, x, y, tier) === 'yes';
-    if (t === T.air || canDig(s, x, y, tier) !== 'yes') { const th = g.thing(x, y); return th !== null && CLEAR.has(th.kind); }
+    if (t === T.air || canDig(s, x, y, tier) !== 'yes') { const th = g.thing(x, y); return th !== null && CLEAR.has(th.kind) && !fixed(s, th); }
     return skip-- <= 0;
   };
   // ore in a cone ahead, nearest first, as long as nothing much is in between

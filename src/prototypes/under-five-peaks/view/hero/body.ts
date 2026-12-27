@@ -11,7 +11,7 @@ export type Face = 'rest' | 'effort' | 'hurt' | 'blink' | 'dead';
 export type Bit = ArmourModel['hides'][number] | 'cloth';
 interface Dye { fur: string; dark: string; light: string; pale: string; blush: string; ink: string; cloth: string; clothDark: string; clothLight: string; scarf: string; scarfDark: string; rope: string; band: string }
 const DYE: Record<Stuffing, Dye> = {
-  fur: { fur: '#7a6350', dark: '#54402f', light: '#947a62', pale: '#d9b999', blush: '#c08a72', ink: '#1c1614', cloth: '#3b4a63', clothDark: '#29344a', clothLight: '#566a88', scarf: '#b5382e', scarfDark: '#842722', rope: '#c9a468', band: '#cdbf9f' },
+  fur: { fur: '#886c54', dark: '#57412f', light: '#a68a6c', pale: '#efd2ac', blush: '#cf9276', ink: '#1c1614', cloth: '#3b4a63', clothDark: '#29344a', clothLight: '#566a88', scarf: '#d8432f', scarfDark: '#96291f', rope: '#d8b474', band: '#ddd0b0' },
   hair: { fur: '#b3a48e', dark: '#8d7d68', light: '#cbbfa8', pale: '#ecdcc0', blush: '#d6b69c', ink: '#3a2f28', cloth: '#8791a0', clothDark: '#6b7484', clothLight: '#a3adba', scarf: '#cf8d7c', scarfDark: '#a96b5e', rope: '#dccba0', band: '#e4dcc6' },
   straw: { fur: '#c0a05a', dark: '#8f7238', light: '#dabf78', pale: '#d8cba6', blush: '#b8a67c', ink: '#2c2118', cloth: '#7d5a3a', clothDark: '#5c412a', clothLight: '#977150', scarf: '#b5382e', scarfDark: '#842722', rope: '#7a5c34', band: '#b89a5c' },
 };
