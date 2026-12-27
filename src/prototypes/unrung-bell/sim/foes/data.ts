@@ -5,11 +5,15 @@ export interface Volley {
   kind: ShotKind; speed: number; damage: number; radius: number; homing?: number; force: number;
   /** Seconds after the active phase begins, one per shot. Keep them 0.32 s or more apart so each can be parried. */
   at: number[];
+  /** Lobbed: the throw is raised so it still comes down on the hero. */
+  gravity?: number;
 }
 
 export interface GroundSpec {
   kind: HazardKind; where: 'self' | 'hero';
   radius: number; warn: number; life: number; damage: number;
+  /** Metres in front of the caster: where a hammer or weight comes down. */
+  ahead?: number;
   /** Extra copies scattered round the point. */
   extra?: number;
 }
@@ -19,6 +23,8 @@ export interface Move {
   windup: number; active: number;
   /** Melee reach from the body's centre; 0 for shots and casts. */
   reach: number;
+  /** Nothing closer than this is touched: a weight on a chain swings past you. */
+  inner?: number;
   /** Half angle of the strike. */
   arc: number;
   damage: number; force: number; fury?: boolean; push?: number; down?: boolean;
@@ -30,6 +36,8 @@ export interface Move {
   ground?: GroundSpec[];
   /** Vanish as the active phase starts and reappear this far from the hero. */
   blink?: number;
+  /** Skip this many metres back as the active phase starts. */
+  hop?: number;
   /** Crane: come down into staff reach for this strike. */
   dive?: boolean;
 }
@@ -69,6 +77,16 @@ export interface KindSpec {
   shy?: number;
   /** Cruising height off the ground. */
   hover?: number;
+  /** Carries a shield that turns light blows from the front while it isn't committed to anything. */
+  shield?: boolean;
+  /** Turn rate on the move (rad/s); slow enough can be walked round. */
+  turnRate?: number;
+  /** Seconds between noticing and acting. */
+  noticeTime?: number;
+  /** Hit-and-run: where it backs off to between turns. */
+  retreat?: number;
+  /** Scales the wait between turns (regulars). */
+  rest?: number;
   strings: Strung[];
 }
 
