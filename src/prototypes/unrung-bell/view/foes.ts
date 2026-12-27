@@ -171,7 +171,7 @@ export class FoeBodies implements ViewPart {
     slot.animator = body.isCreature ? null : new Animator(body.rig, {
       hold: body.style.hold as 'staff' | 'blade' | 'glaive' | 'empty', weight: body.style.weight,
       hunch: body.style.hunch, armSpread: body.style.armSpread, float: body.style.float !== undefined,
-      boss, weapon: slot.weapon,
+      boss, weapon: slot.weapon, pair: foe.kind === 'huntress',
     });
     slot.flash = slot.owed = slot.emitted = slot.dirX = slot.dirZ = 0;
     slot.phase = 1;
@@ -348,7 +348,8 @@ export class FoeBodies implements ViewPart {
       tint.uRimColor.value.copy(WHITE);
       // Thin limbs are all rim: past the flare the line carries the signal and the colours stay.
       tint.uRim.value = flare * 0.55 + pulse * (state === 'reeling' ? 0.1 : 0.04);
-      this.line(outline, outlineWidth, WHITE, (0.016 + flare * 0.014 + pulse * 0.007 - closing * 0.006) / size);
+      // A multiple of the body's own line, so finely built figures aren't buried in white.
+      this.line(outline, outlineWidth, WHITE, body.inkWidth * (1.15 + flare + pulse * 0.45 - closing * 0.4));
       body.markWeapon(WHITE);
     } else if (dissolve > 0) {
       // Burns in from the edges as it comes apart.

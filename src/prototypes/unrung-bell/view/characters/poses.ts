@@ -31,6 +31,8 @@ export interface PoseStyle {
   boss?: boolean;
   /** How far the weapon runs ahead of and behind the right hand, so it can be leant on and never sinks. */
   weapon?: { front: number; back: number };
+  /** The other hand carries a blade as long as the weapon, so it stays as high. */
+  pair?: boolean;
 }
 
 // ---------------------------------------------------------------- channels
@@ -932,6 +934,7 @@ export class Animator {
     _d.set(p[DIR]!, p[DIR + 1]!, p[DIR + 2]!).normalize();
     _a.set(p[RH]! * arm, s.shoulderUp + p[RH + 1]! * arm, p[RH + 2]! * arm);
     if (posture) this.grounded(_a, _d, clamp(p[PLANT]!, 0, 1));
+    const held = posture && this.style.pair ? _w.copy(_a).applyQuaternion(_cq).add(_cp).y : 0.09;
     this.clearHead(_a);
     _pole.set(p[RE]!, p[RE + 1]!, p[RE + 2]!);
     limb(j.armR, j.foreR, s.upperArm, s.foreArm, _a, _pole, 1);
@@ -950,7 +953,7 @@ export class Animator {
       }
       _b.lerp(_t, on);
     }
-    if (posture) this.floor(_b);
+    if (posture) this.floor(_b, held);
     this.clearHead(_b);
     _pole.set(p[LE]!, p[LE + 1]!, p[LE + 2]!);
     limb(j.armL, j.foreL, s.upperArm, s.foreArm, _b, _pole, 1);
@@ -967,11 +970,11 @@ export class Animator {
   }
 
   /** Keep a hand (in chest space) off the floor. */
-  private floor(hand: THREE.Vector3): void {
+  private floor(hand: THREE.Vector3, least = 0.09): void {
     this.chestFrame();
     _w.copy(hand).applyQuaternion(_cq).add(_cp);
-    if (_w.y >= 0.09) return;
-    _w.y = 0.09;
+    if (_w.y >= least) return;
+    _w.y = least;
     hand.copy(_w).sub(_cp).applyQuaternion(_ci);
   }
 
