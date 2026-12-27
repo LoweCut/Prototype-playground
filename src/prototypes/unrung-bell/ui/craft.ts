@@ -112,10 +112,11 @@ const lock = (): string => svg(24, 24,
   path('M12 8L16 12L12 16L8 12Z', '#ff3b4a', INK, 1.2));
 
 /** The torn right-hand edge of the title screen's ink, and the top of it on upright screens. */
-const washEdge = (): string => svg(90, 600,
-  // Tiles downwards, so both ends meet at the same reach.
-  path('M0 0H34C40 18 46 30 74 34C58 40 50 44 48 58C46 84 52 104 62 122L86 150C66 142 60 146 54 150C44 176 40 204 44 228C50 240 60 246 80 250C62 254 56 262 54 276C58 310 50 338 38 356L66 392C50 386 46 392 44 398C46 428 56 446 64 462C68 476 70 490 90 512C70 506 58 506 52 512C40 536 30 564 34 600H0Z', '#08050c', 'none', 1, `fill-opacity='.94'`) +
-  path('M50 70Q58 110 76 132M46 280Q50 320 40 346M58 470Q62 488 78 500', 'none', '#08050c', 2.5, `stroke-linecap='round' stroke-opacity='.8'`));
+const washEdge = (): string => svg(200, 1000,
+  // One slanted pull of a wide brush, stretched to the height of the screen: a dry edge, then loose bristles.
+  path('M0 0H176L168 90L172 96L150 260L155 268L139 392L128 470L134 480L112 640L117 650L98 770L86 860L91 868L70 1000H0Z', '#08050c', 'none', 1, `fill-opacity='.94'`) +
+  path('M186 0L179 70L164 250L158 262L170 130L182 0ZM166 236L150 372L144 420L147 350L161 230ZM146 430L128 590L119 640L126 560L141 428ZM194 40L184 180L180 200L186 110ZM132 600L112 742L106 760L112 700L127 598ZM108 770L88 930L80 990L86 900L103 768ZM152 470L142 560L139 566L146 500Z', '#08050c', 'none', 1, `fill-opacity='.94'`) +
+  path('M170 0L144 250L104 640L64 1000', 'none', '#b8862f', 1.5, `stroke-opacity='.55'`), ` preserveAspectRatio='none'`);
 const washTop = (): string => svg(600, 60, path('M0 60V34L50 22L72 30L138 8L160 24L228 18L270 34L322 4L352 26L420 20L468 36L524 10L548 28L600 34V60Z', '#08050c', 'none', 1, `fill-opacity='.94'`), ` preserveAspectRatio='none'`);
 
 /** The underworld's bell: whole and dumb, split, or ringing. */

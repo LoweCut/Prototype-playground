@@ -31,10 +31,11 @@
   top: -100vh;
   bottom: -100vh;
   left: -100vw;
-  right: -110px;
+  --reach: 200px;
+  right: calc(10px - var(--reach));
   background:
-    var(--ubc-wash-edge) right top / 90px 600px repeat-y,
-    linear-gradient(rgb(8 5 12 / 0.94) 0 0) left top / calc(100% - 90px) 100% no-repeat;
+    var(--ubc-wash-edge) right center / var(--reach) 110vh no-repeat,
+    linear-gradient(rgb(8 5 12 / 0.94) 0 0) left top / calc(100% - var(--reach)) 100% no-repeat;
   pointer-events: none;
 }
 @keyframes unrung-bell-hang { from { opacity: 0; transform: translateY(8px); } }
@@ -229,6 +230,7 @@
 .unrung-bell-bindings dt { font-family: var(--ub-serif); color: var(--ub-dim); }
 .unrung-bell-menu[data-menu='controls'] .unrung-bell-sheet { width: min(480px, 100%); }
 
+@media (max-height: 500px) { .unrung-bell-menu[data-menu='title'] .unrung-bell-sheet::before { --reach: 90px; } }
 /* Tall phones: the title sits at the foot and the world keeps the sky. */
 @media (orientation: portrait) {
   .unrung-bell-menu[data-menu='title'] { align-items: flex-end; justify-content: center; padding-left: var(--edge-left); }
