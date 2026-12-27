@@ -1,11 +1,16 @@
 /** What every region's scenery is built with. The regions themselves are in `areas/`. */
 import * as THREE from 'three';
-import { nodes, outside, type Dress, type NodeId, type Obstacle } from '../../sim/level';
+import { nodes, outside, sides, type Dress, type NodeId, type Obstacle, type SideId } from '../../sim/level';
 import type { AreaId, Level } from '../../types';
 import { seeded, type Builder, type Surface } from './kit';
 
 export interface Stalk { x: number; z: number; base: number; height: number; thick: number; turn: number; tint: number }
-export interface Chunks { at(z: number): Builder; stalks(z: number): Stalk[] }
+export interface Chunks {
+  at(z: number): Builder;
+  stalks(z: number): Stalk[];
+  /** A side arena's own batch, shown and hidden by distance rather than by z. */
+  side(id: SideId): Builder;
+}
 
 /** Light, sky and river of one region. */
 export interface Mood {
@@ -45,12 +50,25 @@ export const TAU = Math.PI * 2;
 export const rand = seeded(97);
 export const between = (a: number, b: number): number => a + (b - a) * rand();
 
+/** How far beyond the edge of the nearest side arena or its corridor; negative inside. */
+export function sideGap(x: number, z: number): number {
+  let d = Infinity;
+  for (const s of Object.values(sides)) {
+    const f = nodes[s.from], dx = s.x - f.x, dz = s.z - f.z;
+    const t = Math.max(0, Math.min(1, ((x - f.x) * dx + (z - f.z) * dz) / (dx * dx + dz * dz)));
+    d = Math.min(d, Math.hypot(x - f.x - dx * t, z - f.z - dz * t) - 3.2, Math.hypot(x - s.x, z - s.z) - s.r);
+  }
+  return d;
+}
+/** Room the scattered scenery leaves round the side arenas: they are dressed on purpose, in `areas/sides.ts`. */
+export const SIDE_CLEAR = 8;
+
 /** Somewhere off the path: `out` metres beyond the edge, within [min, max]. */
 export function scatter(count: number, z0: number, z1: number, min: number, max: number, then: (x: number, z: number, out: number) => void, halfWidth = 46): void {
   for (let i = 0, placed = 0; placed < count && i < count * 30; i++) {
     const x = between(-halfWidth, halfWidth), z = between(z0, z1);
     const d = outside(x, z);
-    if (d < min || d > max) continue;
+    if (d < min || d > max || sideGap(x, z) < SIDE_CLEAR) continue;
     placed++;
     then(x, z, d);
   }

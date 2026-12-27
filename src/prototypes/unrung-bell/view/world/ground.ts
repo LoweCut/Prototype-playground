@@ -64,7 +64,13 @@ export function buildGround(level: Level, at: (z: number) => Builder): void {
   };
   const point = (x: number, z: number): V => [x, level.height(x, z) - (onFlight(x, z) ? 0.45 : 0), z];
 
-  for (let i = -52; i < 52; i++) for (let j = -12; j < 505; j++) {
+  // The grid covers whatever the layout covers, side arenas included.
+  const span = (a: 'ax' | 'az', b: 'bx' | 'bz'): [number, number] => [
+    Math.floor(Math.min(...layout.pieces.map((p) => Math.min(p[a], p[b]) - p.r)) / CELL) - 2,
+    Math.ceil(Math.max(...layout.pieces.map((p) => Math.max(p[a], p[b]) + p.r)) / CELL) + 2,
+  ];
+  const [x0, x1] = span('ax', 'bx'), [z0, z1] = span('az', 'bz');
+  for (let i = x0; i < x1; i++) for (let j = z0; j < z1; j++) {
     const corners = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const;
     const d = corners.map(([a, b]) => sd(a, b));
     if (d.every((v) => v > 0)) continue;
