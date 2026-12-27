@@ -13,7 +13,7 @@ export interface Tint {
 }
 const makeTint = (): Tint => ({ uRim: { value: 0 }, uRimColor: { value: new THREE.Color(FURY) }, uLift: { value: 0 }, uFlash: { value: 0 }, uHeld: { value: 0 }, uDissolve: { value: 0 } });
 
-/** Rim light, hit flash, the grey-gold of a held foe and a screen-door dissolve, in one program. */
+/** Rim light, hit flash, the dull gold of a held foe and a screen-door dissolve, in one program. */
 function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
   material.onBeforeCompile = (shader) => {
     if (lit) inkShader(shader, 1);
@@ -22,7 +22,7 @@ function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
     shader.fragmentShader = 'uniform float uRim, uLift, uFlash, uHeld, uDissolve;\nuniform vec3 uRimColor;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
       outgoingLight += diffuseColor.rgb * uLift;
       float held = dot(outgoingLight, vec3(0.3, 0.6, 0.1));
-      outgoingLight = mix(outgoingLight, vec3(0.16, 0.14, 0.11) + held * vec3(0.95, 0.88, 0.68), uHeld);
+      outgoingLight = mix(outgoingLight, vec3(0.2, 0.1, 0.05) + held * vec3(1.25, 0.92, 0.3), uHeld);
       ${rim}
       outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);
       if (uDissolve > 0.0 && fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453) < uDissolve) discard;
@@ -145,6 +145,8 @@ export class Body {
   readonly outlineWidth = { value: 0.014 };
   outline!: THREE.SkinnedMesh;
   private owned: { dispose(): void }[] = [];
+  private casters: THREE.Mesh[] = [];
+  private weaponLine: THREE.Mesh | null = null;
   /** Per-kind touches after the animator: hinges, flicker, phase changes. */
   extra: ((ctx: Pose) => void) | null = null;
   /** Design height in metres; the body is scaled to whatever the simulation asks. */
@@ -223,6 +225,7 @@ export class Body {
     const skinned = (g: THREE.BufferGeometry, m: THREE.Material): THREE.SkinnedMesh => {
       const mesh = new THREE.SkinnedMesh(g, m);
       mesh.castShadow = mesh.receiveShadow = m === lit;
+      if (mesh.castShadow) this.casters.push(mesh);
       this.group.add(mesh);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, this.height / 2, 0), this.height * 1.4);
@@ -247,11 +250,13 @@ export class Body {
       tintable(m, tint, isLit);
       const mesh = new THREE.Mesh(g, m);
       mesh.castShadow = mesh.receiveShadow = isLit;
+      if (isLit) this.casters.push(mesh);
       this.rig.grip.add(mesh);
       this.owned.push(g, m);
       if (!isLit) return;
       const edge = hullLine(this.outlineWidth, {}, 'hull');
-      this.rig.grip.add(new THREE.Mesh(g, edge));
+      this.weaponLine = new THREE.Mesh(g, edge);
+      this.rig.grip.add(this.weaponLine);
       this.owned.push(edge);
     };
     held(this.weapon, this.weaponTint, true);
@@ -280,6 +285,15 @@ export class Body {
     this.outline.visible = true;
     this.outlineWidth.value = this.inkWidth;
     (this.outline.material as THREE.MeshBasicMaterial).color.copy(inkColour.value);
+  }
+  /** The weapon's own line, which is a separate mesh. Null colour is plain ink. */
+  markWeapon(colour: THREE.Color | null): void {
+    if (this.weaponLine) (this.weaponLine.material as THREE.MeshBasicMaterial).color.copy(colour ?? inkColour.value);
+  }
+  /** Off for a body coming apart, which the dither can't hide from the shadow or weapon-line passes. */
+  solid(on: boolean): void {
+    if (this.weaponLine) this.weaponLine.visible = on;
+    for (const mesh of this.casters) mesh.castShadow = on;
   }
   private shrink(): void {
     for (const name of this.hidden) this.bone(name).scale.setScalar(0.001);
