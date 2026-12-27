@@ -18,11 +18,11 @@ export interface Input {
   moveX: number; moveY: number;           // -1..1; moveY < 0 is down (drop through platforms, aim down)
   jumpPressed: boolean; jumpHeld: boolean;
   dodgePressed: boolean;
-  /** Use what's in hand: the weapon (hold to keep swinging), or the picked hotbar item (place, eat, summon). */
+  /** Use what's in hand: the weapon (hold to keep swinging), or the belt item picked: a pick digs, others place, eat or summon. */
   strikePressed: boolean; strikeHeld: boolean;
   /** Hold to charge, release to strike. Direction picks the stance: neutral/up = smash, forward = thrust, down = pillar. */
   heavyPressed: boolean; heavyHeld: boolean;
-  /** Always digs, whatever is in hand: picks tiles, fells trees, breaks furniture. */
+  /** Shortcut (K, RT, the touch Dig button): takes the best pick carried in hand and digs with it. The mouse never sets it. */
   digHeld: boolean;
   /** With digHeld or strike-placing: work on the back wall instead. */
   wall: boolean;
@@ -126,7 +126,7 @@ export interface Hero extends Body {
 }
 export interface Bag {
   slots: (Stack | null)[];                        // 40; the first 8 are the hotbar
-  weapon: Stack; pick: Stack; gourd: Stack;
+  weapon: Stack; gourd: Stack;                    // picks are ordinary belt items, held in `slots`
   armour: Record<Part, Stack | null>;
   /** Shown instead of the armour. */ looks: Record<Part, ArmourId | null>;
   /** 4 once two relics are owned, 2 before. */ curios: (Stack | null)[];
@@ -209,7 +209,7 @@ export type GameEvent =
   | { type: 'power'; power: PowerId; x: number; y: number } | { type: 'sip'; x: number; y: number }
   | { type: 'pickup'; stack: Stack; fresh: boolean; x: number; y: number }                  // fresh: never held before
   | { type: 'will'; amount: number } | { type: 'full' }                                     // bag full
-  | { type: 'craft'; stack: Stack } | { type: 'equip'; id: ItemId; part: Part | 'weapon' | 'pick' | 'gourd' | 'curio' } | { type: 'set'; set: SetId; pieces: number }
+  | { type: 'craft'; stack: Stack } | { type: 'equip'; id: ItemId; part: Part | 'weapon' | 'gourd' | 'curio' } | { type: 'set'; set: SetId; pieces: number }
   | { type: 'denied'; why: string }                                                         // short sentence for the player
   | { type: 'learn'; power: PowerId } | { type: 'relicoffer'; boss: BossId } | { type: 'relic'; relic: RelicId }
   | { type: 'boss'; boss: BossId; foe: number; stage: 'coming' | 'enter' | 'shift' | 'beaten' | 'left'; x: number; y: number }
