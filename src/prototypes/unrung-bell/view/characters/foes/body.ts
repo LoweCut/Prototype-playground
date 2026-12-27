@@ -145,6 +145,8 @@ export class Body {
   readonly outlineWidth = { value: 0.014 };
   outline!: THREE.SkinnedMesh;
   private owned: { dispose(): void }[] = [];
+  private casters: THREE.Mesh[] = [];
+  private weaponLine: THREE.Mesh | null = null;
   /** Per-kind touches after the animator: hinges, flicker, phase changes. */
   extra: ((ctx: Pose) => void) | null = null;
   /** Design height in metres; the body is scaled to whatever the simulation asks. */
@@ -223,6 +225,7 @@ export class Body {
     const skinned = (g: THREE.BufferGeometry, m: THREE.Material): THREE.SkinnedMesh => {
       const mesh = new THREE.SkinnedMesh(g, m);
       mesh.castShadow = mesh.receiveShadow = m === lit;
+      if (mesh.castShadow) this.casters.push(mesh);
       this.group.add(mesh);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, this.height / 2, 0), this.height * 1.4);
@@ -247,11 +250,13 @@ export class Body {
       tintable(m, tint, isLit);
       const mesh = new THREE.Mesh(g, m);
       mesh.castShadow = mesh.receiveShadow = isLit;
+      if (isLit) this.casters.push(mesh);
       this.rig.grip.add(mesh);
       this.owned.push(g, m);
       if (!isLit) return;
       const edge = hullLine(this.outlineWidth, {}, 'hull');
-      this.rig.grip.add(new THREE.Mesh(g, edge));
+      this.weaponLine = new THREE.Mesh(g, edge);
+      this.rig.grip.add(this.weaponLine);
       this.owned.push(edge);
     };
     held(this.weapon, this.weaponTint, true);
@@ -280,6 +285,15 @@ export class Body {
     this.outline.visible = true;
     this.outlineWidth.value = this.inkWidth;
     (this.outline.material as THREE.MeshBasicMaterial).color.copy(inkColour.value);
+  }
+  /** The weapon's own line, which is a separate mesh. Null colour is plain ink. */
+  markWeapon(colour: THREE.Color | null): void {
+    if (this.weaponLine) (this.weaponLine.material as THREE.MeshBasicMaterial).color.copy(colour ?? inkColour.value);
+  }
+  /** Off for a body coming apart, which the dither can't hide from the shadow or weapon-line passes. */
+  solid(on: boolean): void {
+    if (this.weaponLine) this.weaponLine.visible = on;
+    for (const mesh of this.casters) mesh.castShadow = on;
   }
   private shrink(): void {
     for (const name of this.hidden) this.bone(name).scale.setScalar(0.001);
