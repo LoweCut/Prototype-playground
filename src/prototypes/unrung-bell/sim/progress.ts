@@ -1,5 +1,6 @@
 /** What lasts between deaths and visits: sparks, names, the save. */
 import type { AreaId, FoeKind, Level, Save, SparkId, SparkInfo, SpiritId, ToolId } from '../types';
+import { PRICE } from './tuning';
 
 export const AREA_NAMES: Record<AreaId, string> = { grove: 'The Drowned Halls', stairs: 'The Cinder Stair', temple: 'The Pale Meadow', lake: 'The Last Shore' };
 
@@ -45,7 +46,7 @@ const SPARKS: Spark[] = [
 ];
 
 /** Prices rise with every spark kindled, whichever it is. */
-export const sparkCost = (owned: number): number => 80 + owned * 30;
+export const sparkCost = (owned: number): number => PRICE.base + owned * PRICE.each;
 
 export function sparkList(owned: readonly SparkId[], cleared: ReadonlySet<string>): SparkInfo[] {
   const cost = sparkCost(owned.length);
@@ -70,15 +71,22 @@ export interface Progress {
 
 export function loadProgress(save: Save | null | undefined, level: Level): Progress {
   const s = save && save.version === 1 ? save : null;
+  const cleared = new Set(s?.cleared ?? []);
+  const spirits = new Set(s?.spirits ?? []);
+  if (s?.spirit) spirits.add(s.spirit);
+  const tools = new Set<ToolId>(s?.tools?.length ? s.tools : ['needles']);
+  // Boss encounters share their foe's name. A save from before a gift existed still gets it: that boss won't stand again.
+  for (const [kind, spirit] of Object.entries(BOSS_SPIRITS)) if (cleared.has(kind)) spirits.add(spirit);
+  for (const [kind, tool] of Object.entries(BOSS_TOOLS)) if (cleared.has(kind)) tools.add(tool);
   return {
     shrine: s && level.shrines[s.shrine] ? s.shrine : -1,
     litShrines: new Set(s?.litShrines ?? []),
     sparks: [...(s?.sparks ?? [])],
     embers: Math.max(0, s?.embers ?? 0),
-    tools: s?.tools?.length ? [...s.tools] : ['needles'],
+    tools: [...tools],
     spirit: s?.spirit ?? null,
-    spirits: [...(s?.spirits ?? (s?.spirit ? [s.spirit] : []))],
-    cleared: new Set(s?.cleared ?? []),
+    spirits: [...spirits],
+    cleared,
     deaths: s?.deaths ?? 0,
     time: s?.time ?? 0,
     parries: (s as { parries?: number } | null)?.parries ?? 0,
