@@ -73,6 +73,7 @@ export class Fx implements ViewPart {
   private now = 0;
   private dt = 0;
   private side = 1;
+  private eye = new THREE.Quaternion();
 
   constructor() {
     const gem = (x: number, y: number, z: number) => new THREE.OctahedronGeometry(1, 0).scale(x, y, z);
@@ -145,7 +146,7 @@ void main() {
     this.view = view;
     this.dt = dt;
     this.now = time;
-    void camera;
+    if (camera) this.eye.copy(camera.quaternion);
     this.soft.clear();
     this.sharp.clear();
     for (const s of this.solids) s.clear();
@@ -361,14 +362,68 @@ void main() {
   private foeStates(view: GameView): void {
     for (const f of view.foes) {
       if (f.state === 'held') this.seal(f);
-      else if (f.state === 'reeling') {
-        for (let i = 0; i < 6; i++) {
-          const a = this.now * 3.2 + (i * Math.PI) / 3, r = f.radius + 0.3;
-          this.sharp.add(f.pos.x + Math.sin(a) * r, f.pos.y + f.height * (0.72 + 0.14 * Math.sin(a * 2 + i)), f.pos.z + Math.cos(a) * r, 0.22, 0.22, a, i % 2 ? TILE.star : TILE.shard, MODE.face, i % 2 ? WHITE : BRASS, 1);
-        }
-        this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, f.radius * 4, f.radius * 4, 0.12, TILE.ring, MODE.ground, WHITE, 0.85);
+      else if (f.state === 'reeling') this.broken(f);
+      else if (f.state === 'toppled' && f.fatal) {
+        // A ring closing on the body, again and again: come and finish it.
+        const u = (this.now * 1.1) % 1, size = (f.radius + 0.35) * 2 * (1.75 - u * 0.75);
+        this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, size, size, 0.07, TILE.ring, MODE.ground, BRASS, Math.min(1, u * 3) * 0.85);
       }
     }
+  }
+
+  /** While posture is gone: splinters of the bar circling over the head, low enough to read and never across the body. */
+  private broken(f: FoeView): void {
+    // They race and draw in as it gets its guard back.
+    const closing = Math.max(0, 1 - (f.length - f.time) / 1.2);
+    const spin = this.now * 2.4 + closing * closing * 8;
+    const r = (f.radius * 0.6 + 0.2) * (1 - closing * 0.5), y = f.pos.y + f.height * 1.06;
+    for (let i = 0; i < 4; i++) {
+      const a = spin + (i * Math.PI) / 2;
+      this.sharp.add(f.pos.x + Math.sin(a) * r, y + Math.sin(a * 2) * 0.05, f.pos.z + Math.cos(a) * r, 0.2, 0.2, a * 2, i % 2 ? TILE.shard : TILE.diamond, MODE.face, i % 2 ? WHITE : BRASS, 1);
+    }
+    const size = (f.radius + 0.35) * 2;
+    this.sharp.add(f.pos.x, f.pos.y + 0.06, f.pos.z, size, size, 0.05, TILE.ring, MODE.ground, WHITE, 0.6 * (1 - closing * 0.6));
+  }
+
+  /** The posture bar bursts: a ring round the chest cracks into gold and white, with ink speed lines. All of it outside the body. */
+  private shatter(e: Extract<GameEvent, { type: 'reel' }>, view: GameView): void {
+    const f = view.foes.find((o) => o.id === e.foe);
+    const height = f?.height ?? 1.8, r = Math.max((f?.radius ?? 0.5) + 0.3, height * 0.42);
+    const { x, z } = e.at, y = e.at.y + height * 0.6;
+    const right = this.dir.set(1, 0, 0).applyQuaternion(this.eye), up = this.at.set(0, 1, 0).applyQuaternion(this.eye);
+    const scale = Math.sqrt(height / 1.8);
+    this.ring(x, y, z, r * 1.7, r * 2.7, 0.2, WHITE, MODE.face, 0.045);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + rand(-0.12, 0.12), cos = Math.cos(a), sin = Math.sin(a);
+      const ox = right.x * cos + up.x * sin, oy = right.y * cos + up.y * sin, oz = right.z * cos + up.z * sin;
+      const piece = this.bright.spawn(x + ox * r, y + oy * r, z + oz * r, i % 3 ? TILE.shard : TILE.diamond, i % 2 ? WHITE : BRASS, rand(0.14, 0.3) * scale, rand(0.35, 0.6));
+      const v = rand(2.5, 5.5) * scale;
+      piece.vx = ox * v; piece.vy = oy * v; piece.vz = oz * v; piece.drag = 5; piece.gravity = 5; piece.spin = rand(-12, 12); piece.hold = 0.55;
+      if (i % 3 === 2) continue;
+      const line = this.bright.spawn(x + ox * r * 1.75, y + oy * r * 1.75, z + oz * r * 1.75, TILE.streak, i % 2 ? INK : WHITE, 0.34 * scale, rand(0.1, 0.18));
+      const fast = rand(6, 9) * scale;
+      line.mode = MODE.stretch; line.tall = 0.3; line.rot = 1; line.stretch = 0.09; line.drag = 4; line.hold = 0.5;
+      line.vx = ox * fast; line.vy = oy * fast; line.vz = oz * fast;
+    }
+  }
+
+  /** Down on one knee, then the other: dust and a crack where each lands, when it lands. */
+  private fallen(e: Extract<GameEvent, { type: 'topple' }>, view: GameView): void {
+    const f = view.foes.find((o) => o.id === e.foe);
+    const height = f?.height ?? 1.8, yaw = f?.yaw ?? 0;
+    const { x, z } = e.at, y = view.level.height(x, z);
+    const scale = Math.sqrt(height / 1.8), tone = DUST[view.area];
+    for (const [delay, side, n] of [[0.32, -1, 7], [0.57, 1, 12]] as const) {
+      const kx = x + Math.cos(yaw) * side * height * 0.08, kz = z - Math.sin(yaw) * side * height * 0.08;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3), v = rand(1.6, 3.6) * scale;
+        const p = this.dust.spawn(kx + Math.sin(a) * 0.2, y + 0.12, kz + Math.cos(a) * 0.2, TILE.puff, tone, rand(0.2, 0.36) * scale, rand(0.3, 0.55));
+        p.to = p.from * 1.9; p.vx = Math.sin(a) * v; p.vz = Math.cos(a) * v; p.vy = rand(0.2, 0.7); p.drag = 4; p.alpha = 0.85; p.hold = 0.2; p.rot = rand(-0.5, 0.5); p.delay = delay;
+      }
+      this.ring(kx, y + 0.08, kz, 0.3, height * (side > 0 ? 1.6 : 0.8), 0.3, side > 0 ? BRASS : WHITE, MODE.ground, 0.06, delay);
+    }
+    const crack = this.marks.spawn(x, y + 0.045, z, TILE.crack, SCORCH, height * 0.95, 12);
+    crack.mode = MODE.ground; crack.rot = rand(0, 6.3); crack.alpha = 0.8; crack.hold = 0.7; crack.delay = 0.57;
   }
 
   private seal(f: FoeView): void {
@@ -507,21 +562,8 @@ void main() {
           }
           break;
         }
-        case 'reel': {
-          const { x, y, z } = e.at;
-          this.flash(x, y, z, 2.2, BRASS, TILE.rays, 0.3);
-          this.ring(x, y, z, 0.5, 3.6, 0.45, WHITE, MODE.face, 0.1);
-          this.sparks(x, y, z, null, 14, WHITE, 6, 0.4, 0.07);
-          break;
-        }
-        case 'topple': {
-          const { x, z } = e.at, y = ground(x, z);
-          for (let i = 0; i < 24; i++) this.puff(x, y, z, rand(0.4, 1), (i / 24) * Math.PI * 2, rand(2, 5));
-          this.ring(x, y + 0.08, z, 1, 5, 0.45, AMBER, MODE.ground, 0.08);
-          this.crack(x, z, 1.9);
-          this.stain(x, z, 1.4, SCORCH);
-          break;
-        }
+        case 'reel': this.shatter(e, view); break;
+        case 'topple': this.fallen(e, view); break;
         case 'fatal': this.fatal(e, view); break;
         case 'still': {
           const { x, z } = e.at, y = ground(x, z);

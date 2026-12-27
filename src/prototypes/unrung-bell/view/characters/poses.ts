@@ -27,6 +27,10 @@ export interface PoseStyle {
   hunch?: number; armSpread?: number; float?: boolean;
   /** Radius in metres of the head: hands are kept outside it. */
   head?: number;
+  /** Breaks and falls in bigger, slower arcs. */
+  boss?: boolean;
+  /** How far the weapon runs ahead of and behind the right hand, so it can be leant on and never sinks. */
+  weapon?: { front: number; back: number };
 }
 
 // ---------------------------------------------------------------- channels
@@ -37,7 +41,9 @@ const HX = 0, HY = 1, HZ = 2, HIPS = 3, SPINE = 6, CHEST = 9, HEAD = 12;
 const RH = 15, DIR = 18, RE = 21, LH = 24, ON = 27, SPREAD = 28, LE = 29;
 /** Feet: x, height, z, yaw; pitch at the end. TURN spins hips and feet together. */
 const FL = 32, FR = 36, FLP = 40, FRP = 41, TURN = 42;
-const SIZE = 43;
+/** 0-1: the right hand leaves its key and puts the weapon to the ground. */
+const PLANT = 43;
+const SIZE = 44;
 type Pose = Float32Array;
 type V3 = readonly [number, number, number];
 interface Keys {
@@ -45,9 +51,9 @@ interface Keys {
   r?: V3; dir?: V3; re?: V3; l?: V3; on?: number; spread?: number; le?: V3;
   /** x, height, z, and yaw. */
   fl?: readonly [number, number, number, number?]; fr?: readonly [number, number, number, number?];
-  flp?: number; frp?: number; turn?: number;
+  flp?: number; frp?: number; turn?: number; plant?: number;
 }
-const SLOTS: Record<keyof Keys, number> = { hips: HX, hipsR: HIPS, spine: SPINE, chest: CHEST, head: HEAD, r: RH, dir: DIR, re: RE, l: LH, on: ON, spread: SPREAD, le: LE, fl: FL, fr: FR, flp: FLP, frp: FRP, turn: TURN };
+const SLOTS: Record<keyof Keys, number> = { hips: HX, hipsR: HIPS, spine: SPINE, chest: CHEST, head: HEAD, r: RH, dir: DIR, re: RE, l: LH, on: ON, spread: SPREAD, le: LE, fl: FL, fr: FR, flp: FLP, frp: FRP, turn: TURN, plant: PLANT };
 
 function make(base: Pose | null, keys: Keys): Pose {
   const p = base ? base.slice() : new Float32Array(SIZE);
@@ -227,8 +233,6 @@ const K = {
   seal: { hips: [0, -0.16, 0], hipsR: [0, -0.1, 0], spine: [0.12, 0, 0], chest: [0, 0.1, 0], head: [0.08, 0, 0], r: [-0.68, -0.6, -0.1], dir: [-0.3, 0.9, -0.3], on: 0, l: [0.05, -0.12, 0.62], le: [1, -0.7, 0] },
   sealOut: { hips: [0, -0.24, 0.12], spine: [0.25, 0, 0], chest: [0.1, -0.35, 0], head: [-0.2, 0.3, 0], l: [0.05, -0.02, 1], fl: [0.24, 0, 0.36, 0.1], fr: [-0.24, 0, -0.24, -0.6] },
   hurt: { hips: [-0.05, -0.14, -0.3], hipsR: [-0.28, 0.35, 0], spine: [-0.42, 0.2, 0.12], chest: [-0.36, 0.3, 0.14], head: [-0.28, -0.35, 0.3], r: [-0.92, 0.05, -0.2], dir: [-0.75, 0.55, -0.35], on: 0, l: [0.92, 0.12, 0.15], fl: [0.22, 0.24, 0.24, 0.3], fr: [-0.24, 0, -0.44, -0.5], flp: -0.4 },
-  reelA: { hips: [-0.08, -0.16, -0.08], spine: [0.3, 0.12, -0.14], chest: [0.16, 0.1, -0.12], head: [0.35, 0.1, -0.3], r: [-0.55, -0.88, 0.15], dir: [-0.3, -0.7, 0.65], on: 0, l: [0.55, -0.85, 0.2], fl: [0.28, 0, 0.1, 0.3], fr: [-0.28, 0, -0.18, -0.4] },
-  reelB: { hips: [0.08, -0.2, 0.04], spine: [0.38, -0.12, 0.14], chest: [0.16, -0.1, 0.12], head: [0.28, -0.1, 0.3] },
   kneel: { hips: [0, -0.5, -0.04], spine: [0.32, 0, 0], chest: [0.2, 0, 0.05], head: [0.35, 0.1, 0.1], r: [-0.5, -0.65, 0.55], dir: [-0.08, -0.6, 0.8], on: 0, l: [0.3, -0.92, 0.45], fl: [0.22, 0, 0.3, 0.1], fr: [-0.22, 0.02, -0.55, -0.2], frp: 1.3 },
   back: { hips: [0, -0.83, -0.2], hipsR: [-1.45, 0, 0], spine: [-0.06, 0, 0], chest: [0, 0, 0], head: [0.25, 0.3, 0], r: [-1, -0.1, -0.16], dir: [-0.6, 0.75, -0.2], re: [-0.5, -0.5, 1], on: 0, l: [0.95, 0.15, -0.14], le: [0.5, -0.5, 1], fl: [0.24, 0.02, 0.62, 0.15], fr: [-0.26, 0.16, 0.42, -0.15], flp: -0.7, frp: -0.2 },
   face: { hips: [0, -0.82, 0.06], hipsR: [1.4, 0.15, 0], spine: [0.08, 0, 0], chest: [0.05, 0, 0.05], head: [-0.3, 0.7, 0.2], r: [-0.78, 0.45, 0.16], dir: [-0.5, 0.85, 0], re: [-1, 0, -1], on: 0, l: [0.6, -0.5, 0.2], le: [1, 0, -1], fl: [0.2, 0.02, -0.75, 0.2], fr: [-0.22, 0.02, -0.68, -0.3], flp: 1.3, frp: 1.3 },
@@ -239,10 +243,33 @@ const K = {
   fatalCrouch: { hips: [0, -0.36, -0.08], spine: [0.48, -0.1, 0], chest: [0.15, -0.3, 0], head: [-0.55, 0.3, 0], r: [-0.6, -0.55, -0.35], dir: [-0.1, 0.05, -1], on: 0, l: [0.4, -0.5, 0.65], fl: [0.22, 0, 0.22, 0.1], fr: [-0.22, 0, -0.3, -0.4] },
   fatalAir: { hips: [0, 0.62, 0.12], hipsR: [0.1, 0, 0], spine: [-0.1, 0, 0], chest: [-0.18, 0, 0], head: [0.35, 0, 0], r: [-0.28, 0.6, 0.38], dir: [0, -0.55, 0.83], re: [-1, -0.1, 0], le: [1, -0.1, 0], on: 1, spread: -0.3, fl: [0.18, 0.8, 0.2, 0], fr: [-0.18, 0.55, -0.35, 0], flp: 0.4, frp: 0.8 },
   fatalDrive: { hips: [0, -0.32, 0.22], spine: [0.5, 0, 0], chest: [0.2, 0, 0], head: [-0.35, 0, 0], r: [-0.18, -0.5, 0.74], dir: [0, -0.82, 0.57], on: 1, spread: -0.28, fl: [0.26, 0, 0.42, 0.2], fr: [-0.3, 0, -0.26, -0.5] },
+  // Posture broken. The blow lands: head still coming forward as the chest is driven back.
+  impact: { hips: [0, -0.05, -0.08], hipsR: [-0.1, -0.2, 0], spine: [-0.2, -0.15, 0], chest: [-0.3, -0.2, 0], head: [0.4, 0.2, 0], r: [-0.85, -0.2, 0.25], dir: [-0.8, 0.4, 0.35], re: [-1, -0.3, -0.3], on: 0, l: [0.85, -0.35, 0.3] },
+  // Thrown open: weapon arm flung back, chest to the sky, head whipped over.
+  fling: { hips: [-0.04, -0.09, -0.17], hipsR: [-0.18, -0.55, 0.08], spine: [-0.36, -0.28, 0.08], chest: [-0.42, -0.32, 0.1], head: [-0.55, 0.45, -0.3], r: [-0.82, 0.3, -0.6], dir: [-0.55, 0.45, -0.72], re: [-0.6, -0.8, 0], on: 0, l: [0.9, 0.12, 0.12], le: [0.4, -1, -0.2], flp: 0, frp: 0 },
+  // The weight catches up and drags the trunk over the front.
+  lurch: { hips: [0.03, -0.2, -0.22], hipsR: [0.12, -0.2, -0.05], spine: [0.46, 0.06, -0.06], chest: [0.24, 0.1, -0.08], head: [0.42, -0.2, 0.2], r: [-0.7, -0.75, 0.3], dir: [-0.5, -0.5, 0.7], re: [-0.9, -0.3, -0.4], on: 0, l: [0.6, -0.8, 0.4] },
+  rock: { hips: [-0.03, -0.12, -0.2], hipsR: [-0.06, -0.3, 0.04], spine: [-0.08, -0.14, 0.06], chest: [-0.18, -0.16, 0.08], head: [-0.18, 0.3, -0.24], r: [-0.95, -0.4, -0.2], dir: [-0.8, -0.3, -0.2], on: 0, l: [0.95, -0.4, 0.05] },
+  // Heaving, guard hanging wide open.
+  hang: { hips: [0, -0.15, -0.19], hipsR: [0.04, -0.2, 0], spine: [0.15, -0.08, 0], chest: [-0.06, -0.08, 0], head: [0.28, 0.2, -0.22], r: [-0.82, -0.72, 0.05], dir: [-0.6, -0.55, 0.55], re: [-0.8, -0.2, -0.6], on: 0, l: [0.8, -0.72, 0.16], le: [0.8, -0.2, -0.6] },
+  // Coming round: head up, weapon hauled back in.
+  gather: { hips: [0, -0.13, -0.12], hipsR: [0.05, -0.22, 0], spine: [0.24, 0, 0], chest: [0.08, -0.05, 0], head: [-0.2, 0.2, 0], r: [-0.55, -0.55, 0.42], dir: [-0.4, 0.3, 0.8], re: [-0.9, -0.3, -0.4], on: 0, l: [0.45, -0.7, 0.42] },
+  // Knocked to the knees: a last jerk upright, then one knee, then both.
+  jerk: { hips: [0, -0.04, -0.14], spine: [-0.22, 0, 0], chest: [-0.28, 0.1, 0], head: [-0.45, 0, 0.15], r: [-0.95, -0.15, 0.1], dir: [-0.6, 0.5, 0.6], on: 0, l: [0.95, -0.15, 0.1], plant: 0.2 },
+  oneKnee: { hips: [-0.05, -0.3, -0.16], hipsR: [0.05, -0.15, 0.12], spine: [0.22, 0, 0.14], chest: [0.1, 0, 0.12], head: [-0.15, 0.1, 0.25], l: [0.95, -0.4, 0.2], on: 0, plant: 0.8 },
+  crash: { hips: [0, -0.5, -0.14], hipsR: [0.16, 0, 0], spine: [0.52, 0, -0.06], chest: [0.3, 0, -0.05], head: [0.55, 0.1, 0.1], l: [0.5, -0.95, 0.35], on: 0, plant: 1 },
+  bounce: { hips: [0, -0.46, -0.15], hipsR: [0, 0, 0], spine: [0.14, 0, 0.03], chest: [-0.06, 0, 0.04], head: [-0.12, 0.05, -0.1], l: [0.62, -0.82, 0.25], on: 0, plant: 1 },
+  // Spent: bowed, neck bared.
+  slump: { hips: [0, -0.5, -0.15], hipsR: [0.08, -0.06, 0], spine: [0.34, 0, 0.05], chest: [0.16, -0.05, 0.06], head: [0.5, 0.15, 0.16], re: [-1, -0.4, -0.2], le: [1, -0.2, -0.4], l: [0.52, -0.96, 0.24], on: 0, plant: 1 },
+  // Up again: weight over the weapon, then one foot under it.
+  push: { hips: [0, -0.46, -0.02], hipsR: [0.22, 0, 0], spine: [0.46, 0, 0], chest: [0.18, 0, 0], head: [-0.3, 0.1, 0], l: [0.3, -0.85, 0.62], on: 0, plant: 1 },
+  heave: { hips: [0.03, -0.27, 0.02], hipsR: [0.14, -0.1, -0.05], spine: [0.46, -0.06, 0], chest: [0.14, -0.08, 0], head: [-0.38, 0.2, 0], l: [0.26, -0.62, 0.62], on: 0, plant: 0.8 },
 } satisfies Record<string, Keys>;
 type StateKey = keyof typeof K;
 
-const NO_FADE = new Set<string>(['hurt', 'parry']);
+/** Posture states start from whatever pose the blow found, so they never cross-fade. */
+const NO_FADE = new Set<string>(['hurt', 'parry', 'reeling', 'broken', 'toppled']);
+const POSTURE = new Set<string>(['reeling', 'broken', 'toppled']);
 
 // ---------------------------------------------------------------- solving
 
@@ -251,6 +278,18 @@ const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3
 const _fore = new THREE.Vector3(), _pole = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qu = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qc = new THREE.Quaternion();
 const _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+const _cq = new THREE.Quaternion(), _ci = new THREE.Quaternion(), _cp = new THREE.Vector3(), _w = new THREE.Vector3();
+
+/** 0 to 1 and back over `a`..`b`: a landing's weight. */
+const bump = (t: number, a: number, b: number): number => Math.sin(span(t, a, b) * Math.PI);
+
+/** A foot picked up at (x, z) and put down at (tx, tz). */
+function step(p: Pose, at: number, x: number, z: number, tx: number, tz: number, u: number, height: number): void {
+  const t = smooth(u);
+  p[at]! = x + (tx - x) * t;
+  p[at + 2]! = z + (tz - z) * t;
+  p[at + 1]! = Math.sin(clamp(u, 0, 1) * Math.PI) * height;
+}
 
 function frame(x: THREE.Vector3, down: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   _y.copy(down).negate();
@@ -316,6 +355,13 @@ export class Animator {
   private moving = 0;
   private parries = 0;
   private started = false;
+  /** Coming out of a hold: the break has already been seen. */
+  private wasHeld = false;
+  private resumed = false;
+  /** The kneeling legs for these proportions: hip height, and where the ankles end up. */
+  private kneelY = 0;
+  private kneelLift = 0;
+  private kneelBack = 0;
 
   constructor(rig: Rig, style: PoseStyle) {
     this.rig = rig;
@@ -338,16 +384,29 @@ export class Animator {
       this.strikes.set(anim, { w, m, s: sPose, f });
     }
     for (const name of Object.keys(K) as StateKey[]) this.keys[name] = make(this.stance, K[name]);
-    this.keys.reelB = make(this.keys.reelA, K.reelB);
     this.keys.sealOut = make(this.keys.seal, K.sealOut);
     this.keys.drinkUp = make(this.keys.drink, K.drinkUp);
     this.keys.recoil = make(this.keys.aim, K.recoil);
     this.base.set(this.stance);
+    // Knees on the floor, thighs near upright, toes tucked under.
+    const knee = Math.max(s.ankle * 1.1, this.leg * (0.09 + style.weight * 0.03));
+    const hip = knee + s.thigh * 0.95, lift = this.leg * 0.14;
+    const rise = s.ankle + lift - knee;
+    this.kneelY = (hip - rig.hipHeight) / this.leg;
+    this.kneelLift = lift / this.leg;
+    this.kneelBack = (s.thigh * 0.31 - Math.sqrt(Math.max(0, s.shin * s.shin - rise * rise))) / this.leg;
+  }
+
+  /** A blow on an open foe: the trunk and head take it. */
+  jolt(): void {
+    this.velocity[0]! -= 3.5;
+    this.velocity[2]! += (Math.random() - 0.5) * 3;
+    this.velocity[3]! += 5;
   }
 
   update(input: PoseInput, dt: number): void {
     // Held in place: the body simply stops where it was.
-    if (input.state === 'held' && this.started) return;
+    if (input.state === 'held' && this.started) { this.wasHeld = true; return; }
     this.clock += dt;
     const action = input.action;
     const key = action ? `${input.state}:${action.move}:${action.anim}` : input.state;
@@ -355,6 +414,8 @@ export class Animator {
     if (key !== this.key || restarted) {
       if (input.state === 'parry') this.parries++;
       this.from.set(this.base);
+      this.resumed = this.wasHeld;
+      this.wasHeld = false;
       this.fadeFor = !this.started || NO_FADE.has(input.state) ? 0 : input.state === 'move' || input.state === 'idle' ? 0.16 : 0.08;
       this.fade = this.fadeFor;
       this.key = key;
@@ -378,7 +439,7 @@ export class Animator {
 
     this.out.set(this.base);
     this.settle(input, dt);
-    this.apply(this.out);
+    this.apply(this.out, POSTURE.has(input.state));
     this.started = true;
   }
 
@@ -468,20 +529,12 @@ export class Animator {
         else mix(p, k.kneel, this.stance, smooth(span(rise, 0.55, 1)));
         break;
       }
-      case 'broken': case 'reeling': {
-        const sway = Math.sin(this.clock * (state === 'broken' ? 7 : 3.4)) * 0.5 + 0.5;
-        mix(this.scratch, k.reelA, k.reelB, sway);
-        const into = easeOut(time / 0.22);
-        mix(p, this.stance, this.scratch, into * (1 - (Number.isFinite(input.length) ? smooth(span(t, 0.88, 1)) : 0)));
+      case 'broken': case 'reeling':
+        this.broken(input);
         break;
-      }
-      case 'toppled': {
-        mix(p, k.reelA, k.kneel, easeOut(time / 0.38));
-        const breath = Math.sin(this.clock * 4) * 0.035;
-        p[SPINE]! += breath; p[HEAD]! += breath;
-        if (Number.isFinite(input.length)) mix(p, p, this.stance, smooth(span(t, 0.86, 1)));
+      case 'toppled':
+        this.toppled(input);
         break;
-      }
       case 'rest': {
         p.set(k.sit);
         p[CHEST]! += Math.sin(this.clock * 1.7) * 0.025;
@@ -513,6 +566,158 @@ export class Animator {
         break;
       }
       case 'held': break;
+    }
+  }
+
+  /** Lay the keys end to end over `t`, starting from the pose the state found. */
+  private keyed(t: number, frames: readonly (readonly [number, StateKey, (u: number) => number])[]): void {
+    let prev: Pose = this.from, at = 0;
+    for (const [end, key, ease] of frames) {
+      const next = this.keys[key];
+      if (t < end) { mix(this.target, prev, next, ease(span(t, at, end))); return; }
+      prev = next; at = end;
+    }
+    this.target.set(prev);
+  }
+
+  /** Posture broken: flung open, two heavy steps back, a heaving sway, then gathering and stepping in again. */
+  private broken(input: PoseInput): void {
+    const p = this.target, from = this.from, stance = this.stance;
+    const style = this.style, big = style.boss ? 1 : 0;
+    const slow = (input.length < 1.5 ? 0.62 : 1) + big * 0.18 + style.weight * 0.08;
+    const length = Number.isFinite(input.length) ? input.length : 1e6;
+    const resumed = this.resumed;
+    // A frame ahead, so the hit-stop holds on the blow and not on the pose before it.
+    const t = (input.time + 0.05) / slow + (resumed ? 1.3 : 0);
+    const recover = Math.min(1.35 + big * 0.15, length * 0.42);
+    const gather = smooth(span(input.time, length - recover, length - recover * 0.55));
+    const home = span(input.time, length - recover * 0.55, length - 0.04);
+
+    if (resumed) mix(p, from, this.keys.hang, smooth(input.time / 0.3));
+    else this.keyed(t, [
+      [0.09, 'impact', easeOut], [0.25, 'fling', easeOut], [0.56, 'lurch', smooth], [0.86, 'rock', smooth], [1.3, 'hang', smooth],
+    ]);
+    if (style.boss) for (const i of [SPINE, CHEST, HEAD]) { p[i]! *= 1.12; p[i + 1]! *= 1.12; }
+    if (gather > 0) mix(p, p, this.keys.gather, gather);
+    if (home > 0) mix(p, p, stance, smooth(home));
+
+    // Feet: each is picked up and put down, never dragged.
+    const rx = stance[FR]! * 1.15, rz = stance[FR + 2]! - 0.4, lx = stance[FL]! * 1.3, lz = stance[FL + 2]! - 0.24;
+    if (resumed) for (const f of [FL, FR]) { p[f]! = from[f]!; p[f + 1]! = 0; p[f + 2]! = from[f + 2]!; }
+    else {
+      const first = span(t, 0.1, 0.37), second = span(t, 0.46, 0.76);
+      step(p, FR, from[FR]!, from[FR + 2]!, rx, rz, first, 0.17);
+      step(p, FL, from[FL]!, from[FL + 2]!, lx, lz, second, 0.09);
+      p[FR + 3]! = stance[FR + 3]! - 0.25 * first;
+      p[FL + 3]! = stance[FL + 3]! + 0.35 * second;
+      p[FLP]! = 0; p[FRP]! = bump(t, 0.1, 0.37) * 0.5;
+    }
+    // Twice more it nearly goes, and catches itself.
+    if (!resumed) {
+      for (const [at, f, to] of [[2.1, FL, 0.16], [3.2, FR, -0.14]] as const) {
+        const u = span(t, at, at + 0.3);
+        if (u <= 0) continue;
+        const x = p[f]!, z = p[f + 2]!;
+        step(p, f, x, z, x + (f === FL ? 0.08 : -0.08), z + to, u, 0.09);
+        p[HY]! -= bump(t, at + 0.22, at + 0.5) * 0.06;
+        p[CHEST]! += bump(t, at + 0.1, at + 0.6) * 0.18;
+      }
+    }
+    if (home > 0) {
+      const x = p[FL]!, z = p[FL + 2]!, x2 = p[FR]!, z2 = p[FR + 2]!;
+      step(p, FL, x, z, stance[FL]!, stance[FL + 2]!, span(home, 0, 0.55), 0.13);
+      step(p, FR, x2, z2, stance[FR]!, stance[FR + 2]!, span(home, 0.45, 1), 0.13);
+    }
+    // Each landing drives the hips down and throws the head after them.
+    const land = bump(t, 0.34, 0.54) + bump(t, 0.73, 0.95) * 0.7;
+    p[HY]! -= land * 0.075;
+    p[HEAD]! += land * 0.16;
+
+    const loose = smooth(span(t, 0.8, 1.4)) * (1 - gather) * (1 + big * 0.2);
+    if (loose > 0) {
+      const w = this.clock * (2.7 - style.weight * 0.6 - big * 0.3), sway = Math.sin(w), breath = Math.sin(this.clock * (4.8 - style.weight)) * loose;
+      p[HX]! += sway * 0.12 * loose;
+      p[HZ]! += Math.sin(w * 0.5 + 1) * 0.06 * loose;
+      p[HY]! += breath * 0.018 - Math.abs(sway) * 0.03 * loose;
+      p[HIPS + 2]! -= sway * 0.1 * loose;
+      p[HIPS + 1]! += Math.sin(w * 0.5) * 0.14 * loose;
+      p[SPINE + 2]! -= Math.sin(w - 0.4) * 0.09 * loose;
+      p[CHEST + 2]! -= Math.sin(w - 0.7) * 0.15 * loose;
+      p[CHEST]! += breath * 0.09;
+      p[HEAD + 2]! -= Math.sin(w - 1.4) * 0.24 * loose;
+      p[HEAD + 1]! += Math.sin(w * 0.5) * 0.3 * loose;
+      p[HEAD]! += Math.sin(w * 2 - 1) * 0.12 * loose;
+      // Wide bodies have to fling their arms further out to read as open.
+      p[RH]! -= style.weight * 0.22 * loose; p[LH]! += style.weight * 0.22 * loose;
+      p[CHEST]! -= style.weight * 0.12 * loose; p[HEAD]! += style.weight * 0.1 * loose;
+      p[RH + 1]! += Math.sin(w - 1.8) * 0.06 * loose;
+      p[RH + 2]! += Math.sin(w - 1.8) * 0.14 * loose;
+      p[LH + 2]! -= Math.sin(w - 1.2) * 0.14 * loose;
+    }
+    if (style.float) {
+      // Nothing to step with: it loses its height and wallows.
+      const down = smooth(span(t, 0.1, 0.6)) * (1 - smooth(home));
+      p[HY]! += 0.06 - down * 0.12 + Math.sin(this.clock * 3.1) * 0.05 * loose;
+      for (const f of [FL, FR]) { p[f + 1]! = 0.14 * (1 - down * 0.8); p[f + 2]! -= 0.1; }
+      p[FLP]! = 0.9; p[FRP]! = 1.1;
+    }
+  }
+
+  /** Knocked down: a jerk, one knee, the other, a bounce, then slumped until it forces itself up. */
+  private toppled(input: PoseInput): void {
+    const p = this.target, from = this.from, stance = this.stance, style = this.style;
+    const slow = 1 + (style.boss ? 0.12 : 0) + style.weight * 0.08;
+    const length = Number.isFinite(input.length) ? input.length : 1e6;
+    const t = input.time / slow, up = input.time - (length - 0.8);
+    this.keyed(t, [
+      [0.1, 'jerk', easeOut], [0.31, 'oneKnee', (u) => u * u], [0.54, 'crash', (u) => u * u], [0.76, 'bounce', easeOut], [1.25, 'slump', smooth],
+    ]);
+    if (up > 0) {
+      const frames = [['push', 0, 0.2], ['heave', 0.2, 0.46]] as const;
+      for (const [key, a, b] of frames) if (up > a) mix(p, p, this.keys[key], smooth(span(up, a, b)));
+      if (up > 0.46) mix(p, p, stance, smooth(span(up, 0.46, 0.79)));
+      // It costs something.
+      p[CHEST + 2]! += Math.sin(this.clock * 38) * 0.02 * bump(up, 0.1, 0.55);
+    }
+
+    // Hips and knees by the body's own measure, so the knees meet the floor.
+    const down = smooth(span(t, 0.1, 0.31)) * 0.45 + span(t, 0.31, 0.54) ** 2 * 0.55;
+    const stand = smooth(span(up, 0.28, 0.76));
+    const low = (from[HY]! + (this.kneelY - from[HY]!) * down) * (1 - stand) + stance[HY]! * stand;
+    p[HY]! = low + bump(t, 0.54, 0.78) * 0.06 - bump(t, 0.31, 0.42) * 0.02;
+    const back = p[HZ]! + this.kneelBack;
+    // Ankles straight behind the hips, or the knees splay out and hang above the floor.
+    const under = (this.rig.size.hipWidth / 2 / this.leg) * 1.15;
+    step(p, FR, from[FR]!, from[FR + 2]!, -under, back, span(t, 0.1, 0.31), 0.1);
+    step(p, FL, from[FL]!, from[FL + 2]!, under, back + 0.05, span(t, 0.32, 0.54), 0.1);
+    p[FR + 1]! += this.kneelLift * smooth(span(t, 0.1, 0.31));
+    p[FL + 1]! += this.kneelLift * smooth(span(t, 0.32, 0.54));
+    p[FRP]! = 1.15 * smooth(span(t, 0.12, 0.31)); p[FLP]! = 1.15 * smooth(span(t, 0.34, 0.54));
+    p[FL + 3]! = stance[FL + 3]! * (1 - smooth(span(t, 0.32, 0.54))); p[FR + 3]! = stance[FR + 3]! * (1 - smooth(span(t, 0.1, 0.31)));
+    if (up > 0.14) {
+      for (const [f, pitch, a, b] of [[FL, FLP, 0.14, 0.4], [FR, FRP, 0.46, 0.74]] as const) {
+        const u = span(up, a, b), x = p[f]!, z = p[f + 2]!, y = p[f + 1]!;
+        step(p, f, x, z, stance[f]!, stance[f + 2]!, u, 0.14);
+        p[f + 1]! += y * (1 - smooth(u));
+        p[f + 3]! = stance[f + 3]! * smooth(u);
+        p[pitch]! *= 1 - smooth(u);
+      }
+    }
+
+    const rest = smooth(span(t, 0.8, 1.3)) * (up > 0 ? 1 - smooth(up / 0.3) : 1);
+    if (rest > 0) {
+      const breath = Math.sin(this.clock * 3.6) * rest, sway = Math.sin(this.clock * 1.5) * rest;
+      p[SPINE]! += breath * 0.05; p[CHEST]! += breath * 0.07; p[HY]! += breath * 0.008;
+      p[HEAD]! += Math.sin(this.clock * 3.6 - 1.1) * 0.08 * rest;
+      p[CHEST + 2]! += sway * 0.07; p[HEAD + 2]! += sway * 0.1; p[HX]! += sway * 0.02;
+      p[LH + 2]! += sway * 0.08;
+    }
+    if (style.float) {
+      const sunk = smooth(span(t, 0.1, 0.54)) * (1 - stand);
+      p[HY]! = stance[HY]! + 0.1 - sunk * 0.46 + bump(t, 0.54, 0.8) * 0.07;
+      p[HIPS]! += sunk * 0.2; p[HIPS + 2]! += sunk * 0.16;
+      for (const f of [FL, FR]) { p[f]! = stance[f]!; p[f + 1]! = 0; p[f + 2]! = -0.15; }
+      p[FLP]! = p[FRP]! = 1;
     }
   }
 
@@ -659,11 +864,12 @@ export class Animator {
     const look = clamp(input.lookYaw ?? 0, -1.3, 1.3), pitch = clamp(input.lookPitch ?? 0, -0.6, 0.6);
     out[CHEST + 1]! += look * 0.35; out[HEAD + 1]! += look * 0.55;
     out[CHEST]! -= pitch * 0.35; out[HEAD]! -= pitch * 0.55;
-    const hunch = this.style.hunch ?? 0;
+    // A broken guard opens even a hunched back.
+    const hunch = (this.style.hunch ?? 0) * (POSTURE.has(input.state) ? 0.2 : 1);
     out[SPINE]! += hunch * 0.3; out[CHEST]! += hunch * 0.3; out[HEAD]! -= hunch * 0.5;
     out[RH]! -= this.style.armSpread ?? 0; out[LH]! += this.style.armSpread ?? 0;
 
-    const stiff = 34 - this.style.weight * 18;
+    const stiff = (34 - this.style.weight * 18) * (POSTURE.has(input.state) ? 1.3 : 1);
     const snap = !this.started || input.state === 'hurt' || input.state === 'parry' || this.swinging;
     for (let i = 0; i < 6; i++) {
       const at = i < 3 ? CHEST + i : HEAD + i - 3;
@@ -680,7 +886,7 @@ export class Animator {
 
   // ---------------- onto the rig
 
-  private apply(p: Pose): void {
+  private apply(p: Pose, posture: boolean): void {
     const { joints: j, size: s, hipHeight } = this.rig;
     const leg = this.leg, arm = this.arm;
     const turn = p[TURN]!, ct = Math.cos(turn), st = Math.sin(turn);
@@ -694,6 +900,17 @@ export class Animator {
     const headYaw = clamp(p[HEAD + 1]!, -1.5, 1.5);
     j.neck.rotation.set(p[HEAD]! * 0.4, headYaw * 0.4, p[HEAD + 2]! * 0.4);
     j.head.rotation.set(p[HEAD]! * 0.6, headYaw * 0.6, p[HEAD + 2]! * 0.6);
+
+    // A foot left wide or behind is never dragged after the hips: they sink to it instead.
+    if (posture) {
+      for (let side = 0; side < 2; side++) {
+        const at = side ? FR : FL;
+        _a.copy(side ? j.legR.position : j.legL.position).applyQuaternion(j.hips.quaternion).add(j.hips.position);
+        const far = Math.hypot(p[at]! * leg - _a.x, p[at + 2]! * leg - _a.z), reach = leg * 0.99;
+        const most = s.ankle + Math.max(0, p[at + 1]!) * leg + Math.sqrt(Math.max(0, reach * reach - far * far));
+        if (_a.y > most) j.hips.position.y -= _a.y - most;
+      }
+    }
 
     // Legs: targets are on the ground in the character's space.
     _qi.copy(j.hips.quaternion).invert();
@@ -714,6 +931,7 @@ export class Animator {
     // Arms: targets are in the chest's space, measured from between the shoulders.
     _d.set(p[DIR]!, p[DIR + 1]!, p[DIR + 2]!).normalize();
     _a.set(p[RH]! * arm, s.shoulderUp + p[RH + 1]! * arm, p[RH + 2]! * arm);
+    if (posture) this.grounded(_a, _d, clamp(p[PLANT]!, 0, 1));
     this.clearHead(_a);
     _pole.set(p[RE]!, p[RE + 1]!, p[RE + 2]!);
     limb(j.armR, j.foreR, s.upperArm, s.foreArm, _a, _pole, 1);
@@ -732,11 +950,65 @@ export class Animator {
       }
       _b.lerp(_t, on);
     }
+    if (posture) this.floor(_b);
     this.clearHead(_b);
     _pole.set(p[LE]!, p[LE + 1]!, p[LE + 2]!);
     limb(j.armL, j.foreL, s.upperArm, s.foreArm, _b, _pole, 1);
     if (on > 0.5) this.hand(j.handL, j.armL.quaternion, j.foreL.quaternion, _d);
     else j.handL.rotation.set(-0.12, 0, 0);
+  }
+
+  /** The chest's place in the character's space, from the joints already turned. */
+  private chestFrame(): void {
+    const { hips, spine, chest } = this.rig.joints;
+    _cp.copy(chest.position).applyQuaternion(spine.quaternion).add(spine.position).applyQuaternion(hips.quaternion).add(hips.position);
+    _cq.copy(hips.quaternion).multiply(spine.quaternion).multiply(chest.quaternion);
+    _ci.copy(_cq).invert();
+  }
+
+  /** Keep a hand (in chest space) off the floor. */
+  private floor(hand: THREE.Vector3): void {
+    this.chestFrame();
+    _w.copy(hand).applyQuaternion(_cq).add(_cp);
+    if (_w.y >= 0.09) return;
+    _w.y = 0.09;
+    hand.copy(_w).sub(_cp).applyQuaternion(_ci);
+  }
+
+  /**
+   * The weapon hand when posture is gone: `plant` puts the weapon to the ground to lean on (the butt of a long
+   * haft, else the point), and the weapon never goes through the floor.
+   */
+  private grounded(hand: THREE.Vector3, dir: THREE.Vector3, plant: number): void {
+    const s = this.rig.size, arm = this.arm;
+    // A staff whose length isn't given still has two ends to keep out of the ground.
+    const { front = this.style.hold === 'staff' ? 0.9 : 0, back = 0 } = this.style.weapon ?? {};
+    const haft = back > 0.45;
+    this.floor(hand);
+    if (plant > 0) {
+      const height = haft ? Math.min(back * 0.9, this.leg * 0.95) : clamp(front * 0.7, 0.1, this.leg * 0.5);
+      _w.set(-s.shoulderWidth / 2 - arm * 0.16, height, this.rig.joints.hips.position.z + arm * 0.6).sub(_cp).applyQuaternion(_ci);
+      hand.lerp(_w, plant);
+      if (front + back > 0.2) {
+        if (haft) {
+          const y = Math.min(1, height / back), flat = Math.sqrt(1 - y * y);
+          _w.set(-0.5 * flat, y, -0.87 * flat);
+        } else {
+          const y = -Math.min(0.97, height / Math.max(front, 0.1)), flat = Math.sqrt(1 - y * y);
+          _w.set(-0.5 * flat, y, 0.87 * flat);
+        }
+        dir.lerp(_w.applyQuaternion(_ci), plant).normalize();
+      }
+    }
+    _w.copy(hand).applyQuaternion(_cq).add(_cp);
+    const room = Math.max(0, _w.y - 0.03);
+    const least = front > 0 ? -Math.min(1, room / front) : -1, most = back > 0 ? Math.min(1, room / back) : 1;
+    _w.copy(dir).applyQuaternion(_cq);
+    const y = clamp(_w.y, least, most);
+    if (y === _w.y) return;
+    const flat = Math.hypot(_w.x, _w.z);
+    const k = flat > 1e-4 ? Math.sqrt(1 - y * y) / flat : 0;
+    dir.set(_w.x * k, y, k ? _w.z * k : Math.sqrt(1 - y * y)).applyQuaternion(_ci);
   }
 
   private clearHead(hand: THREE.Vector3): void {
