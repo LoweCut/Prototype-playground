@@ -641,7 +641,8 @@ export class Enemy implements Foe {
     if (this.health <= 0.5) { this.die(hit, world); return damage; }
     if (!this.awake) this.wake(world);
     this.stagger(hit.poise * 0.15, world);
-    return damage;
+    // Nothing got through: no focus, no health back.
+    return 0;
   }
 
   private shift(): void {

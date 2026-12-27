@@ -713,5 +713,17 @@ for (const [id, spark] of [['gaoler', 'shackles'], ['smith', 'whitehot'], ['hunt
   ok(n >= 14 && n <= 17, 'a full clear buys 14 to 17 of 25', `${n} for ${embers}`);
 }
 
+{ // a raised shield: nothing earned from the front, open to heavies and from behind
+  const g = createGame({ seed: 3 });
+  const w = g as unknown as World;
+  const f = w.foes.find((d) => d.kind === 'warden')!;
+  f.awake = true;
+  g.step(F, idle());
+  const blow = (how: HitOnFoe['how'], side: 1 | -1): HitOnFoe => ({ damage: 20, poise: 0, dirX: -Math.sin(f.yaw) * side, dirZ: -Math.cos(f.yaw) * side, at: { ...f.pos }, power: 0.3, how, weak: false, topples: false });
+  const before = f.health;
+  ok((f as unknown as { shielded?: boolean }).shielded && f.hit(blow('light', 1), w) === 0 && f.health < before && g.drain().some((e) => e.type === 'block'), 'shield turns a light blow, for no reward');
+  ok(f.hit(blow('light', -1), w) > 0, 'shield: open from behind');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) throw new Error(`${failed} checks failed`);

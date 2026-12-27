@@ -98,7 +98,7 @@ const wHigh = move('highSpear', 'overhead', 1.0, 3.0, 19, { force: 0.6, lunge: l
 const wCharge = move('shieldRush', 'thrust', 0.85, 2.4, 15, { push: 2, lunge: lunge(4.5, 0.35) });
 
 export const warden: KindSpec = {
-  name: 'Chain Warden', health: 170, radius: 0.5, height: 1.9, head: 0.24, worth: 80, boss: false, light: false,
+  name: 'Chain Warden', health: 210, radius: 0.5, height: 1.9, head: 0.24, worth: 80, boss: false, light: false,
   speed: 2.2, range: 2.4, poiseMul: 1.1, shield: true, turnRate: 2.6, rest: 0.8,
   strings: [
     string('jabs', 0, 3.4, 3, 1.5, [step(wJab, 0.2), step(wJabQ)]),
@@ -117,7 +117,7 @@ const dSnapOut = move('tear', 'slashR', 0.46, 1.7, 10, { lunge: lunge(1.4), hop:
 const dLeap = move('spring', 'leap', 0.8, 1.8, 14, { force: 0.5, arc: 1.3, lunge: { dist: 6, lead: 0.35, air: 0.9 } });
 
 export const hound: KindSpec = {
-  name: 'Cinder Hound', health: 55, radius: 0.45, height: 1.0, head: 0.24, worth: 40, boss: false, light: true,
+  name: 'Cinder Hound', health: 75, radius: 0.45, height: 1.0, head: 0.24, worth: 40, boss: false, light: true,
   speed: 5.2, range: 2.6, poiseMul: 1.5, turnRate: 9, noticeTime: 0.7, retreat: 5.5, rest: 1.1,
   strings: [
     string('bite', 0, 3.0, 3, 0.9, [step(dSnapOut)]),
@@ -137,7 +137,7 @@ const mSwipe = move('bowSwipe', 'slashR', 0.65, 2.0, 12, { push: 2, lunge: lunge
 const mBack = move('bowBack', 'slashL', 0.45, 2.0, 11, { push: 2, hop: 2.5 });
 
 export const archer: KindSpec = {
-  name: 'Marble Archer', health: 110, radius: 0.45, height: 2.0, head: 0.24, worth: 70, boss: false, light: false,
+  name: 'Marble Archer', health: 135, radius: 0.45, height: 2.0, head: 0.24, worth: 70, boss: false, light: false,
   speed: 2.3, range: 9, shy: 5, poiseMul: 1.2, noticeTime: 0.85,
   strings: [
     string('loose', 3, 18, 3, 1.3, [step(mOne)]),

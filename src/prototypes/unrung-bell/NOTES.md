@@ -29,9 +29,12 @@ Parry → shoot → break → fatal. Turtling, kiting and mashing should all run
   topples a reeling foe from afar. Thread (1 qi): yanks light foes in off their feet, or flies Sui to heavy ones with a free strike.
   Tap = quick shot at the lock. Hold = over-the-shoulder aim, slow walk. Shooting a foe in the wind-up on the weak point interrupts non-fury strikes.
   Empty needles still fire one worn quill (1 damage, 26 stamina): an answer to a Brazier Shade, not a way to win.
-- **Poise:** full → reels, white border, 5 s. Charged heavy or a lance shell topples it → 3.5 s on its knees → interact/light close by = fatal blow (20% of a boss). Decays slowly when left alone.
+- **Poise:** full → reels, white border, 5 s. Charged heavy or a lance shell topples it → 4.3 s on its knees → interact/light close by = fatal blow (20% of a boss). Decays slowly when left alone.
 - **Hold Still** (immobilise): 3 s on everything near in front (bosses 1.6 s), 32 s cooldown; each parry takes 2 s off.
-- **Spirits:** beating the General or the Oracle gives a one-shot summon (General: rushing triple slash; Oracle: ring of fire beads). 40 s cooldown.
+- **Spirits:** each boss but the Bell-Eater leaves a one-shot summon; she carries one, chosen at a shrine. General: rushing triple slash. Oracle: ring of fire beads. Gaoler: chains drag light foes in and crack the rest. Smith: a hammer falls ahead and leaves fire that hurts only foes. Huntress: seven homing arrows. 40 s cooldown.
+- **Bronze wheel (2 qi, from the Smith):** flies out through foes and home again, a hit each way. For crowds; the lance is still better on one body.
+- **Sparks:** 25, at 100 + 35 per one owned. A full clear buys 14-17 (a test holds it there). Five are relics, each locked until its boss falls.
+- **Raised shield (Chain Warden):** light blows and needles from the front do 10% and earn nothing. Heavies, the lance, thread, the wheel, spirits, parries and anything from behind get through.
 - **Gourd:** 3 sips, 1 s to drink, 45%, can be hit out of it. Empty, landing 14 staff hits or parries earns one back.
 - **Embers:** from kills; dropped on death and recoverable; spent on sparks at shrines.
 
@@ -54,15 +57,28 @@ Internal ids are older than the names.
 - **lantern, the Brazier Shade**: robed floating wraith whose head is a caged fire. Slow glowing ember shots, backs off. Weak up close.
 - **crane, the Bronze Harpy**: metal-feathered bird-woman, hovers 2.5-3.5 m up, throws feathers, swoops. Out of staff reach unless she swoops.
 - **drummer, the Drumbearer**: huge stone-and-bronze brute with a war drum on its back. Slow, long reach, shockwave, a fury slam.
+- **warden, the Chain Warden**: drowned gaol guard behind a curved bronze tower shield, short spear. Go round it, break it with a heavy, or parry.
+- **hound, the Cinder Hound**: a true quadruped with its own skeleton and posture break (`ownPosture`). Bites, leaps, backs off between turns.
+- **archer, the Marble Archer**: a statue until woken (`idle` means unawake: hold it dead still). Arrow volleys to parry back, a bow swipe up close.
+- **oarsman, the Oarsman**: `elite`: a long duel on the Last Shore. A fatal blow doesn't kill it outright.
 - **general** *The Threadbare General*: fallen hoplite champion, tall crested helm, torn cloak, long glaive. A parry teacher: clear rhythm strings of 2-4, one fury thrust. Phase 2 at 50%: faster, leaps, 5-hit string.
 - **abbot** *The Faceless Oracle*: very tall veiled seer, blank gold mask, sleeves to the floor, censer staff. Blinks away, bead volleys to parry back, fire on the ground, ash. Phase 2: more beads in rhythm, fury grab.
 - **belleater** *Old Bell-Eater*: 3.6 m bull-horned titan, cracked obsidian hide with molten seams, the bronze bell lodged in its chest. Phase 1 heavy slams, bell shockwaves, discs. Phase 2: bell cracked and ringing, long rhythmic strings, fury charge.
+- **gaoler** *The Tide-Gaoler* (side): caged helm, anchor on a chain. Dangerous at 4-7 m; his long swings pass over anyone within 2.5 m (`inner`). Phase 2: the helm tears open, a second weight.
+- **smith** *Brasshand* (side): one eye, one colossal gauntlet. Three beats and a held one, thrown slag, fire. Phase 2: the hammer runs white-hot.
+- **huntress** *The Marble Huntress* (side): the fastest; a bow that splits into twin blades, arrow volleys, skips back. Phase 2: marble falls away to gold.
+
+The three side bosses are optional: the bell asks only for the Bell-Eater. Their arenas are `sides` in `sim/level.ts` and `view/world/areas/sides.ts`, each with one gate and its sign over the turn-off. Shrines 4 and 5 were appended for them; never reorder shrines, saves keep the index.
 
 The first Wretch is slower and only cuts once or twice. A second, short clack sounds 0.28 s before each blow lands.
 A boss can't be hurt from outside its arena; embers dropped inside one wait outside its gate.
 
 Tells: every strike has a readable wind-up of at least 0.45 s (0.35 inside a string), never tracks during the last 0.12 s before active.
 Fury shows red. Everything else shows by pose. Only one or two foes attack at once; the others circle.
+
+## Posture break
+
+Timing lives in the sim (reeling 5 s, on its knees 4.3 s); the look must never change it. The break snaps (weapon arm and chest flung open, two uneven steps back, gold and white shards), sways open, and gathers itself as time runs out; the topple goes knee by knee, leans on the weapon, and pushes up over the last 0.8 s. Shared in `poses.ts`; creatures without a humanoid rig do their own.
 
 ## Look
 
