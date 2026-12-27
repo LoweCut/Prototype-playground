@@ -53,7 +53,7 @@ export class Ui {
   constructor(private readonly parts: UiParts) {
     const { signal, hooks, settings } = parts;
     dress(signal);
-    this.controls = new Controls(this.root, parts.canvas, { key: (k) => this.key(k), device: (d) => this.setDevice(d), wall: (on) => { this.hud.setWall(on); hooks.sound(on ? 'on' : 'off'); }, nav: (x, y) => this.nav(x, y) }, signal);
+    this.controls = new Controls(parts.canvas, { key: (k) => this.key(k), device: (d) => this.setDevice(d), wall: (on) => { this.hud.setWall(on); hooks.sound(on ? 'on' : 'off'); }, nav: (x, y) => this.nav(x, y) }, signal);
     const ports: Ports = {
       icon: parts.icon, power: parts.power, relic: parts.relic, project: parts.project, doll: parts.doll, sound: (k) => hooks.sound(k), say: (n, t) => hooks.say(n, t),
       game: () => this.current!, state: () => this.current!.state, device: () => this.controls.device, note: (t) => this.feed.note(t, true), changed: () => hooks.changed(),

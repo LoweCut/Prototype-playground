@@ -28,12 +28,9 @@ function sunken(g: Gen, x: number): void {
   g.hold({ x, y: y - 1, w: 2, h: 4 });
 }
 export function surfaceRuins(g: Gen): void {
-  pavilion(g, g.int(56, 74), 9, true);
-  pavilion(g, g.int(18, 34), 8, false);
-  pavilion(g, g.int(320, 332), 10, true);
-  pavilion(g, g.int(140, 146), 9, true);
-  pavilion(g, g.int(368, 376), 8, false);
-  for (const x of [g.int(102, 110), g.int(126, 132), g.int(270, 278), g.int(290, 298), g.int(338, 350), g.int(352, 360)]) sunken(g, x);
+  // [leftmost column, width, holds a chest]: something in sight every few screens, all the way out.
+  for (const [x, w, chest] of [[100, 8, true], [200, 9, true], [236, 8, false], [330, 9, true], [484, 8, true], [562, 10, true], [664, 9, true], [782, 8, false]] as const) pavilion(g, x + g.int(-3, 3), w, chest);
+  for (const x of [24, 120, 222, 252, 354, 464, 540, 586, 650, 716]) sunken(g, x + g.int(-4, 4));
 }
 
 // ---------------------------------------------------------------- below
@@ -102,11 +99,11 @@ function shelter(g: Gen, x: number, y: number): boolean {
   return true;
 }
 export function deepRuins(g: Gen): void {
-  for (const [layer, most, build] of [['loess', 6, courtyard], ['silk', 3, village], ['kiln', 5, firingHall]] as const) {
+  for (const [layer, most, build] of [['loess', 12, courtyard], ['silk', 6, village], ['kiln', 9, firingHall]] as const) {
     let n = 0;
     for (const r of g.shuffle(g.rooms.filter((q) => q.layer === layer && q.x > 14 && q.x + q.w < WORLD.w - 14))) { if (n++ >= most) break; build(g, r); r.used = true; }
   }
-  for (let i = 0, n = 0; i < 300 && n < 5; i++) {
+  for (let i = 0, n = 0; i < 600 && n < 10; i++) {
     const x = g.int(20, WORLD.w - 20), y = g.floor(x, g.int(WORLD.loess + 8, 172));
     if (y !== null && y > WORLD.loess + 4 && g.open(x, y + 2) && (g.open(x - 4, y + 1) || g.open(x + 4, y + 1)) && shelter(g, x, y)) n++;
   }

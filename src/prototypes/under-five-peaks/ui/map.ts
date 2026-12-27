@@ -32,7 +32,7 @@ export class MapPage implements Page {
   constructor(private readonly ports: Ports, signal: AbortSignal) {
     this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', 'Map of what you have seen');
     this.canvas.tabIndex = 0;
-    const by = (k: number) => () => { this.zoom = Math.max(1, Math.min(12, this.zoom * k)); ports.sound('press'); this.draw(); };
+    const by = (k: number) => () => { this.zoomTo(this.zoom * k); ports.sound('press'); this.draw(); };
     const legend = div('legend', ...(Object.keys(MARKS) as Mark[]).map((m) => { const dot = span(`dot m-${m}`); dot.style.background = MARKS[m][1]; return span('legend-item', dot, MARKS[m][0]); }));
     this.root.append(div('map-frame', this.canvas, div('map-tools', button('Closer', ZoomIn, '', by(1.5)), button('Further', ZoomOut, '', by(1 / 1.5)), button('Find me', LocateFixed, '', () => { this.centre(); ports.sound('press'); this.draw(); }))), legend);
     const points = new Map<number, { x: number; y: number }>();
@@ -44,11 +44,11 @@ export class MapPage implements Page {
       const before = spread();
       this.x -= (e.clientX - p.x) / this.zoom / points.size; this.y += (e.clientY - p.y) / this.zoom / points.size;
       p.x = e.clientX; p.y = e.clientY;
-      if (points.size > 1 && before > 0) this.zoom = Math.max(1, Math.min(12, (this.zoom * spread()) / before));
+      if (points.size > 1 && before > 0) this.zoomTo((this.zoom * spread()) / before);
       this.later();
     });
     for (const t of ['pointerup', 'pointercancel'] as const) this.canvas.addEventListener(t, (e) => points.delete(e.pointerId));
-    this.canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = Math.max(1, Math.min(12, this.zoom * Math.exp(-e.deltaY * 0.0015))); this.later(); }, { passive: false });
+    this.canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomTo(this.zoom * Math.exp(-e.deltaY * 0.0015)); this.later(); }, { passive: false });
     this.canvas.addEventListener('keydown', (e) => {
       const go = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[e.key];
       if (go) { e.preventDefault(); e.stopPropagation(); this.x += (go[0] * 50) / this.zoom; this.y += (go[1] * 50) / this.zoom; this.later(); }
@@ -56,6 +56,11 @@ export class MapPage implements Page {
     const size = new ResizeObserver(() => { if (this.root.offsetParent) this.draw(); });
     size.observe(this.canvas);
     signal.addEventListener('abort', () => { size.disconnect(); cancelAnimationFrame(this.raf); }, { once: true });
+  }
+  /** Out as far as the whole width fits, however narrow the screen. */
+  private zoomTo(z: number): void {
+    const least = Math.min(1, (this.canvas.clientWidth || 800) / this.ports.state().world.w);
+    this.zoom = Math.max(least, Math.min(12, z));
   }
   private centre(): void { const h = this.ports.state().hero; this.x = h.x; this.y = h.y; }
   private later(): void { this.raf ||= requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
@@ -76,7 +81,9 @@ export class MapPage implements Page {
     const c = this.canvas, r = Math.min(2, devicePixelRatio || 1), cw = c.clientWidth, ch = c.clientHeight, s = this.ports.state(), z = this.zoom;
     if (!cw || !ch) return;
     if (c.width !== Math.round(cw * r) || c.height !== Math.round(ch * r)) { c.width = Math.round(cw * r); c.height = Math.round(ch * r); }
-    this.x = Math.max(0, Math.min(s.world.w, this.x)); this.y = Math.max(0, Math.min(s.world.h, this.y));
+    // Where the whole of a side fits there is nothing to pan along it, so it sits in the middle.
+    const hold = (v: number, size: number, room: number) => (size * z <= room ? size / 2 : Math.max(0, Math.min(size, v)));
+    this.x = hold(this.x, s.world.w, cw); this.y = hold(this.y, s.world.h, ch);
     const g = c.getContext('2d')!;
     g.setTransform(r, 0, 0, r, 0, 0); g.imageSmoothingEnabled = false;
     g.fillStyle = '#0b0d11'; g.fillRect(0, 0, cw, ch);

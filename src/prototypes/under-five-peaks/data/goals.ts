@@ -1,6 +1,6 @@
 /** The keeper's words for each pinned goal: more use than the hint, if you go and ask. */
 export const GOAL_HELP: Record<string, string> = {
-  dig: "Have a go at the hill. Hold to dig and don't stop. It started it.",
+  dig: "Take that stone in your hand, have a go at the hill, and don't let up. It started it.",
   frog: "The frogs are full of lamp oil. One of them is wearing somebody's hat. I'd want that back, in your place.",
   wood: "Trees fall down if you dig at the bottom of them. Everybody's always surprised.",
   bench: "Eight wood makes a bench. Put it down near the shrine and stand by it. That's where the ideas are.",

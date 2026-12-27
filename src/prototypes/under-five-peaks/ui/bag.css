@@ -55,6 +55,8 @@
 .ufp-person { display: grid; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; padding: 2px; }
 .ufp-figure { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; }
 .ufp-wears { display: grid; align-content: space-between; gap: 4px; }
+/* Two places against three: they sit level with the gaps, not the ends. */
+.ufp-doll + .ufp-wears { align-content: space-evenly; }
 .ufp-wear { display: grid; justify-items: center; gap: 1px; }
 .ufp-wear .ufp-slot { width: 48px; height: 48px; }
 .ufp-wear-name { color: var(--muted); font: 18px/16px var(--face); }

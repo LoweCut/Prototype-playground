@@ -2,12 +2,12 @@
 import { T, type BiomeId } from '../ids';
 
 export const WORLD = {
-  w: 400, h: 230,
+  w: 800, h: 230,
   /** Average surface height, and the y where each layer begins (going down). */
   surface: 185, loess: 128, silk: 84, kiln: 40,
   /** Snow is left of `snowEnd`, dunes right of `dunesStart`, the grove between. Home is near `home`. */
-  snowEnd: 120, dunesStart: 285, home: 200,
-  chests: 22, peaches: 10,
+  snowEnd: 250, dunesStart: 555, home: 400,
+  chests: 44, peaches: 14,
 };
 export const DAY = { length: 480, dayPart: 0.625, redMoonNight: 3 };   // 5 min of day, 3 of night
 
@@ -37,6 +37,12 @@ export const DIG: Record<number, number[]> = {
 };
 /** One pick blow lands this often; the time above is spread over whole blows. */
 export const DIG_BEAT = [0.2, 0.18, 0.16, 0.14, 0.12];
+
+/**
+ * A pick blow on a foe: about half the starting pole, a little more per tier, and each foe at most once every `again`
+ * seconds (blows land twice as often as that, which would out-hit the weapon). Reach is from the shoulder.
+ */
+export const PICK = { damage: 4.5, perTier: 0.8, knock: 3, reach: 2, aimed: 3.2, arc: 1.15, again: 0.4 };
 
 export const CRAFT = { range: 7, chestRange: 9 };
 export const DROPS = { gear: 0.06, pity: 14, magnet: 3.2 };

@@ -47,7 +47,7 @@ export class Figure {
     if (old?.gourd !== look.gourd || !this.gourd) { changed = true; if (this.gourd) disposeGourd(this.gourd); this.gourd = buildGourd(look.gourd); (this.sipping ? this.rig.joints.handL : this.rig.belt).add(this.gourd); }
     if (!changed) return false;
     this.look = { ...look }; const hide = new Set<Bit>(); for (const p of Object.values(this.pieces)) for (const b of p.model.hides) hide.add(b);
-    if (this.pieces.head) hide.add('cloth'); if (this.pieces.legs) hide.add('skirt'); this.body.hide(hide); this.stow(); lift(this.root); bindFx(this.root, this.fx); for (const m of [this.weapon, this.pick]) if (m) lift(m.group); if (this.gourd) lift(this.gourd); return true;
+    if (this.pieces.head) hide.add('cloth'); if (this.pieces.legs) hide.add('skirt'); this.body.hide(hide); this.stow(); lift(this.root); bindFx(this.root, this.fx); for (const m of [this.weapon, this.pick]) if (m) { lift(m.group); bindFx(m.group, this.fx); } if (this.gourd) lift(this.gourd); return true;
   }
   private drop(m: WeaponModel | null): void { if (m) { this.dangles.remove(m.dangles); m.group.removeFromParent(); m.dispose(); } }
   /** What's in the right hand. The weapon goes on the back when it isn't. */

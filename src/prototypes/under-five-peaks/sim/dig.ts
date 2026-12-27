@@ -3,6 +3,7 @@ import { DIG, MOVE } from '../data/tune';
 import { ITEMS } from '../data/items';
 import { LIQUID, T, W, type ThingKind, type TileId } from '../ids';
 import type { Stack, State, Thing, Vec } from '../types';
+import { lookPick } from './bag';
 import { SIZE } from './grid';
 import { thingDrop, tileDrop, spill, wallDrop } from './loot';
 import { deny, mind, SHOULDER, wears } from './mind';
@@ -175,7 +176,8 @@ export function smartDig(s: State, dirX: number, dirY: number, skip = 0): Vec | 
 /** Things the pick clears without being asked twice. */
 const CLEAR = new Set<ThingKind>(['tree', 'bamboo', 'deadtree', 'pot', 'peach', 'cocoon', 'geode']);
 const bare = (s: State, x: number, y: number): boolean => { const g = s.world; return !g.solid(x - 1, y) || !g.solid(x + 1, y) || !g.solid(x, y - 1) || !g.solid(x, y + 1); };
-export const tierOf = (s: State): number => ITEMS[s.bag.pick.id].tier ?? 0;
+/** The pick in hand; with the weapon out, the best carried (blasts and smashes still break rock). */
+export const tierOf = (s: State): number => ITEMS[lookPick(s)].tier ?? 0;
 
 // ---------------------------------------------------------------- placing
 const free = (s: State, x: number, y: number): boolean => { const t = s.world.tile(x, y); return s.world.inside(x, y) && (t === T.air || t === T.web) && !s.world.thing(x, y); };

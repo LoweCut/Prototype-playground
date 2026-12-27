@@ -14,6 +14,11 @@ since; the way out is down. Verb: **break things** (rock, and whoever is behind 
 **Tested so far.** Bots have won full runs (teleporting to ores and arenas), so fights and crafting are measured but walking pace is not.
 Boss fights run 65-95 s in matching gear. Not yet played on a real phone, nor by someone new to it.
 
+**The pick is a belt item**, held like any other: left mouse uses what's in hand, and right mouse does nothing, because browsers
+open "Save image as" on it. K, RT and the touch Dig button borrow the best pick and hand back what was held.
+
+**The world is 800 wide.** The main route stays near home; the far ends are for exploring. Saves from the 400-wide world (v1) still load at that size.
+
 ## Shape of a run (minutes)
 
 | | |

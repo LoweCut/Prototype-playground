@@ -22,6 +22,7 @@ const DEAD = 0.24;           // pad sticks
 const TAP = 220;             // ms: a shorter touch on the world is a tap, not a stick
 const LINGER = 260;          // ms a tap keeps digging, so it lands at least one blow
 const FAR = 8;               // tiles: how far touch and pad look for a foe to aim at
+const PICK_REACH = 2.5;      // the same, with a pick in hand
 
 interface Finger { id: number; x: number; y: number; dx: number; dy: number; at: number; moved: boolean }
 interface Tap { x: number; y: number; id: number | null; until: number; does: 'strike' | 'dig' | null }
@@ -43,7 +44,7 @@ export class Controls {
   private scrolled = 0;
   /** From wheel or shoulder buttons: steps to take along the belt at the next read. */
   private turn = 0;
-  private readonly mouse = { x: 0, y: 0, left: false, right: false };
+  private readonly mouse = { x: 0, y: 0, left: false };
   private keyAim = false;
   private stick: Finger | null = null;
   private digStick: Finger | null = null;
@@ -53,7 +54,7 @@ export class Controls {
   private readonly pad = { x: 0, y: 0, ax: 0, ay: 0, was: [] as boolean[], acts: new Set<Act>(), repeat: 0 };
   private readonly base = div('stick', div('knob'));
 
-  constructor(private readonly root: HTMLElement, private readonly canvas: HTMLElement, private readonly call: ControlCallbacks, private readonly signal: AbortSignal) {
+  constructor(private readonly canvas: HTMLElement, private readonly call: ControlCallbacks, private readonly signal: AbortSignal) {
     this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
     this.keyboard();
     this.pointers();
@@ -72,7 +73,7 @@ export class Controls {
   reset(): void {
     this.keys.clear(); this.held.clear(); this.once.clear(); this.pad.acts.clear();
     this.slot = this.power = null; this.turn = 0;
-    this.mouse.left = this.mouse.right = false;
+    this.mouse.left = false;
     this.stick = this.digStick = null; this.tap = null; this.digUntil = 0;
     this.pad.x = this.pad.y = this.pad.ax = this.pad.ay = 0;
     this.base.hidden = true;
@@ -121,31 +122,33 @@ export class Controls {
   private pointers(): void {
     const { canvas, signal } = this;
     const track = (e: PointerEvent) => { const b = canvas.getBoundingClientRect(); this.mouse.x = e.clientX - b.left; this.mouse.y = e.clientY - b.top; this.keyAim = false; };
-    const buttons = (e: PointerEvent) => {
-      const left = (e.buttons & 1) !== 0, right = (e.buttons & 2) !== 0;
-      if (left && !this.mouse.left) this.once.add('strike');        // a click shorter than a frame still swings once
-      if (right && !this.mouse.right) this.once.add('dig');
-      this.mouse.left = left; this.mouse.right = right;
+    // Only the left button means anything: the right one is the browser's, and does nothing here.
+    const press = () => {
+      if (!this.mouse.left) this.once.add('strike');                // a click shorter than a frame still swings once
+      this.mouse.left = true;
     };
     this.listen('pointerdown', (e) => this.setDevice(e.pointerType === 'mouse' ? 'mouse' : 'touch'), { capture: true });
     this.listen('pointermove', (e) => {
-      if (e.pointerType !== 'mouse' || (!e.movementX && !e.movementY)) return;
+      if (e.pointerType !== 'mouse') return;
+      // A button that changes while another is held arrives as a move, not a down or up, and maybe without moving.
+      if (e.button === 0) { if (!(e.buttons & 1)) this.mouse.left = false; else if (this.on && e.target === canvas) press(); }
+      if (!e.movementX && !e.movementY) return;
       this.setDevice('mouse');
       track(e);
-      // A second button pressed while one is held arrives as a move, not a down.
-      if (e.button >= 0 && this.on && (this.mouse.left || this.mouse.right)) buttons(e);
     });
-    this.listen('pointerup', (e) => { if (e.pointerType === 'mouse') { this.mouse.left = (e.buttons & 1) !== 0; this.mouse.right = (e.buttons & 2) !== 0; } });
+    this.listen('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouse.left = (e.buttons & 1) !== 0; });
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.on) return;
       e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur();       // so Space jumps instead of pressing the last button
-      if (e.pointerType === 'mouse') { track(e); buttons(e); } else this.worldDown(e);
+      if (e.pointerType !== 'mouse') this.worldDown(e); else { track(e); if (e.button === 0) press(); }
     }, { signal });
     canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && this.tap?.id === e.pointerId) this.aimTap(e); }, { signal });
     for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, (e) => this.worldUp(e.pointerId), { signal });
-    this.root.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-    this.root.addEventListener('wheel', (e) => {
+    // Clicking the belt or a HUD button mustn't leave it focused, or the next Space presses it again instead of jumping.
+    canvas.parentElement!.addEventListener('mousedown', (e) => { if (this.on) e.preventDefault(); }, { signal });
+    // On the stage, not the interface's root: over the world the wheel lands on the canvas beside it.
+    canvas.parentElement!.addEventListener('wheel', (e) => {
       if (!this.on) return;
       this.scroll += e.deltaMode ? e.deltaY * 30 : e.deltaY;
       if (Math.abs(this.scroll) < 30 || e.timeStamp - this.scrolled < 70) return;
@@ -195,6 +198,7 @@ export class Controls {
       const b = el('button', { type: 'button', className: `ufp-thumb ufp-thumb-${act}` }, icon(node, size), span('thumb-label', label), span('thumb-badge'), span('sweep'));
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (e.button !== 0) return;
         b.setPointerCapture(e.pointerId);
         b.classList.add('ufp-down');
         this.once.add(act); this.holders(act).add(e.pointerId);
@@ -280,7 +284,7 @@ export class Controls {
 
     const once = new Set(this.once);
     const holds = (act: Act) => once.has(act) || (this.held.get(act)?.size ?? 0) > 0 || this.pad.acts.has(act)
-      || (act === 'strike' && this.mouse.left) || (act === 'dig' && (this.mouse.right || now < this.digUntil)) || [...this.keys].some((k) => KEYS[k] === act);
+      || (act === 'strike' && this.mouse.left) || (act === 'dig' && now < this.digUntil) || [...this.keys].some((k) => KEYS[k] === act);
     let strike = holds('strike'), dig = holds('dig'), strikePressed = once.has('strike');
     const inHand = h.hand >= 0 ? state.bag.slots[h.hand] : null, kind = inHand ? ITEMS[inHand.id].kind : 'weapon', placing = kind === 'block' || kind === 'wall' || kind === 'thing';
 
@@ -303,7 +307,8 @@ export class Controls {
       const dir = this.digDir ?? (right ? { x: this.pad.ax, y: this.pad.ay } : null);
       if (dir) aim = { x: h.x + dir.x * far, y: chest + dir.y * far };
       else {
-        const foe = dig || placing ? null : nearest(state);
+        // A pick in hand aims where you steer, like digging, unless somebody is within its swing.
+        const foe = dig || placing ? null : kind !== 'pick' ? nearest(state) : Math.hypot(x, y) > 0.3 ? null : nearest(state, PICK_REACH);
         const steer = Math.hypot(x, y) > 0.3 ? { x, y } : { x: h.facing, y: 0 };
         aim = foe ? { x: foe.x, y: foe.y + foe.h * 0.5 } : { x: h.x + steer.x * far, y: chest + steer.y * far };
       }
@@ -342,9 +347,9 @@ function drag(s: Finger, e: PointerEvent, knob: HTMLElement | null): void {
   if (knob) knob.style.transform = `translate(${dx * STICK}px, ${dy * STICK}px)`;
 }
 /** The closest foe worth hitting, with a lean towards the way the hero faces. */
-function nearest(state: State): State['foes'][number] | null {
+function nearest(state: State, far = FAR): State['foes'][number] | null {
   const h = state.hero;
-  let best = null, least = FAR;
+  let best = null, least = far;
   for (const f of state.foes) {
     if (f.state === 'dying' || f.state === 'burrow') continue;
     const dx = f.x - h.x, d = Math.hypot(dx, f.y + f.h / 2 - h.y - 1) - f.w / 2 + (dx * h.facing < 0 ? 2.5 : 0);

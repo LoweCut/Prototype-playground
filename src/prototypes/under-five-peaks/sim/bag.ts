@@ -1,5 +1,5 @@
 /** What the monkey carries, wears and makes. Everything takes the live State first. */
-import type { ArmourId, CurioId, ItemId, ModId, Part, PowerId, RelicId, SetId, ThingKind } from '../ids';
+import type { ArmourId, CurioId, ItemId, ModId, Part, PickId, PowerId, RelicId, SetId, ThingKind } from '../ids';
 import type { Bag, GameEvent, Hero, ItemKind, Recipe, Stack, State, Stats, Thing } from '../types';
 import { ITEMS, SET_STATS } from '../data/items';
 import { MODS } from '../data/mods';
@@ -15,13 +15,45 @@ export const isGear = (id: ItemId): boolean => { const k = ITEMS[id].kind; retur
 
 export function newBag(): Bag {
   const slots: (Stack | null)[] = Array.from({ length: SLOTS }, () => null);
-  slots[0] = { id: 'torch', n: 5 }; slots[1] = { id: 'persimmon', n: 3 }; slots[2] = { id: 'homeincense', n: 1 };
+  slots[0] = { id: 'pick0', n: 1 }; slots[1] = { id: 'torch', n: 5 }; slots[2] = { id: 'persimmon', n: 3 }; slots[3] = { id: 'homeincense', n: 1 };
   return {
-    slots, weapon: { id: 'laundrypole', n: 1 }, pick: { id: 'pick0', n: 1 }, gourd: { id: 'gourd0', n: 1 },
+    slots, weapon: { id: 'laundrypole', n: 1 }, gourd: { id: 'gourd0', n: 1 },
     armour: { head: null, body: null, legs: null }, looks: { head: null, body: null, legs: null }, curios: [null, null],
     seen: new Set<ItemId>(['torch', 'persimmon', 'homeincense', 'laundrypole', 'pick0', 'gourd0']),
   };
 }
+
+// ---------------------------------------------------------------- picks
+// Picks are belt items like any other. These are the only places that decide which one counts.
+export const isPick = (v: Stack | null | undefined): v is Stack => !!v && ITEMS[v.id].kind === 'pick';
+export const handPick = (s: State): Stack | null => { const v = s.hero.hand >= 0 ? s.bag.slots[s.hero.hand] : null; return isPick(v) ? v : null; };
+const bite = (v: Stack): number => ITEMS[v.id].tier ?? 0;
+/** Slot of the best pick carried, or -1. Of equals, the one in hand, then the nearest the front. */
+export function bestPick(s: State): number {
+  const { slots } = s.bag;
+  let at = handPick(s) ? s.hero.hand : -1;
+  slots.forEach((v, i) => { if (isPick(v) && (at < 0 || bite(v) > bite(slots[at]!))) at = i; });
+  return at;
+}
+/** The pick in hand, else the best carried: what's drawn, and what bites when the weapon or a power breaks rock. */
+export function lookPick(s: State): PickId { return (handPick(s) ?? s.bag.slots[bestPick(s)])?.id as PickId | undefined ?? 'pick0'; }
+export function showPick(s: State): void { const pick = lookPick(s); if (s.hero.look.pick !== pick) s.hero.look = { ...s.hero.look, pick }; }
+/** Brings what's in a slot onto the belt, leaving `keep` alone if it can, and says where it is now. */
+export function toBelt(s: State, slot: number, keep = s.hero.hand): number {
+  const { slots } = s.bag;
+  if (slot < HOTBAR) return slot;
+  let to = slots.slice(0, HOTBAR).indexOf(null);
+  for (let i = HOTBAR - 1; i >= 0 && to < 0; i--) if (i !== keep && !isPick(slots[i])) to = i;
+  if (to < 0) to = keep === HOTBAR - 1 ? HOTBAR - 2 : HOTBAR - 1;
+  const was = slots[to] ?? null; slots[to] = slots[slot]!; slots[slot] = was;
+  return to;
+}
+/** You can't dig your way back to a bench without one, so the last pick stays with you. */
+export function lastPick(s: State, v: Stack): boolean {
+  if (!isPick(v) || s.bag.slots.filter(isPick).length > 1) return false;
+  deny(s, "That's your only pick."); return true;
+}
+const betters = (s: State, id: ItemId): number => { const i = bestPick(s); return ITEMS[id].kind === 'pick' && i >= 0 && ITEMS[id].tier! > bite(s.bag.slots[i]!) ? i : -1; };
 
 // ---------------------------------------------------------------- slots
 /** Fills matching stacks, then empty slots. Returns what didn't fit. Works on the bag and on chests. */
@@ -36,9 +68,9 @@ export function fitsBag(s: State, stack: Stack): boolean {
   const max = ITEMS[stack.id].stack;
   for (const v of s.bag.slots) if (!v || (max > 1 && v.id === stack.id && v.n < max)) return true;
   const part = ITEMS[stack.id].part;
-  return part !== undefined && !s.bag.armour[part];
+  return (part !== undefined && !s.bag.armour[part]) || betters(s, stack.id) >= 0;
 }
-/** Puts a stack in the bag; returns the number left over. Armour goes straight on if that part is bare, and better picks and gourds into use. */
+/** Puts a stack in the bag; returns the number left over. Armour goes straight on if that part is bare, and a better gourd into use, and a better pick into the old one's place. */
 export function give(s: State, stack: Stack): number {
   if (stack.n <= 0) return 0;
   const info = ITEMS[stack.id], b = s.bag;
@@ -48,11 +80,22 @@ export function give(s: State, stack: Stack): number {
     b.armour[info.part!] = one; worn(s, stack.id, info.part!);
     return give(s, { ...stack, n: stack.n - 1 });
   }
-  if ((info.kind === 'pick' && info.tier! > ITEMS[b.pick.id].tier!) || (info.kind === 'gourd' && info.sips! > ITEMS[b.gourd.id].sips!)) {
-    const slot = info.kind as 'pick' | 'gourd';
-    if (put(b.slots, b[slot]) === 0) { b[slot] = one; worn(s, stack.id, slot); return 0; }
+  const at = betters(s, stack.id);
+  if (at >= 0) {
+    // the old one goes to the back of the bag, the belt only if that's full, and the floor if both are
+    const old = b.slots[at]!;
+    let free = b.slots.indexOf(null, HOTBAR); if (free < 0) free = b.slots.indexOf(null);
+    b.slots[at] = one;
+    if (free >= 0) b.slots[free] = old; else spill(s, old, s.hero.x, s.hero.y + 1.4).age = -1.5;
+    showPick(s);
+    return give(s, { ...stack, n: stack.n - 1 });
   }
-  return put(b.slots, stack);
+  if (info.kind === 'gourd' && info.sips! > ITEMS[b.gourd.id].sips!) {
+    if (put(b.slots, b.gourd) === 0) { b.gourd = one; worn(s, stack.id, 'gourd'); return 0; }
+  }
+  const left = put(b.slots, stack);
+  if (info.kind === 'pick') showPick(s);
+  return left;
 }
 export function count(s: State, id: ItemId): number { let n = 0; for (const v of s.bag.slots) if (v?.id === id) n += v.n; return n; }
 function drain(slots: (Stack | null)[], id: ItemId, n: number): number {
@@ -70,6 +113,7 @@ export function move(s: State, from: number, to: number): boolean {
   const b = slots[to] ?? null, max = ITEMS[a.id].stack;
   if (b && b.id === a.id && max > 1 && b.n < max) { const k = Math.min(a.n, max - b.n); b.n += k; a.n -= k; if (!a.n) slots[from] = null; }
   else { slots[to] = a; slots[from] = b; }
+  showPick(s);
   return true;
 }
 const ORDER: ItemKind[] = ['weapon', 'armour', 'curio', 'pick', 'gourd', 'summon', 'use', 'thing', 'material', 'block', 'wall'];
@@ -86,11 +130,13 @@ export function sort(s: State): void {
     return ORDER.indexOf(p.kind) - ORDER.indexOf(q.kind) || q.rarity - p.rarity || (a.id < b.id ? -1 : a.id > b.id ? 1 : b.n - a.n);
   }).forEach(v => put(tidy, v));
   s.bag.slots = [...all, ...tidy];
+  showPick(s);
 }
 export function toss(s: State, slot: number): boolean {
   const v = s.bag.slots[slot]; if (!v) return false;
   if (v.id === 'homeincense') { deny(s, 'You would only have to walk home.'); return false; }
-  s.bag.slots[slot] = null;
+  if (lastPick(s, v)) return false;
+  s.bag.slots[slot] = null; showPick(s);
   const d = spill(s, v, s.hero.x, s.hero.y + 1.4);
   d.vx = s.hero.facing * 9; d.vy = 6; d.age = -1.5;   // negative: no pickup until it has landed
   return true;
@@ -103,7 +149,8 @@ export function equip(s: State, slot: number): boolean {
   const b = s.bag, v = b.slots[slot]; if (!v) return false;
   const info = ITEMS[v.id];
   switch (info.kind) {
-    case 'weapon': case 'pick': case 'gourd': { const old = b[info.kind]; b[info.kind] = v; b.slots[slot] = old; worn(s, v.id, info.kind); return true; }
+    case 'pick': s.hero.hand = toBelt(s, slot); showPick(s); return true;   // picks aren't worn: this takes it in hand
+    case 'weapon': case 'gourd': { const old = b[info.kind]; b[info.kind] = v; b.slots[slot] = old; worn(s, v.id, info.kind); return true; }
     case 'armour': { const old = b.armour[info.part!]; b.armour[info.part!] = v; b.slots[slot] = old; worn(s, v.id, info.part!); return true; }
     case 'curio': {
       if (b.curios.some(c => c?.id === v.id)) { deny(s, 'One of those is enough.'); return false; }
@@ -155,7 +202,7 @@ export function refresh(s: State): void {
   if (sips !== h.maxSips) { h.sips = Math.max(0, Math.min(sips, h.sips + Math.max(0, sips - h.maxSips))); h.maxSips = sips; }
   const shown = (p: Part): SetId | null => { const id = b.looks[p] ?? b.armour[p]?.id; return id ? ITEMS[id].set ?? null : null; };
   const head = shown('head'), body = shown('body'), legs = shown('legs'), l = h.look;
-  const weapon = b.weapon.id as Hero['look']['weapon'], pick = b.pick.id as Hero['look']['pick'], gourd = b.gourd.id as Hero['look']['gourd'];
+  const weapon = b.weapon.id as Hero['look']['weapon'], pick = lookPick(s), gourd = b.gourd.id as Hero['look']['gourd'];
   // A new object only when something changed, so views may compare by reference.
   if (l.head !== head || l.body !== body || l.legs !== legs || l.weapon !== weapon || l.pick !== pick || l.gourd !== gourd) h.look = { head, body, legs, weapon, pick, gourd };
 }
@@ -270,9 +317,11 @@ export function chestTake(s: State, i: number): boolean {
 }
 export function chestPut(s: State, slot: number): boolean {
   const t = chest(s), v = s.bag.slots[slot]; if (!t || !v) return false;
+  if (lastPick(s, v)) return false;
   const left = put(t.loot!, v);
   if (left === v.n) { deny(s, 'The chest is full.'); return false; }
   if (left) v.n = left; else s.bag.slots[slot] = null;
+  showPick(s);
   return true;
 }
 export function chestTakeAll(s: State): boolean {

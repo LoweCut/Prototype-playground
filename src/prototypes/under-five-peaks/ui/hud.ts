@@ -1,7 +1,7 @@
 /** What's on screen while playing: health, belt, powers, clock, goal, boss, and labels pinned to the world. */
-import { ArrowUp, Backpack, ChevronDown, Coins, Eye, Flame, FlaskRound, Flag, Hand, Layers, Menu, Pin, Shield, Skull, Snail, Sparkles, Wind, Ghost, type IconNode } from 'lucide';
+import { ArrowUp, Backpack, ChevronDown, Coins, Eye, Flame, FlaskRound, Flag, Hand, Layers, Menu, Pickaxe, Pin, Pointer, Shield, Skull, Snail, Sparkles, Swords, Utensils, Wind, Ghost, type IconNode } from 'lucide';
 import { el } from '../../../lib/dom';
-import { icon } from '../../../lib/icon';
+import { icon, setIcon } from '../../../lib/icon';
 import { BOSSES } from '../data/foes';
 import { ITEMS } from '../data/items';
 import { POWERS } from '../data/powers';
@@ -23,6 +23,13 @@ const BUFFS: Record<keyof Hero['buffs'] & string, [string, IconNode, boolean]> =
   burn: ['Burning', Flame, false], poison: ['Poisoned', Skull, false], slow: ['Slowed', Snail, false],
 };
 const LABEL_ROOM = 10;
+/** What the touch Strike button will do with what's in hand. */
+type Does = 'Strike' | 'Dig' | 'Place' | 'Use';
+const DOES: Record<Does, IconNode> = { Strike: Swords, Dig: Pickaxe, Place: Pointer, Use: Utensils };
+const does = (id: ItemId | undefined): Does => {
+  const kind = id ? ITEMS[id].kind : 'weapon';
+  return kind === 'pick' ? 'Dig' : kind === 'block' || kind === 'wall' || kind === 'thing' ? 'Place' : kind === 'use' || kind === 'summon' ? 'Use' : 'Strike';
+};
 
 export interface HudCalls { bag(): void; pause(): void; interact(): void; unpin(): void }
 
@@ -76,6 +83,7 @@ export class Hud {
   private pinCheck = 0;
   private stare = 0;
   private time = 0;
+  private does: Does = 'Strike';
 
   constructor(private readonly ports: Ports, private readonly controls: Controls, private readonly call: HudCalls) {
     const bagButton = button('Bag', Backpack, 'menu-btn', call.bag), menu = button('Menu', Menu, 'menu-btn', call.pause);
@@ -85,7 +93,7 @@ export class Hud {
     this.prompt = el('button', { type: 'button', className: 'ufp-prompt ufp-paper' }, icon(Hand, 16), this.promptText, this.promptKey);
     this.prompt.addEventListener('click', () => call.interact());
     this.prompt.hidden = true;
-    this.weapon = el('button', { type: 'button', className: 'ufp-slot ufp-slot-weapon', title: 'Weapon in hand' }, this.weaponImg);
+    this.weapon = el('button', { type: 'button', className: 'ufp-slot ufp-slot-weapon', title: 'Weapon in hand' }, span('slot-key', icon(Swords, 12)), this.weaponImg);
     this.weapon.setAttribute('aria-label', 'Weapon in hand');
     this.weapon.addEventListener('click', () => controls.take(-1));
     this.belt.append(this.weapon);
@@ -270,7 +278,12 @@ export class Hud {
   private hands(state: State): void {
     const { bag, hero: h } = state;
     if (this.weapon.dataset.id !== bag.weapon.id) { this.weapon.dataset.id = bag.weapon.id; this.weaponImg.src = this.ports.icon(bag.weapon.id); }
-    this.weapon.classList.toggle('ufp-in-hand', h.hand < 0);
+    this.held(this.weapon, h.hand < 0);
+    const will = does(h.hand < 0 ? undefined : bag.slots[h.hand]?.id);
+    if (will !== this.does) {
+      const strike = this.controls.buttons.strike;
+      this.does = will; setIcon(strike, DOES[will]); setText(strike.querySelector<HTMLElement>('.ufp-thumb-label')!, will);
+    }
     for (let i = 0; i < 8; i++) {
       const slot = this.slots[i]!, stack = bag.slots[i] ?? null;
       if (slot.id !== (stack?.id ?? null)) {
@@ -282,7 +295,7 @@ export class Hud {
       }
       const n = stack?.n ?? 0;
       if (n !== slot.count) { slot.count = n; setText(slot.n, n > 1 ? String(n) : ''); }
-      slot.root.classList.toggle('ufp-in-hand', h.hand === i);
+      this.held(slot.root, h.hand === i);
     }
     let any = false;
     for (let i = 0; i < 3; i++) {
@@ -305,6 +318,11 @@ export class Hud {
     // The back-wall switch matters only to someone building or digging walls.
     const hand = h.hand >= 0 ? bag.slots[h.hand] : null, builds = hand ? ['block', 'wall', 'thing'].includes(ITEMS[hand.id].kind) : false;
     show(this.wall, this.controls.wall || builds);
+  }
+
+  private held(cell: HTMLElement, on: boolean): void {
+    if (cell.classList.contains('ufp-in-hand') === on && cell.hasAttribute('aria-pressed')) return;
+    cell.classList.toggle('ufp-in-hand', on); cell.setAttribute('aria-pressed', String(on));
   }
 
   // ---------------------------------------------------------------- pinned to the world

@@ -3,10 +3,13 @@ import type { BiomeId, ItemId, ThingKind } from '../ids';
 import type { Bag, Drop, Hero, Npc, Stack, State, Thing } from '../types';
 import { ITEMS } from '../data/items';
 import { newNpc, memory, remember } from './town';
-import { isGear, refresh } from './bag';
+import { HOTBAR, isGear, refresh } from './bag';
+import { spill } from './loot';
 import { World } from './grid';
 
-const VERSION = 1;
+/** 2: the mountain's size is stored, and picks are belt items. 1 (400 wide, `bag.pick`) still loads. */
+const VERSION = 2;
+const V1_SIZE = { w: 400, h: 230 };
 const BIOMES: BiomeId[] = ['grove', 'snow', 'dunes', 'roots', 'loess', 'silk', 'kiln'];
 
 // ---------------------------------------------------------------- bytes
@@ -38,7 +41,7 @@ const dim = (a: Uint8Array, high: number): Uint8Array => a.map(v => (high <= 31 
 
 type ThingRow = [id: number, kind: ThingKind, x: number, y: number, w: number, h: number, hp: number, variant: number, open: 0 | 1, biome: number, loot?: (Stack | null)[] | 0, power?: Thing['power']];
 interface Saved {
-  v: number; seed: number; time: number; clock: number; day: number; night: boolean; redMoon: boolean; nextId: number;
+  v: number; w?: number; h?: number; seed: number; time: number; clock: number; day: number; night: boolean; redMoon: boolean; nextId: number;
   tiles: string; walls: string; liquid: string; liquidKind: string; seen: string; seenHigh: boolean; surface: number[];
   spawn: State['world']['spawn']; marks: State['world']['marks']; things: ThingRow[];
   hero: Omit<Hero, 'length' | 'action' | 'target' | 'buffs'> & { buffs: Hero['buffs'] }; bag: Omit<Bag, 'seen'> & { seen: ItemId[] };
@@ -52,17 +55,33 @@ export function pack(s: State): string {
   const w = s.world, { action: _a, target: _t, length: _l, ...hero } = s.hero;
   let high = 0; for (const v of s.seen) if (v > high) high = v;
   const o: Saved = {
-    v: VERSION, seed: s.seed, time: round(s.time), clock: s.clock, day: s.day, night: s.night, redMoon: s.redMoon, nextId: s.nextId,
+    v: VERSION, w: w.w, h: w.h, seed: s.seed, time: round(s.time), clock: s.clock, day: s.day, night: s.night, redMoon: s.redMoon, nextId: s.nextId,
     tiles: pack5(w.tiles), walls: pack5(w.walls), liquid: pack5(w.liquid), liquidKind: pack5(w.liquidKind), seen: pack5(dim(s.seen, high)), seenHigh: high > 31,
     surface: [...w.surface], spawn: w.spawn, marks: w.marks,
     things: [...w.things.values()].map(t => { const row: ThingRow = [t.id, t.kind, t.x, t.y, t.w, t.h, round(t.hp), t.variant, t.open && t.kind !== 'chest' ? 1 : 0, BIOMES.indexOf(t.biome)]; if (t.loot || t.power) row.push(t.loot ? trim(t.loot) : 0); if (t.power) row.push(t.power); return row; }),
     hero, bag: { ...s.bag, seen: [...s.bag.seen] },
     npcs: s.npcs.map(n => ({ id: n.id, x: round(n.x), y: round(n.y), home: n.home })),
-    drops: s.drops.filter(d => d.stack && (isGear(d.stack.id) || ITEMS[d.stack.id].rarity > 0)).map(d => ({ x: round(d.x), y: round(d.y), stack: d.stack! })),
+    drops: s.drops.filter(d => d.stack && kept(d.stack)).map(d => ({ x: round(d.x), y: round(d.y), stack: d.stack! })),
     biome: s.biome, beaten: s.beaten, goalsDone: s.goalsDone, offer: s.offer, tally: s.tally, pity: s.pity, kills: s.kills, talk: memory(s),
   };
   return JSON.stringify(o);
 }
+/** Old saves wore the pick. It goes on the belt, and whatever it displaces goes to the bag, or at worst to the floor. */
+function beltPick(s: State): void {
+  const bag = s.bag as Bag & { pick?: Stack | null }, pick = bag.pick, slots = bag.slots;
+  delete bag.pick;
+  if (!pick) return;
+  let at = slots.findIndex((v, i) => i < HOTBAR && !v);
+  if (at < 0) {
+    const free = slots.findIndex((v, i) => i >= HOTBAR && !v);
+    // With nowhere to put it, drop something the next save will still keep: rubble lying about is forgotten.
+    at = free >= 0 ? 0 : Math.max(0, slots.findIndex((v, i) => i < HOTBAR && !!v && kept(v)));
+    if (free >= 0) slots[free] = slots[at]!; else spill(s, slots[at]!, s.hero.x, s.hero.y + 1.2);
+  }
+  slots[at] = pick;
+}
+/** Drops worth carrying over a save. */
+const kept = (v: Stack): boolean => isGear(v.id) || ITEMS[v.id].rarity > 0;
 function trim(loot: (Stack | null)[]): (Stack | null)[] { let n = loot.length; while (n && !loot[n - 1]) n--; return loot.slice(0, n); }
 
 /** Mulberry32. The world's own dice after loading: seeded by where the game had got to. */
@@ -75,8 +94,8 @@ function dice(seed: number): () => number {
 export function unpack(text: string): State | null {
   try {
     const o = JSON.parse(text) as Saved;
-    if (o.v !== VERSION) return null;
-    const w = new World();
+    if (o.v !== VERSION && o.v !== 1) return null;
+    const w = new World(o.w ?? V1_SIZE.w, o.h ?? V1_SIZE.h);
     unpack5(o.tiles, w.tiles); unpack5(o.walls, w.walls); unpack5(o.liquid, w.liquid); unpack5(o.liquidKind, w.liquidKind);
     w.surface.set(o.surface); w.spawn = o.spawn; Object.assign(w.marks, o.marks);
     for (const [id, kind, x, y, tw, th, hp, variant, open, biome, loot, power] of o.things)
@@ -92,6 +111,7 @@ export function unpack(text: string): State | null {
       foes: [], npcs: o.npcs.map(n => ({ ...newNpc(n.id, n.x, n.y), home: n.home })), doubles: [], shots: [], zones: [], drops, biome: o.biome, boss: null, beaten: o.beaten,
       goal: null, goalsDone: o.goalsDone, prompt: null, offer: o.offer, mode: 'play', modeTime: 0, tally: o.tally, pity: o.pity, kills: o.kills, seen, events: [], nextId, random: dice(o.seed ^ Math.round(o.time * 997)),
     };
+    beltPick(s);
     // Saved while dead: wake at the shrine as if it had been waited out.
     if (hero.health <= 0) { hero.health = hero.maxHealth; hero.x = w.spawn.x; hero.y = w.spawn.y; hero.fallFrom = hero.y; }
     remember(s, o.talk.said, o.talk.chat);

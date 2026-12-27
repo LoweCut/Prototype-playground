@@ -52,7 +52,7 @@ export function drawCursor(ink: Ink, sheet: Sheet, icons: IconAtlas, s: State, c
   if (tough) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = 0.22 + bump * 0.12; for (let pass = 0; pass < 2; pass++) { o.ink(pass ? C.red : C.ink, 1); const q = pass ? w : w + ink.px * 2; o.line(mx - r, my - r, mx + r, my + r, q); o.line(mx - r, my + r, mx + r, my - r, q); } }
 }
 function ghost(ink: Ink, sheet: Sheet, icons: IconAtlas, s: State, t: NonNullable<State['hero']['target']>): void {
-  const id: ItemId | undefined = s.hero.hand >= 0 ? s.bag.slots[s.hero.hand]?.id : undefined, info = id && ITEMS[id]; if (!id || !info) return; const o = ink.over, x = t.x + t.w / 2, y = t.y + t.h / 2;
+  const id: ItemId | undefined = s.hero.hand >= 0 ? s.bag.slots[s.hero.hand]?.id : undefined, info = id && ITEMS[id]; if (!id || !info || info.kind === 'pick') return; const o = ink.over, x = t.x + t.w / 2, y = t.y + t.h / 2;
   if (info.tile !== undefined || info.kind === 'wall') { const c = info.tile !== undefined ? tileTones(info.tile) : ([C.dust, C.cream, C.dustDark] as const); o.z = 0.95; o.ink(t.ok ? c[0] : C.vermilion, 1, 0.6); o.rect(x, y, t.w, t.h); o.ink(t.ok ? c[1] : C.red, 1, 0.75); o.rect(x, t.y + t.h - 0.1, t.w, 0.2); return; }
   const icon = icons.get(id); if (!icon) return; const q = Math.min(32 * ink.px, Math.max(t.w, t.h)); sheet.ink(t.ok ? C.white : C.red, 1, 0.65); sheet.card(icon, x, y, 0.9, q, q, 0);
 }

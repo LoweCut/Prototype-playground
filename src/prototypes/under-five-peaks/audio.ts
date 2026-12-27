@@ -211,7 +211,7 @@ export class Sound {
         if (i && i.rarity > 1) at(`fresh${i.rarity}`, null, { rank: 6, delay: 0.42, gain: 0.7, wet: 0.2 }, 0);
         break;
       }
-      case 'equip': at(e.part === 'weapon' || e.part === 'pick' ? 'equip_weapon' : PLATE.includes(ITEMS[e.id]?.set) ? 'equip_metal' : 'equip_cloth', null, { rank: 5 }); break;
+      case 'equip': at(e.part === 'weapon' ? 'equip_weapon' : PLATE.includes(ITEMS[e.id]?.set) ? 'equip_metal' : 'equip_cloth', null, { rank: 5 }); break;
       case 'set': at('set', null, { rank: 7, delay: 0.16, rate: e.pieces > 2 ? 1 : 0.891, wet: 0.2 }, 0); break;
       case 'denied': mix.play('ui_deny', { bus: 'ui', gap: 0.3 }); break;
       case 'learn': at('learn', null, { rank: 8, wet: 0.35 }, 0); mix.duck(0.2, 2, 1); break;

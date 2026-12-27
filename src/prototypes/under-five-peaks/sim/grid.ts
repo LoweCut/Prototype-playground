@@ -3,7 +3,12 @@ import { T, W, type BiomeId, type ThingKind } from '../ids';
 import type { Thing, Vec } from '../types';
 import { WORLD } from '../data/tune';
 
+/** Region borders of the 400-wide mountains in old saves, which still play as their own smaller map. */
+const NARROW = { home: 200, snowEnd: 120, dunesStart: 285 };
+
 export class World {
+  /** Home's column, and where the snow ends and the dunes begin. They go with the width. */
+  readonly home: number; readonly snowEnd: number; readonly dunesStart: number;
   readonly tiles: Uint8Array;
   readonly walls: Uint8Array;
   /** 0-8 how full, and LIQUID kind. */
@@ -27,6 +32,7 @@ export class World {
     const n = w * h;
     this.tiles = new Uint8Array(n); this.walls = new Uint8Array(n); this.liquid = new Uint8Array(n); this.liquidKind = new Uint8Array(n);
     this.thingAt = new Int32Array(n); this.surface = new Int16Array(w);
+    ({ home: this.home, snowEnd: this.snowEnd, dunesStart: this.dunesStart } = w < WORLD.w ? NARROW : WORLD);
   }
   inside(x: number, y: number): boolean { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
   /** Integer tile coordinates. Off the sides and bottom is bedrock; above is air. */
@@ -54,7 +60,7 @@ export class World {
     if (y < WORLD.silk) return 'silk';
     if (y < WORLD.loess) return 'loess';
     if (y < (this.surface[Math.max(0, Math.min(this.w - 1, Math.floor(x)))] ?? WORLD.surface) - 8) return 'roots';
-    return x < WORLD.snowEnd ? 'snow' : x > WORLD.dunesStart ? 'dunes' : 'grove';
+    return x < this.snowEnd ? 'snow' : x > this.dunesStart ? 'dunes' : 'grove';
   }
   /** Straight line of sight between two points. */
   sees(ax: number, ay: number, bx: number, by: number): boolean {

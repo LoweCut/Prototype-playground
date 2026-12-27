@@ -27,6 +27,8 @@ export function mount(stage: HTMLElement, { signal }: MountContext): () => void 
   useStyles(css, signal);
   const canvas = el('canvas'), root = el('div', { className: 'ufp' }, canvas);
   stage.append(root);
+  // Nothing in the game is a picture to save or drag off: the browser's own menu must never open over it, canvas included.
+  for (const type of ['contextmenu', 'dragstart'] as const) stage.addEventListener(type, (e) => e.preventDefault(), { signal });
 
   const settings = loadSettings();
   const screen = new Screen(canvas), chase = new ChaseCamera(), feel = new Feel(), sound = new Sound();

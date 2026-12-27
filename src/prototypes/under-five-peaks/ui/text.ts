@@ -74,12 +74,19 @@ export function score(s: Stack | null): number {
   return extra;
 }
 
+/** The best pick carried, leaving out any of kind `not`: picks live in the bag, not on the hero. */
+export function bestPick(bag: Bag, not?: ItemId): Stack | null {
+  let best: Stack | null = null;
+  for (const s of bag.slots) if (s && s.id !== not && ITEMS[s.id].kind === 'pick' && score(s) > score(best)) best = s;
+  return best;
+}
+
 /** What this would replace. Curios go beside each other, so an empty place counts as nothing worn. */
 export function rival(bag: Bag, id: ItemId): Stack | null {
   const info = ITEMS[id];
   if (info.kind === 'armour' && info.part) return bag.armour[info.part];
   if (info.kind === 'weapon') return bag.weapon;
-  if (info.kind === 'pick') return bag.pick;
+  if (info.kind === 'pick') return bestPick(bag);
   if (info.kind === 'gourd') return bag.gourd;
   if (info.kind === 'curio') return bag.curios.some((c) => c === null) ? null : bag.curios[0] ?? null;
   return null;

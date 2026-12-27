@@ -16,6 +16,7 @@
  * sim/shots.ts      fire(s, shot: Partial<Shot> & Pick<Shot, 'kind' | 'side' | 'x' | 'y' | 'vx' | 'vy' | 'damage'>): Shot; addZone(s, zone: Partial<Zone> & Pick<Zone, 'kind' | 'side' | 'x' | 'y' | 'r' | 'life' | 'damage'>): Zone; stepShots(s, dt) (moves both)
  * sim/bosses.ts     wakeBoss(s, boss): boolean; stepBoss(s, foe, dt) — called by stepFoes for bosses; stepBossRules(s, dt) (leaving, dusk warning); beatBoss(s, foe)
  * sim/bag.ts        newBag(); give(s, stack): number left over; take(s, id, n): boolean; count(s, id): number; craft/equip/chest functions behind `Game`; refresh(s) (recomputes hero.stats, sets, look)
+ *                   picks are belt items: handPick(s), bestPick(s), lookPick(s) (in hand, else best: what tierOf uses), toBelt(s, slot); equip() on a pick takes it in hand
  * sim/loot.ts       dropFor(s, foe); spill(s, stack, x, y); spillWill(s, amount, x, y); stepDrops(s, dt); tileDrop(s, tile, x, y); thingDrop(s, thing); rollMod(s, luck)
  * sim/town.ts       stepTown(s, dt) (people move, arrive, take rooms); talk/buy/sell/reforge behind `Game`
  * sim/goals.ts      stepGoals(s, dt)

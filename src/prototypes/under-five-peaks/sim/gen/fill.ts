@@ -3,6 +3,7 @@ import { T, W, LIQUID } from '../../ids';
 import type { Vec } from '../../types';
 import { WORLD } from '../../data/tune';
 import type { Gen } from './base';
+import { wet } from './terrain';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -70,11 +71,11 @@ export function pools(g: Gen): void {
   const w = g.world;
   for (let y = 3; y < FIRE; y++) for (let x = 3; x < WORLD.w - 3; x++) if (g.open(x, y) && !g.kept(x, y)) { const i = y * w.w + x; w.tiles[i] = T.air; w.liquid[i] = 8; w.liquidKind[i] = LIQUID.lava; }
   let lakes = 0, small = 0;
-  for (let i = 0; i < 2500 && (lakes < 5 || small < 12); i++) {
+  for (let i = 0; i < 5000 && (lakes < 10 || small < 24); i++) {
     const grove = i % 3 > 0, x = grove ? g.int(WORLD.snowEnd, WORLD.dunesStart) : g.int(10, WORLD.w - 10), low = g.floor(x, g.int(grove ? WORLD.loess : WORLD.kiln + 6, 172));
     if (low === null || low < WORLD.kiln + 3) continue;
     for (let up = g.int(2, 4); up >= 0; up--) if (g.open(x, low + up)) {
-      const big = grove && lakes < 5, n = pool(g, x, low + up, LIQUID.water, big ? 24 : 6, big ? 140 : 24);
+      const big = grove && lakes < 10, n = pool(g, x, low + up, LIQUID.water, big ? 24 : 6, big ? 140 : 24);
       if (n) { if (big) lakes++; else small++; break; }
     }
   }
@@ -88,6 +89,7 @@ export function forest(g: Gen): void {
   for (let x = 6; x < WORLD.w - 6; x++) {
     if (x > WORLD.home - 31 && x < WORLD.home + 40) continue;              // home's open ground
     const y = s[x]!, clump = g.noise(x / 11, 4, 70), gap = x - last;
+    if (g.kept(x, y) || wet(x)) continue;                                  // ruins, ways down and standing water
     let ok = false;
     if (x < WORLD.snowEnd) ok = gap > 4 && g.chance(0.28 + clump * 0.2) && !!g.thing(g.chance(0.72) ? 'tree' : 'deadtree', x, y, tall(g, 7, 11));
     else if (x > WORLD.dunesStart) ok = gap > 9 && g.chance(0.16) && !!g.thing('deadtree', x, y, tall(g, 4, 7));
@@ -133,15 +135,15 @@ export function furnish(g: Gen): void {
     }
   };
   // Ruins first; bare floors take what's left over.
-  spread('chest', [4, 5, 5, 4, 4], g.shuffle(g.chestSpots), 26);
-  spread('chest', [4, 5, 5, 4, 4], standing, 26);
-  spread('peach', [0, 4, 3, 2, 1], standing, 34);
+  spread('chest', [8, 10, 10, 8, 8], g.shuffle(g.chestSpots), 26);
+  spread('chest', [8, 10, 10, 8, 8], standing, 26);
+  spread('peach', [0, 6, 4, 2, 2], standing, 34);
   let pots = 0, geodes = 0;
   for (const p of standing) {
-    if (p.y < WORLD.kiln) { if (geodes < 18 && g.thing('geode', p.x, p.y, { level: true })) geodes++; }
-    else if (pots < 90 && g.thing('pot', p.x, p.y)) { pots++; if (g.chance(0.5)) g.thing('pot', p.x + 1, p.y); }
+    if (p.y < WORLD.kiln) { if (geodes < 36 && g.thing('geode', p.x, p.y, { level: true })) geodes++; }
+    else if (pots < 180 && g.thing('pot', p.x, p.y)) { pots++; if (g.chance(0.5)) g.thing('pot', p.x + 1, p.y); }
   }
-  for (let x = 6; x < WORLD.w - 6; x++) if (g.chance(0.05) && Math.abs(x - WORLD.home) > 34) g.thing('pot', x, w.surface[x]!);
+  for (let x = 6; x < WORLD.w - 6; x++) if (g.chance(0.05) && Math.abs(x - WORLD.home) > 34 && !wet(x)) g.thing('pot', x, w.surface[x]!);
   for (const r of g.rooms) if (r.layer === 'silk') for (let i = 0; i < 9; i++) {
     const x = r.x + g.int(3, r.w - 4), y = g.ceiling(x, r.y + (r.h >> 1), 14);
     if (y !== null) g.thing('cocoon', x, y - 1, { hang: true });

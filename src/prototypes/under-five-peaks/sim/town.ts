@@ -6,7 +6,7 @@ import { GOAL_HELP } from '../data/goals';
 import { ITEMS } from '../data/items';
 import { VOICES } from '../data/dialogue';
 import { MOVE } from '../data/tune';
-import { fitsBag, give, refresh } from './bag';
+import { fitsBag, give, refresh, lastPick, showPick } from './bag';
 import { toggleDoor } from './dig';
 import { findRooms } from './housing';
 import { rollMod } from './loot';
@@ -189,7 +189,8 @@ export function sell(s: State, slot: number): boolean {
   if (!s.npcs.some(n => n.id !== 'keeper' && near(n, s.hero, 6))) { deny(s, "There's nobody here to buy it."); return false; }
   if (v.id === 'homeincense') { deny(s, 'You would only have to walk home.'); return false; }
   const price = sellPrice(v); if (price < 1) { deny(s, 'Nobody wants that.'); return false; }
-  s.bag.slots[slot] = null; s.hero.will += price; s.events.push({ type: 'will', amount: price });
+  if (lastPick(s, v)) return false;
+  s.bag.slots[slot] = null; showPick(s); s.hero.will += price; s.events.push({ type: 'will', amount: price });
   return true;
 }
 const held = (s: State, part: Part | 'weapon'): Stack | null => (part === 'weapon' ? s.bag.weapon : s.bag.armour[part]);

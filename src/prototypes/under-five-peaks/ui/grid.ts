@@ -99,7 +99,7 @@ export function describe(ports: Pick<Ports, 'icon'>, state: State, stack: Stack,
       const d = diff.find((x) => x.label === l.label);
       return el('div', {}, el('dt', {}, l.label), el('dd', {}, l.text, ...(d ? [span(d.better ? 'delta up' : 'delta down', d.text)] : [])));
     }), ...diff.filter((d) => !real.some((l) => l.label === d.label)).map((d) => el('div', {}, el('dt', {}, d.label), el('dd', {}, span(d.better ? 'delta up' : 'delta down', d.text)))))] : []),
-    ...(gear && !worn && other ? [el('p', { className: 'ufp-against' }, `Against ${itemName(other)}`)] : []),
+    ...(gear && !worn && other && other.id !== stack.id ? [el('p', { className: 'ufp-against' }, `Against ${itemName(other)}`)] : []),
     ...(stack.mod ? [el('p', { className: 'ufp-mod' }, `${MODS[stack.mod].name}: ${MODS[stack.mod].text}`)] : []),
     ...(set ? [div('set', span('set-name', `${set.name} ${has}/3`), span(has >= 2 ? 'set-line on' : 'set-line', `2: ${set.two}`), span(has >= 3 ? 'set-line on' : 'set-line', `3: ${set.three}`))] : []),
     ...(actions.some(Boolean) ? [div('actions', ...actions)] : []),

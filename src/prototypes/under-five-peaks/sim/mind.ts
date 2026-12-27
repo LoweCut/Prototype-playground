@@ -21,6 +21,9 @@ export interface Mind {
   slams: { wait: number; x: number; y: number; r: number; damage: number }[];
   lavaWait: number; ailment: number; sipped: boolean;
   rollHit: Map<number, number>;
+  /** The dig shortcut: whether it was down, and the hand to give back on letting go (null: nothing to give back). */ digWas: boolean; lent: number | null;
+  /** Whether a pick was in hand, and whether a strike held over from it has to be let go first. */ wielded: boolean; strikeLock: boolean;
+  /** When a pick blow may next hurt each foe. */ picked: Map<number, number>;
 }
 const minds = new WeakMap<Hero, Mind>();
 const fresh = (): Mind => ({
@@ -29,6 +32,7 @@ const fresh = (): Mind => ({
   staminaWait: 0, sinceHurt: 99, sure: 0, glaze: 0, death: 0, fifth: 0, third: 0, tether: null, tetherLeft: 0, tetherZone: 0, lastHit: 0,
   poison: new Map(), digWait: 0, digPose: 0, placeWait: 0, walked: 0, wallLock: 0, climbing: 0, dropping: 0, autoDoor: 0,
   slams: [], lavaWait: 0, ailment: 0, sipped: false, rollHit: new Map(),
+  digWas: false, lent: null, wielded: false, strikeLock: false, picked: new Map(),
 });
 export function mind(h: Hero): Mind { let m = minds.get(h); if (!m) minds.set(h, (m = fresh())); return m; }
 export function forget(h: Hero): void { minds.delete(h); }
