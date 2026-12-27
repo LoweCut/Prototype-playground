@@ -24,18 +24,20 @@ const MAKE: Record<FoeKind, () => Body> = { howler, lantern, crane, drummer, war
 const FAR = 55, NEAR = 30;
 const RED = new THREE.Color(FURY), WHITE = new THREE.Color('#ffffff'), EMBER = new THREE.Color('#ff8a2a'), DRAWN = new THREE.Color('#ffc070');
 /** The ribbon behind a swing, and the embers a body leaves. None near the fury, parry or qi signals. */
-const HUE: Record<FoeKind, string> = { howler: '#ff9a2c', lantern: '#ff7a1c', crane: '#f0a030', drummer: '#ff8624', general: '#35e08a', abbot: '#a850ff', belleater: '#ff6a14', warden: '#2fd6a0', hound: '#ff5a14', archer: '#ffd060', oarsman: '#e04a7a', gaoler: '#26e0c0', smith: '#ff7a14', huntress: '#ffd060' };
+const HUE: Record<FoeKind, string> = { howler: '#ff9a2c', lantern: '#ff7a1c', crane: '#f0a030', drummer: '#ff8624', general: '#35e08a', abbot: '#a850ff', belleater: '#ff6a14', warden: '#2fd6a0', hound: '#ff5a14', archer: '#ffae1a', oarsman: '#e04a7a', gaoler: '#26e0c0', smith: '#ff7a14', huntress: '#ffae1a' };
 const SHARDS = 240;
 
 interface Slot {
   kind: FoeKind;
   body: Body;
+  weapon: { front: number; back: number };
   animator: Animator | null;
   trail: Trail;
   glint: THREE.Sprite;
   shadow: THREE.Mesh;
   seen: number;
   flash: number;
+  state: FoeView['state'];
   /** Time not yet animated, for throttled far bodies. */
   owed: number;
   skip: number;
@@ -162,12 +164,14 @@ export class FoeBodies implements ViewPart {
       const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.star, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
       glint.renderOrder = 5;
       const shadow = new THREE.Mesh(this.disc, this.shadowMaterial);
-      slot = { kind: foe.kind, body, animator: null, trail: new Trail(HUE[foe.kind], foe.boss ? 24 : 16), glint, shadow, seen: 0, flash: 0, owed: 0, skip: 0, phase: 1, emitted: 0, dirX: 0, dirZ: 0 };
+      slot = { weapon: reachOf(body), kind: foe.kind, body, animator: null, trail: new Trail(HUE[foe.kind], foe.boss ? 24 : 16), glint, shadow, seen: 0, flash: 0, state: 'idle', owed: 0, skip: 0, phase: 1, emitted: 0, dirX: 0, dirZ: 0 };
     }
     const { body } = slot;
+    const boss = foe.boss;
     slot.animator = body.isCreature ? null : new Animator(body.rig, {
       hold: body.style.hold as 'staff' | 'blade' | 'glaive' | 'empty', weight: body.style.weight,
       hunch: body.style.hunch, armSpread: body.style.armSpread, float: body.style.float !== undefined,
+      boss, weapon: slot.weapon, pair: foe.kind === 'huntress',
     });
     slot.flash = slot.owed = slot.emitted = slot.dirX = slot.dirZ = 0;
     slot.phase = 1;
@@ -193,7 +197,10 @@ export class FoeBodies implements ViewPart {
     for (const e of events) {
       if (e.type === 'hit') {
         const slot = this.slots.get(e.foe);
-        if (slot) slot.flash = 0.08;
+        if (slot) {
+          slot.flash = 0.08;
+          if (slot.state === 'reeling' || slot.state === 'toppled') slot.animator?.jolt();
+        }
       } else if (e.type === 'kill') {
         const slot = this.slots.get(e.foe);
         if (slot) { slot.dirX = e.dirX; slot.dirZ = e.dirZ; }
@@ -233,10 +240,7 @@ export class FoeBodies implements ViewPart {
     group.position.set(foe.pos.x, foe.pos.y, foe.pos.z);
     group.rotation.set(0, foe.yaw, 0);
     group.scale.setScalar(size);
-    if (state === 'reeling' && !this.reduced) {
-      group.position.x += Math.sin(time * 47) * 0.02 * size;
-      group.rotation.z = Math.sin(time * 39) * 0.022;
-    }
+    slot.state = state;
     const ground = view.level.height(foe.pos.x, foe.pos.z);
 
     // Dying: bosses stagger first; everything then goes over backwards, away from the blow, and comes apart.
@@ -284,11 +288,12 @@ export class FoeBodies implements ViewPart {
         slot.animator.update(input, step);
       }
       if (body.extra) {
-        const p = this.pose;
-        p.body = body; p.dt = step; p.time = time + foe.id * 1.7; p.state = state; p.k = foe.time / (foe.length || 1); p.stateTime = foe.time;
-        p.phase = foe.phase; p.windup = action?.phase === 'windup' ? action.k : -1; p.active = action?.phase === 'active'; p.fury = !!action?.fury;
-        p.anim = action?.anim ?? null; p.speed = speed; p.reduced = this.reduced;
-        body.extra(p);
+        body.extra(this.fill(body, foe, step, time));
+      }
+      if (body.onShield || body.onPhase) {
+        const p = this.fill(body, foe, step, time);
+        body.onShield?.(!!foe.shielded, p);
+        body.onPhase?.(foe.phase, p);
       }
       // The General loses his banner and half his mask part way through the change.
       if (slot.kind === 'general' && foe.phase > 1 && slot.phase === 1 && (state !== 'shift' || foe.time > 0.9)) {
@@ -304,6 +309,7 @@ export class FoeBodies implements ViewPart {
         for (const chain of body.chains) if (slot.phase === 1 || slot.kind !== 'general' || !isCape(body, chain)) chain.update(step, ground);
       }
     }
+    if (body.isCreature && !body.ownPosture) collapse(group, foe, size);
     group.updateWorldMatrix(true, true);
     this.reachFor(slot, foe, view);
 
@@ -333,11 +339,17 @@ export class FoeBodies implements ViewPart {
       weaponTint.uRim.value = 1.8;
       this.line(outline, outlineWidth, RED, 0.04 / size);
       body.markWeapon(RED);
-    } else if (state === 'reeling') {
-      const flicker = this.reduced ? 0.7 : Math.sin(time * 19) > -0.5 ? 1 : 0.45;
+    } else if (state === 'reeling' || (state === 'toppled' && foe.fatal)) {
+      // A white edge that flares as it breaks, breathes while it is open, and quickens and thins as that closes.
+      const left = state === 'reeling' ? foe.length - foe.time : foe.length - 0.8 - foe.time;
+      const closing = 1 - THREE.MathUtils.clamp(left / 1.2, 0, 1);
+      const flare = Math.max(0, 1 - foe.time / 0.22);
+      const pulse = this.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(foe.time * (closing > 0 ? 15 : 5));
       tint.uRimColor.value.copy(WHITE);
-      tint.uRim.value = 0.75 * flicker;
-      this.line(outline, outlineWidth, WHITE, (flicker > 0.5 ? 0.032 : 0.014) / size);
+      // Thin limbs are all rim: past the flare the line carries the signal and the colours stay.
+      tint.uRim.value = flare * 0.55 + pulse * (state === 'reeling' ? 0.1 : 0.04);
+      // A multiple of the body's own line, so finely built figures aren't buried in white.
+      this.line(outline, outlineWidth, WHITE, body.inkWidth * (1.15 + flare + pulse * 0.45 - closing * 0.4));
       body.markWeapon(WHITE);
     } else if (dissolve > 0) {
       // Burns in from the edges as it comes apart.
@@ -412,6 +424,14 @@ export class FoeBodies implements ViewPart {
     group.updateWorldMatrix(true, true);
   }
 
+  private fill(body: Body, foe: FoeView, dt: number, time: number): Pose {
+    const p = this.pose, action = foe.action;
+    p.body = body; p.dt = dt; p.time = time + foe.id * 1.7; p.state = foe.state; p.k = foe.time / (foe.length || 1); p.stateTime = foe.time;
+    p.phase = foe.phase; p.windup = action?.phase === 'windup' ? action.k : -1; p.active = action?.phase === 'active'; p.fury = !!action?.fury;
+    p.anim = action?.anim ?? null; p.speed = Math.hypot(foe.vx, foe.vz); p.reduced = this.reduced;
+    return p;
+  }
+
   private line(outline: THREE.SkinnedMesh, width: { value: number }, colour: THREE.Color, w: number): void {
     outline.visible = true;
     width.value = w;
@@ -436,6 +456,34 @@ export class FoeBodies implements ViewPart {
     this.blob.dispose();
     disposeAtlases();
     this.group.removeFromParent();
+  }
+}
+
+/** How far the weapon runs either way from the fist, read off its mesh. */
+function reachOf(body: Body): { front: number; back: number } {
+  let front = 0, back = 0;
+  for (const child of body.rig.grip.children) {
+    const g = (child as THREE.Mesh).geometry;
+    if (!g) continue;
+    g.computeBoundingBox();
+    front = Math.max(front, g.boundingBox!.max.z);
+    back = Math.max(back, -g.boundingBox!.min.z);
+  }
+  return { front, back };
+}
+
+/** For a creature with no posture of its own: it staggers, then goes down on its side, and picks itself up. */
+function collapse(group: THREE.Group, foe: FoeView, size: number): void {
+  const t = foe.time;
+  if (foe.state === 'reeling') {
+    const into = Math.min(1, t / 0.25) * Math.min(1, Math.max(0, (foe.length - t) / 0.6));
+    group.rotation.z = (0.13 + Math.sin(t * 3) * 0.08) * into;
+    group.rotation.x = -Math.sin(Math.min(1, t / 0.35) * Math.PI) * 0.25;
+    group.position.y -= 0.08 * size * into;
+  } else if (foe.state === 'toppled') {
+    const down = Math.min(1, t / 0.32) ** 2 * THREE.MathUtils.smoothstep(foe.length - t, 0, 0.7);
+    group.rotation.z = down * 1.15 + Math.sin(Math.min(1, Math.max(0, (t - 0.32) / 0.3)) * Math.PI) * -0.12;
+    group.position.y -= 0.05 * size * down;
   }
 }
 
