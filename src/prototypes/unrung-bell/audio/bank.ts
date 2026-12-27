@@ -194,10 +194,11 @@ export const RECIPES: Record<string, Recipe> = {
   hookHit: make(-19, 0.6, (o) => { thud(o, 0.8); links(o, 7, 0.25, 0.7, 950, 0.02); }, 2),
   slagHit: make(-19, 0.8, (o) => { thud(o, 0.5); noise(o, 0.7, 1, 0.2, 3000, { to: 500 }); grains(o, 20, 0.5, 0.6, 2600, 0.03); }, 2),
 
-  // Spirits of the new three.
-  spirit_gaoler: make(-13.5, 1.8, (o) => { gong(o, 73.4, 0.6, 0.7); links(o, 18, 0.7, 0.9, 850, 0.05); noise(o, 0.9, 1, 0.3, 200, { type: 'band', q: 1.4, to: 1500, attack: 0.3 }); boom(o, 0.5, 0.45); }, 1),
-  spirit_smith: make(-12.5, 2, (o) => { noise(o, 0.45, 1, 0.3, 400, { type: 'band', q: 1.2, to: 2400, attack: 0.4 }); anvil(o, 294, 1, 0.5, 0.45); boom(o, 0.9, 0.45); grains(o, 24, 0.8, 0.45, 2500, 0.55); }, 1),
-  spirit_huntress: make(-15, 1.6, (o) => { gong(o, 196, 0.25, 0.5); for (let i = 0; i < 7; i++) { pluck(o, note(12 + i), 0.6, { at: i * 0.085, decay: 0.5, bright: 0.95 }); noise(o, 0.12, 0.7, 0.035, 3400, { at: i * 0.085, type: 'band', q: 3, to: 1500 }); } }, 1),
+  // Spirits of the new three: each swells until the sim lands it. The blow's own blast is the sim's to sound.
+  spirit_gaoler: make(-14.5, 1.6, (o) => { links(o, 12, 0.34, 0.7, 850); noise(o, 0.4, 1, 0.3, 200, { type: 'band', q: 1.4, to: 1500, attack: 0.32 }); gong(o, 73.4, 0.7, 0.7, 0.35); links(o, 10, 0.3, 0.9, 1100, 0.35); }, 1),
+  spirit_smith: make(-14, 1.8, (o) => { noise(o, 0.46, 1, 0.3, 400, { type: 'band', q: 1.2, to: 2400, attack: 0.42 }); anvil(o, 294, 1, 0.5, 0.45); grains(o, 24, 0.8, 0.45, 2500, 0.55); }, 1),
+  // A hunting call over the seven arrows, which twang for themselves.
+  spirit_huntress: make(-16.5, 1.4, (o) => { gong(o, 196, 0.2, 0.5); [12, 15, 17].forEach((d, i) => pluck(o, note(d), 0.7, { at: i * 0.07, decay: 1, bright: 0.95 })); noise(o, 0.7, 0.4, 0.25, 4200, { type: 'band', q: 7, attack: 0.2 }); }, 1),
 
   fatalBlow: make(-10.5, 3.5, (o) => { boom(o, 1.5); drum(o, 55, 1, 0.45); gong(o, 73.4, 0.6, 1.4); noise(o, 0.1, 2, 0.02, 3000, { type: 'band', q: 0.6 }); grains(o, 18, 0.25, 0.7, 2100); }, 1),
   still: make(-16, 0.5, (o) => wood(o, note(10), 1, 0, 0.07), 1),

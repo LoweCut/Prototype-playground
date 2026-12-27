@@ -51,7 +51,8 @@ export class Teacher {
         else if (view.hero.qi >= 1) this.want('shoot');
         break;
       case 'shoot':
-        if (e.who === 'hero') this.learnt('shoot');
+        // A spirit's arrows aren't her shooting.
+        if (e.who === 'hero') { if (e.shot !== 'arrow') this.learnt('shoot'); }
         else if (e.shot === 'arrow') this.want('arrow');
         else if (e.shot === 'lantern' || e.shot === 'bead') this.want('returnshot');
         break;
@@ -120,11 +121,11 @@ export class Teacher {
       this.left = LASTS;
       this.shows[best] = (this.shows[best] ?? 0) + 1;
     }
-    return this.now && words(this.now, device);
+    return this.now && words(this.now, device, hero.tools.length);
   }
 }
 
-function words(id: Id, d: Device): string {
+function words(id: Id, d: Device, tools: number): string {
   switch (id) {
     case 'move': return `Move: ${keyName('move', d)}`;
     case 'strike': return `Strike with the staff · ${keyName('strike', d)}`;
@@ -139,7 +140,7 @@ function words(id: Id, d: Device): string {
     case 'dodge': return `Dodge late for focus · ${keyName('dodge', d)}`;
     case 'lock': return `Lock on · ${keyName('lock', d)}`;
     case 'focus': return `A focus bell. A heavy spends it · ${keyName('heavy', d)}`;
-    case 'tool': return `Change tool · ${keyName('tool', d)}`;
+    case 'tool': return `Change tool · ${d === 'keys' ? `1-${tools} or scroll` : keyName('tool', d)}`;
     case 'block': return 'Its shield turned that · Heavy, lance or behind';
     case 'wheel': return `The wheel cuts going out and coming back · ${keyName('shoot', d)}`;
     case 'arrow': return 'Arrows can be parried back';
