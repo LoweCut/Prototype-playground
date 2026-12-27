@@ -32,9 +32,12 @@ interface Theme {
   /** A reed phrase: [step, degree, length in steps]. Heard one bar in `every`. */
   reed: [number, number, number][];
   every: number;
+  /** Lyre riff, a bar of degrees above home, for the bosses that have one. */
+  lyre?: (number | null)[][];
 }
 const bar = (s: string): (number | null)[] => s.split(' ').map((c) => (c === '.' ? null : Number(c)));
-const THEMES: Record<'general' | 'abbot' | 'belleater', Theme> = {
+type BossTheme = 'general' | 'abbot' | 'belleater' | 'gaoler' | 'smith' | 'huntress';
+const THEMES: Record<BossTheme, Theme> = {
   // Marching and square: a teacher's drill.
   general: {
     home: 0, bpm: [108, 122],
@@ -65,7 +68,41 @@ const THEMES: Record<'general' | 'abbot' | 'belleater', Theme> = {
     bow: [bar('0 . 0 . . . -1 . 0 . . . . . . .'), bar('0 . 0 . . . 1 . 0 . -1 . -2 . . .')],
     reed: [[0, 10, 2], [2, 11, 6], [8, 9, 2], [10, 8, 6]], every: 3,
   },
+  // A tide: slow heave, chains dragged on the off beat, a riff that keeps sinking.
+  gaoler: {
+    home: 1, bpm: [84, 100],
+    drums: [
+      { m_taiko: 'x.......o.......', m_dum: '......o.......o.', m_chain: '....x.......x...' },
+      { m_taiko: 'x.....o.x.....o.', m_dum: '...o..o....o..o.', m_chain: '..o.x...o.o.x...', m_tek: '..........o.o.oo' },
+    ],
+    bow: [bar('0 . . . . . . . -1 . . . . . . .'), bar('-2 . . . . . . . -1 . . . 0 . . .')],
+    lyre: [bar('5 . . 4 . . 3 . . 2 . . 1 . . .'), bar('4 . . 3 . . 2 . . 1 . . 0 . . .')],
+    reed: [[0, 6, 6], [6, 5, 10]], every: 4,
+  },
+  // The forge: three blows of the hammer and a held one, over stamping fifths.
+  smith: {
+    home: 0, bpm: [100, 118],
+    drums: [
+      { m_anvil: 'x...x...x.......', m_taiko: 'x...x...x.....x.', m_wood: '..........o.o...' },
+      { m_anvil: 'x..x..x.......x.', m_taiko: 'x..x..x.x...x.x.', m_dum: '..o..o.....o....', m_tek: '.o.o.o.o.o.o.o.o' },
+    ],
+    bow: [bar('0 . . . 0 . . . 0 . . . . . 3 .'), bar('0 . . . 0 . . . 1 . . . . . . .')],
+    lyre: [bar('. . 0 . . . 0 . . . 3 . 2 . . .'), bar('. . 0 . . . 0 . . . 4 . 3 . 2 .')],
+    reed: [[0, 5, 4], [4, 8, 4], [8, 7, 8]], every: 4,
+  },
+  // The chase: running lyre in sixteenths, light quick hands, hardly any weight until she breaks.
+  huntress: {
+    home: 3, bpm: [128, 146],
+    drums: [
+      { m_dum: 'x.....x...x.....', m_tek: '..o.x..o..o.x.oo', m_wood: '....x.......x...' },
+      { m_taiko: 'x.....x...x..x..', m_tek: 'o.ooxo.oo.ooxooo', m_wood: '....x..x....x...', m_clash: 'x...............' },
+    ],
+    bow: [bar('0 . . . . . . . . . 2 . . . . .'), bar('-1 . . . . . . . . . 1 . . . . .')],
+    lyre: [bar('5 7 8 . 7 5 . 7 8 . 9 . 8 7 5 .'), bar('4 7 8 . 7 4 . 7 9 . 10 . 9 8 7 .')],
+    reed: [[0, 12, 3], [3, 13, 3], [6, 12, 2], [8, 10, 8]], every: 4,
+  },
 };
+const themed = (kind: FoeKind): kind is BossTheme => Object.prototype.hasOwnProperty.call(THEMES, kind);
 
 export class Score {
   private next = 0;
@@ -119,7 +156,7 @@ export class Score {
     }
     if (mood.silent) { this.next = 0; this.step = 0; return; }
 
-    const theme = mood.boss ? (mood.boss === 'abbot' || mood.boss === 'belleater' ? mood.boss : 'general') : mood.fighters ? 'fight' : 'walk';
+    const theme = mood.boss ? (themed(mood.boss) ? mood.boss : 'general') : mood.fighters ? 'fight' : 'walk';
     if (theme !== this.theme) {
       this.theme = theme;
       this.step = 0;
@@ -178,6 +215,8 @@ export class Score {
       this.bow(note(theme.home + d - 5), Math.min(len, 12) * sixteenth, 0.05, delay);
       if (second) this.bow(note(theme.home + d), Math.min(len, 3) * sixteenth, 0.022, delay);
     }
+    const pick = theme.lyre?.[bars % theme.lyre.length]?.[s];
+    if (pick !== null && pick !== undefined) this.mix.play(`s_${theme.home + pick}`, { bus: 'music', delay, gain: s % 4 ? 0.55 : 0.8, pan: -0.15, rank: 2 });
     // The reed speaks seldom, so it still means something.
     if (bars % theme.every === theme.every - 1) for (const [at, degree, len] of theme.reed) if (at === s) this.reed(note(theme.home + degree), len * sixteenth, delay);
   }

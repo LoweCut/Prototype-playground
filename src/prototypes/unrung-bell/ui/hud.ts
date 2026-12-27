@@ -5,13 +5,13 @@ import { Vector3 } from 'three';
 import { el } from '../../../lib/dom';
 import { icon, setIcon } from '../../../lib/icon';
 import type { FoeView, GameEvent, GameView } from '../types';
-import { TOOL_INFO, type Device } from './input';
+import { SPIRIT_INFO, TOOL_INFO, type Device } from './input';
 import { Teacher } from './teach';
 
 const KEYS = {
   parry: ['right click', 'LB', 'tap Parry'], strike: ['left click', 'RB', 'tap Strike'], heavy: ['hold F', 'hold RT', 'hold Heavy'],
   dodge: ['Space', 'B', 'tap Dodge'], shoot: ['Q', 'LT', 'tap Shoot'], use: ['E', 'A', 'the button'], lock: ['Tab', 'R3', 'tap Lock'],
-  gourd: ['R', 'X', 'tap Gourd'], still: ['C', 'Y', 'tap Still'], spirit: ['V', 'D-pad up', 'tap Spirit'], tool: ['1-3 or wheel', 'D-pad', 'tap the tool'],
+  gourd: ['R', 'X', 'tap Gourd'], still: ['C', 'Y', 'tap Still'], spirit: ['V', 'D-pad up', 'tap Spirit'], tool: ['1-4 or scroll', 'D-pad left or right', 'tap the tool'],
   move: ['WASD, mouse to look', 'left stick, right to look', 'thumb on the left, drag right to look'],
 } as const;
 export type KeyName = keyof typeof KEYS;
@@ -103,6 +103,8 @@ export class Hud {
   private cardTitle = el('h2', {});
   private cardText = el('p', {});
   private cardLeft = 0;
+  /** Two can be won at once (a boss leaves a spirit and a tool): the second waits. */
+  private cards: [string, string][] = [];
 
   private said = el('div', { className: 'visually-hidden' });
   private teacher = new Teacher();
@@ -134,8 +136,9 @@ export class Hud {
     this.banner.append(this.bannerSmall, this.bannerBig);
     const close = el('button', { type: 'button', className: 'unrung-bell-card__close' }, icon(X, 18));
     close.setAttribute('aria-label', 'Close');
-    close.addEventListener('pointerdown', () => this.closeCard(), { signal });
-    close.addEventListener('click', () => this.closeCard(), { signal });
+    // A second finger's tap makes no click, so touch answers the press; one press must not close two cards.
+    close.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { e.preventDefault(); this.nextCard(); } }, { signal });
+    close.addEventListener('click', (e) => { if ((e as PointerEvent).pointerType !== 'touch') this.nextCard(); }, { signal });
     this.card.append(this.cardTitle, this.cardText, close);
     this.said.setAttribute('role', 'status');
     this.marks.setAttribute('aria-hidden', 'true');
@@ -217,7 +220,7 @@ export class Hud {
 
     if (this.chainLeft > 0 && (this.chainLeft -= dt) <= 0) this.chain.classList.remove('is-on');
     if (this.bannerLeft > 0 && (this.bannerLeft -= dt) <= 0) this.banner.classList.remove('is-on');
-    if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.closeCard();
+    if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.nextCard();
     this.card.classList.toggle('is-going', this.cardLeft < 0.35);
     this.card.classList.toggle('is-clickable', device === 'touch' || loose);
   }
@@ -236,9 +239,12 @@ export class Hud {
         case 'won': this.announce('', 'The bell rings', 5, 'area'); break;
         case 'shrine': if (event.first) this.announce('Shrine', 'A brazier wakes', 1.7, 'area'); break;
         case 'pickup': this.openCard(event.title, event.text); break;
-        case 'spiritgained':
-          this.openCard('A spirit follows you', `The ${event.spirit === 'general' ? 'General' : 'Oracle'} will fight once when you call.`);
+        case 'spiritgained': {
+          const { name, does } = SPIRIT_INFO[event.spirit];
+          const choose = view.hero.spirits.length > 1 ? ' Choose who follows at any shrine.' : '';
+          this.openCard(`The ${name} follows you`, `Call once in a while: ${does.charAt(0).toLowerCase()}${does.slice(1)}.${choose}`);
           break;
+        }
         case 'parry':
           this.chainLeft = 2.6;
           if (event.chain >= 2) {
@@ -284,7 +290,7 @@ export class Hud {
   private drawKit(view: GameView, device: Device): void {
     const hero = view.hero;
     if (device === 'touch') return; // the thumb buttons say all of this
-    const key = (slot: { key: HTMLElement }, name: KeyName) => text(slot.key, name === 'tool' && device === 'keys' ? '1-3' : keyName(name, device));
+    const key = (slot: { key: HTMLElement }, name: KeyName) => text(slot.key, keyName(name, device));
     key(this.gourd, 'gourd');
     text(this.gourd.note, `${hero.gourd}/${hero.maxGourd}`);
     this.gourd.node.classList.toggle('is-spent', hero.gourd === 0);
@@ -292,14 +298,17 @@ export class Hud {
     const info = TOOL_INFO[hero.tool];
     if (this.tool.label.textContent !== info.name) { this.tool.label.textContent = info.name; setIcon(this.tool.node, info.glyph); }
     text(this.tool.note, `${info.cost} qi`);
-    key(this.tool, 'tool');
+    // The keys that do something now: one per tool found.
+    const owned = hero.tools.length;
+    this.tool.key.hidden = owned < 2;
+    text(this.tool.key, device === 'keys' ? `1-${owned}` : 'D-pad');
     this.tool.node.classList.toggle('is-spent', hero.qi < info.cost);
 
     this.cool(this.still, hero.stillCooldown, hero.stillMax);
     key(this.still, 'still');
     this.spirit.node.hidden = hero.spirit === null;
     this.cool(this.spirit, hero.spiritCooldown, hero.spiritMax);
-    text(this.spirit.label, hero.spirit === 'abbot' ? 'Oracle' : 'General');
+    if (hero.spirit) text(this.spirit.label, SPIRIT_INFO[hero.spirit].name);
     key(this.spirit, 'spirit');
   }
   private cool(slot: { node: HTMLElement; note: HTMLElement }, left: number, max: number): void {
@@ -376,6 +385,7 @@ export class Hud {
   }
   /** Up for as long as it takes to read once: with the mouse captured there's no closing it early. */
   private openCard(title: string, body: string): void {
+    if (!this.card.hidden) { this.cards.push([title, body]); return; }
     this.cardTitle.textContent = title;
     this.cardText.textContent = body;
     this.card.hidden = false;
@@ -383,7 +393,14 @@ export class Hud {
     this.cardLeft = Math.min(7, 1.5 + `${title} ${body}`.split(' ').length * 0.17);
     this.say(`${title}. ${body}`);
   }
+  private nextCard(): void {
+    this.card.hidden = true;
+    this.cardLeft = 0;
+    const next = this.cards.shift();
+    if (next) this.openCard(...next);
+  }
   private closeCard(): void {
+    this.cards.length = 0;
     this.card.hidden = true;
     this.cardLeft = 0;
   }
