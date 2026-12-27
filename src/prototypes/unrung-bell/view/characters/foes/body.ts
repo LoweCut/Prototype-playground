@@ -147,6 +147,8 @@ export class Body {
   private owned: { dispose(): void }[] = [];
   private casters: THREE.Mesh[] = [];
   private weaponLine: THREE.Mesh | null = null;
+  /** Set by the view from `FoeView.shielded` for kinds that carry a shield; left alone, the kind guesses from its state. */
+  shielded?: boolean;
   /** Per-kind touches after the animator: hinges, flicker, phase changes. */
   extra: ((ctx: Pose) => void) | null = null;
   /** Called every frame after the animator and `extra`: a raised shield, and the boss phase (1 or 2). */
@@ -281,6 +283,7 @@ export class Body {
       bone.scale.setScalar(1);
     }
     for (const chain of this.chains) chain.reset();
+    this.shielded = undefined;
     this.shrink();
     for (const t of [this.tint, this.glowTint, this.weaponTint]) t.uRim.value = t.uFlash.value = t.uHeld.value = t.uDissolve.value = 0;
     this.plainLine();
