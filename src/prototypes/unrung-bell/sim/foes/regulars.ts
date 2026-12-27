@@ -149,18 +149,18 @@ export const archer: KindSpec = {
 
 // ---- oarsman: a duel of long, wide, unhurried strokes, one of them held and one red
 
-const oPull = move('pull', 'sweep', 0.95, 3.8, 18, { arc: 2.2, push: 1.5, lunge: lunge(1.6, 0.3) });
-const oBack = move('backstroke', 'slashL', 0.65, 3.6, 17, { arc: 1.8, push: 1.5, lunge: lunge(1.6, 0.25) });
-const oHeld = move('heldStroke', 'overhead', 1.3, 3.6, 28, { force: 0.8, down: true, arc: 0.8, lunge: lunge(2.2, 0.3) });
-const oButt = move('pole', 'thrust', 0.75, 4.2, 15, { arc: 0.45, push: 2, lunge: lunge(1.4) });
-const oChop = move('blade', 'slashR', 0.55, 3.6, 17, { arc: 1.5, lunge: lunge(1.4) });
+const oPull = move('pull', 'sweep', 0.95, 3.8, 21, { arc: 2.2, push: 1.5, lunge: lunge(1.6, 0.3) });
+const oBack = move('backstroke', 'slashL', 0.65, 3.6, 20, { arc: 1.8, push: 1.5, lunge: lunge(1.6, 0.25) });
+const oHeld = move('heldStroke', 'overhead', 1.3, 3.6, 33, { force: 0.8, down: true, arc: 0.8, lunge: lunge(2.2, 0.3) });
+const oButt = move('pole', 'thrust', 0.75, 4.2, 18, { arc: 0.45, push: 2, lunge: lunge(1.4) });
+const oChop = move('blade', 'slashR', 0.55, 3.6, 20, { arc: 1.5, lunge: lunge(1.4) });
 const oTurn = move('eddy', 'spin', 0.75, 3.6, 17, { arc: Math.PI, push: 1.5 });
-const oFury = move('floodStroke', 'sweep', 1.2, 4.0, 32, { fury: true, force: 1, down: true, arc: 2.4, lunge: lunge(2.5, 0.3) });
+const oFury = move('floodStroke', 'sweep', 1.2, 4.0, 36, { fury: true, force: 1, down: true, arc: 2.4, lunge: lunge(2.5, 0.3) });
 const oFar = move('wade', 'leap', 0.95, 3.6, 20, { force: 0.6, down: true, lunge: { dist: 7, lead: 0.45, air: 0.8 } });
 
 export const oarsman: KindSpec = {
-  name: 'The Oarsman', health: 750, radius: 0.6, height: 2.6, head: 0.3, worth: 200, boss: false, light: false,
-  speed: 2.2, range: 3.2, poiseMul: 0.65, turnRate: 4, rest: 0.45,
+  name: 'The Oarsman', health: 1300, radius: 0.6, height: 2.6, head: 0.3, worth: 200, boss: false, light: false,
+  speed: 2.2, range: 3.2, poiseMul: 0.65, turnRate: 4, rest: 0.45, elite: true,
   strings: [
     string('tide', 0, 4.5, 3, 1.8, [step(oPull, 0.3), step(oBack)]),
     string('held', 0, 4.5, 2, 1.7, [step(oHeld)]),

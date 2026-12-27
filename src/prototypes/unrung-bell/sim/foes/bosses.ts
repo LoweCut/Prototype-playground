@@ -118,67 +118,70 @@ export const belleater: KindSpec = {
 const INNER = 2.5;
 const chain = (name: string, anim: 'sweep' | 'slashL' | 'slashR', windup: number, damage: number, extra: Partial<Move> = {}): Move =>
   move(name, anim, windup, 6.4, damage, { arc: 1.7, inner: INNER, push: 1, lunge: lunge(1.2, 0.25), ...extra });
-const tR = chain('lashR', 'sweep', 0.8, 23);
-const tL = chain('lashL', 'slashL', 0.52, 21);
-const tRq = chain('flickR', 'slashR', 0.4, 20);
-const tDrop = move('anchorDrop', 'overhead', 1.05, 6.2, 33, { force: 0.8, down: true, arc: 0.45, inner: INNER, ground: [{ ...wave(3.5, 0, 15), ahead: 5 }] });
-const tHeld = move('heldAnchor', 'slam', 1.3, 6.0, 36, { force: 0.9, down: true, arc: 0.6, inner: INNER, ground: [wave(9, 0.45, 22)] });
-const tWheel = move('chainWheel', 'spin', 0.75, 6.0, 22, { push: 1, arc: Math.PI, inner: 2 });
-const tRed = chain('drowningArc', 'sweep', 1.15, 38, { fury: true, force: 1, down: true, arc: 2.2, lunge: lunge(2, 0.3) });
-const tShove = move('keys', 'kick', 0.7, 2.6, 12, { push: 3.5, arc: 1.0 });
-const tElbow = move('elbow', 'slashR', 0.7, 2.5, 14, { lunge: lunge(0.8) });
-const tElbowL = move('elbowBack', 'slashL', 0.55, 2.5, 14, { lunge: lunge(0.8) });
-const hook = (at: number[]): Volley => ({ kind: 'hook', speed: 13, damage: 22, radius: 0.42, homing: 0.5, force: 0.55, at });
+const tR = chain('lashR', 'sweep', 0.8, 27);
+const tL = chain('lashL', 'slashL', 0.52, 26);
+const tRq = chain('flickR', 'slashR', 0.4, 24);
+const tDrop = move('anchorDrop', 'overhead', 1.05, 6.2, 40, { force: 0.8, down: true, arc: 0.45, inner: INNER, ground: [{ ...wave(3.5, 0, 18), ahead: 5 }] });
+const tHeld = move('heldAnchor', 'slam', 1.3, 6.0, 43, { force: 0.9, down: true, arc: 0.6, inner: INNER, ground: [wave(9, 0.45, 27)] });
+const tWheel = move('chainWheel', 'spin', 0.75, 6.0, 27, { push: 1, arc: Math.PI, inner: 2 });
+const tRed = chain('drowningArc', 'sweep', 1.15, 45, { fury: true, force: 1, down: true, arc: 2.2, lunge: lunge(2, 0.3) });
+const tShove = move('keys', 'kick', 0.7, 2.6, 14, { push: 3.5, arc: 1.0 });
+const tElbow = move('elbow', 'slashR', 0.7, 2.5, 18, { lunge: lunge(0.8) });
+/** Elbows him clear and back to where the chain can swing. */
+const tAway = move('stepOff', 'kick', 0.55, 2.6, 17, { push: 2.5, arc: 1.0, hop: 3 });
+const tElbowL = move('elbowBack', 'slashL', 0.55, 2.5, 18, { lunge: lunge(0.8) });
+const hook = (at: number[]): Volley => ({ kind: 'hook', speed: 13, damage: 27, radius: 0.42, homing: 0.5, force: 0.55, at });
 const hooks = (name: string, windup: number, at: number[]) => move(name, 'throw', windup, 0, 0, { active: at[at.length - 1]! + 0.3, volley: hook(at) });
 const tHook = hooks('hook', 0.85, [0]);
 const tPair = hooks('twoHooks', 0.85, [0, 0.6]);
 const tStorm = hooks('hookStorm', 0.9, [0, 0.45, 0.9, 1.8]);
-const tFlood = move('flood', 'slam', 1.15, 0, 0, { active: 0.3, ground: [wave(11, 0.1, 21)] });
-const tFloodQ = move('backwash', 'roar', 0.65, 0, 0, { active: 0.3, ground: [wave(11, 0.1, 21)] });
+const tFlood = move('flood', 'slam', 1.15, 0, 0, { active: 0.3, ground: [wave(11, 0.1, 26)] });
+const tFloodQ = move('backwash', 'roar', 0.65, 0, 0, { active: 0.3, ground: [wave(11, 0.1, 26)] });
 
 export const gaoler: KindSpec = {
-  name: 'The Tide-Gaoler', health: 2700, radius: 0.9, height: 3.0, head: 0.36, worth: 600, boss: true, light: false,
+  name: 'The Tide-Gaoler', health: 3300, radius: 0.9, height: 3.0, head: 0.36, worth: 600, boss: true, light: false,
   speed: 2.4, range: 5.2, poiseMul: 0.45, turnRate: 4.5,
   strings: [
-    string('lashes', 2.2, 7.5, 3, 1.7, [step(tR, 0.3), step(tL)]),
-    string('reel', 2.5, 7.5, 3, 2.0, [step(tL, 0.25), step(tRq, 0.45), step(tDrop)]),
-    string('anchor', 2.5, 7.5, 2, 2.2, [step(tHeld)]),
-    string('cast', 5, 30, 3, 1.3, [step(tHook)], { punish: true }),
-    string('haul', 5.5, 30, 2.5, 1.7, [step(tPair, 0.5), step(tR)], { punish: true }),
-    string('flood', 0, 8, 1.2, 1.8, [step(tFlood)]),
-    string('keys', 0, 3, 3, 1.6, [step(tShove)]),
-    string('elbows', 0, 3, 3, 1.9, [step(tElbow, 0.3), step(tElbowL)]),
-    string('turnKey', 0, 6, 0.6, 1.6, [step(tWheel)], { turn: true }),
-    string('bothEnds', 0, 7.5, 4, 2.0, [step(tR, 0.15), step(tElbowL, 0.15), step(tRq, 0.15), step(tWheel, 0.3), step(tDrop)], { phase: 2 }),
-    string('tides', 0, 9, 2, 2.2, [step(tFlood, 0.6), step(tFloodQ)], { phase: 2 }),
-    string('drowning', 2.2, 7.5, 2.5, 2.2, [step(tL, 0.25), step(tRed)], { phase: 2 }),
-    string('storm', 5, 30, 3, 1.7, [step(tStorm, 0.35), step(tR)], { phase: 2, punish: true }),
+    string('lashes', 2.2, 7.5, 3, 1, [step(tR, 0.3), step(tL)]),
+    string('reel', 2.5, 7.5, 3, 1.3, [step(tL, 0.25), step(tRq, 0.45), step(tDrop)]),
+    string('anchor', 2.5, 7.5, 2, 1.5, [step(tHeld)]),
+    string('cast', 5, 30, 3, 0.6, [step(tHook)], { punish: true }),
+    string('haul', 5.5, 30, 2.5, 1, [step(tPair, 0.5), step(tR)], { punish: true }),
+    string('flood', 0, 8, 2, 1.05, [step(tFlood)]),
+    string('keys', 0, 3, 3, 0.75, [step(tShove)]),
+    string('elbows', 0, 3, 3, 0.95, [step(tElbow, 0.3), step(tElbowL)]),
+    string('stepOff', 0, 3.2, 3, 0.25, [step(tAway, 0.2), step(tR)]),
+    string('turnKey', 0, 6, 0.6, 0.9, [step(tWheel)], { turn: true }),
+    string('bothEnds', 0, 7.5, 4, 1.3, [step(tR, 0.15), step(tElbowL, 0.15), step(tRq, 0.15), step(tWheel, 0.3), step(tDrop)], { phase: 2 }),
+    string('tides', 0, 9, 2, 1.5, [step(tFlood, 0.6), step(tFloodQ)], { phase: 2 }),
+    string('drowning', 2.2, 7.5, 2.5, 1.5, [step(tL, 0.25), step(tRed)], { phase: 2 }),
+    string('storm', 5, 30, 3, 1, [step(tStorm, 0.35), step(tR)], { phase: 2, punish: true }),
   ],
 };
 
 // ---- Brasshand: a smith's rhythm, three quick beats and one held, with the floor left burning.
 
-const sBeat = move('beat', 'overhead', 0.65, 3.6, 17, { lunge: lunge(1.6, 0.25) });
-const sBeatL = move('beatBack', 'slashL', 0.4, 3.5, 15, { lunge: lunge(1.4) });
-const sBeatR = move('beatOn', 'slashR', 0.4, 3.5, 15, { lunge: lunge(1.4) });
+const sBeat = move('beat', 'overhead', 0.65, 3.6, 12, { lunge: lunge(1.6, 0.25) });
+const sBeatL = move('beatBack', 'slashL', 0.4, 3.5, 10, { lunge: lunge(1.4) });
+const sBeatR = move('beatOn', 'slashR', 0.4, 3.5, 10, { lunge: lunge(1.4) });
 const coal = (radius: number, damage: number, extra = 0): GroundSpec => ({ kind: 'fire', where: 'self', radius, warn: 0.9, life: 2.5, damage, ahead: 2.6, extra });
-const sHeld = move('heldBeat', 'slam', 1.2, 3.8, 28, { force: 0.9, down: true, lunge: lunge(2, 0.3), ground: [wave(6, 0.4, 15)] });
+const sHeld = move('heldBeat', 'slam', 1.2, 3.8, 20, { force: 0.9, down: true, lunge: lunge(2, 0.3), ground: [wave(6, 0.4, 10)] });
 /** The same held blow once the head is white: it leaves coals where it lands. */
-const sWhite = move('whiteBeat', 'slam', 1.2, 3.8, 29, { force: 0.9, down: true, lunge: lunge(2, 0.3), ground: [wave(6, 0.4, 15), coal(1.3, 10)] });
-const sPunch = move('brassFist', 'thrust', 0.7, 3.4, 20, { arc: 0.6, push: 2.5, lunge: lunge(2.8, 0.25) });
-const sHand = move('backhand', 'slashL', 0.5, 3.4, 17, { arc: 1.9, push: 2, lunge: lunge(1.4) });
-const sSpin = move('tongs', 'spin', 0.7, 3.5, 17, { arc: Math.PI, push: 1.5 });
-const sLeap = move('bellows', 'leap', 0.95, 3.4, 24, { force: 0.8, down: true, arc: 1.6, lunge: lunge(12, 0.6, 2.2), ground: [wave(6, 0.25, 16)] });
-const sGrab = move('quench', 'grab', 1.15, 3.3, 36, { fury: true, force: 1, down: true, arc: 0.8, lunge: lunge(4.5, 0.3) });
-const sFury = move('whiteFall', 'slam', 1.2, 3.9, 36, { fury: true, force: 1, down: true, arc: 1.3, lunge: lunge(2.5, 0.3), ground: [coal(1.6, 12, 4)] });
-const slag = (at: number[]): Volley => ({ kind: 'slag', speed: 11, damage: 18, radius: 0.4, gravity: 9, force: 0.5, at });
+const sWhite = move('whiteBeat', 'slam', 1.2, 3.8, 21, { force: 0.9, down: true, lunge: lunge(2, 0.3), ground: [wave(6, 0.4, 10), coal(1.3, 10)] });
+const sPunch = move('brassFist', 'thrust', 0.7, 3.4, 15, { arc: 0.6, push: 2.5, lunge: lunge(2.8, 0.25) });
+const sHand = move('backhand', 'slashL', 0.5, 3.4, 12, { arc: 1.9, push: 2, lunge: lunge(1.4) });
+const sSpin = move('tongs', 'spin', 0.7, 3.5, 12, { arc: Math.PI, push: 1.5 });
+const sLeap = move('bellows', 'leap', 0.95, 3.4, 18, { force: 0.8, down: true, arc: 1.6, lunge: lunge(12, 0.6, 2.2), ground: [wave(6, 0.25, 11)] });
+const sGrab = move('quench', 'grab', 1.15, 3.3, 26, { fury: true, force: 1, down: true, arc: 0.8, lunge: lunge(4.5, 0.3) });
+const sFury = move('whiteFall', 'slam', 1.2, 3.9, 26, { fury: true, force: 1, down: true, arc: 1.3, lunge: lunge(2.5, 0.3), ground: [coal(1.6, 12, 4)] });
+const slag = (at: number[]): Volley => ({ kind: 'slag', speed: 11, damage: 13, radius: 0.4, gravity: 9, force: 0.5, at });
 const lob = (name: string, windup: number, at: number[]) => move(name, 'throw', windup, 0, 0, { active: at[at.length - 1]! + 0.2, volley: slag(at) });
 const sSlag = lob('slag', 0.9, [0, 0.65]);
 const sRain = lob('slagRain', 0.95, [0, 0.4, 0.8, 1.7]);
-const sForge = move('forge', 'cast', 1.0, 0, 0, { active: 0.3, ground: [{ kind: 'fire', where: 'hero', radius: 1.6, warn: 1.0, life: 2.5, damage: 16, extra: 3 }] });
+const sForge = move('forge', 'cast', 1.0, 0, 0, { active: 0.3, ground: [{ kind: 'fire', where: 'hero', radius: 1.6, warn: 1.0, life: 2.5, damage: 11, extra: 3 }] });
 
 export const smith: KindSpec = {
-  name: 'Brasshand', health: 2500, radius: 1.0, height: 3.2, head: 0.4, worth: 750, boss: true, light: false,
+  name: 'Brasshand', health: 2050, radius: 1.0, height: 3.2, head: 0.4, worth: 750, boss: true, light: false,
   speed: 2.8, range: 3.4, poiseMul: 0.45,
   strings: [
     string('threeAndHeld', 0, 5, 4, 2.2, [step(sBeat, 0.16), step(sBeatL, 0.16), step(sBeatR, 0.45), step(sHeld)]),
@@ -193,23 +196,23 @@ export const smith: KindSpec = {
     string('whiteSong', 0, 5, 4, 2.4, [step(sBeat, 0.15), step(sBeatL, 0.15), step(sBeatR, 0.15), step(sHand, 0.15), step(sBeatR, 0.5), step(sWhite)], { phase: 2 }),
     string('whiteFall', 0, 6, 2.5, 2.3, [step(sPunch, 0.25), step(sBeatL, 0.3), step(sFury)], { phase: 2 }),
     string('slagRain', 5, 30, 3, 1.8, [step(sRain)], { phase: 2, punish: true }),
-    string('kiln', 3, 30, 2, 2.0, [step(sForge, 0.5), step(sLeap, 0.25), step(sWhite)], { phase: 2 }),
+    string('kiln', 3, 30, 2, 2, [step(sForge, 0.5), step(sLeap, 0.25), step(sWhite)], { phase: 2 }),
   ],
 };
 
 // ---- The Marble Huntress: never where she was. Long dashes in, twin cuts, a step back and an arrow.
 
-const hDash = move('pounceCut', 'thrust', 0.75, 3.0, 20, { arc: 0.8, lunge: lunge(11, 0.35) });
-const hDashQ = move('dartCut', 'thrust', 0.45, 3.0, 18, { arc: 0.8, lunge: lunge(8, 0.3) });
-const hR = move('crescentR', 'slashR', 0.5, 2.8, 17, { lunge: lunge(2.0) });
-const hL = move('crescentL', 'slashL', 0.36, 2.8, 16, { lunge: lunge(1.8) });
-const hRq = move('quickCrescent', 'slashR', 0.36, 2.8, 16, { lunge: lunge(1.8) });
-const hStab = move('horn', 'thrust', 0.4, 3.3, 18, { arc: 0.55, lunge: lunge(2.2) });
-const hHeld = move('fullMoon', 'rise', 0.9, 3.0, 26, { force: 0.7, down: true, lunge: lunge(2.5, 0.25) });
-const hSpin = move('moonWheel', 'spin', 0.55, 3.0, 18, { arc: Math.PI, push: 1.5 });
+const hDash = move('pounceCut', 'thrust', 0.75, 3.0, 29, { arc: 0.8, lunge: lunge(11, 0.35) });
+const hDashQ = move('dartCut', 'thrust', 0.45, 3.0, 24, { arc: 0.8, lunge: lunge(8, 0.3) });
+const hR = move('crescentR', 'slashR', 0.5, 2.8, 24, { lunge: lunge(2.0) });
+const hL = move('crescentL', 'slashL', 0.36, 2.8, 22, { lunge: lunge(1.8) });
+const hRq = move('quickCrescent', 'slashR', 0.36, 2.8, 22, { lunge: lunge(1.8) });
+const hStab = move('horn', 'thrust', 0.4, 3.3, 24, { arc: 0.55, lunge: lunge(2.2) });
+const hHeld = move('fullMoon', 'rise', 0.9, 3.0, 35, { force: 0.7, down: true, lunge: lunge(2.5, 0.25) });
+const hSpin = move('moonWheel', 'spin', 0.55, 3.0, 24, { arc: Math.PI, push: 1.5 });
 const hSkip = move('skip', 'leap', 0.4, 0, 0, { active: 0.25, hop: 6 });
-const hRed = move('neverMissed', 'thrust', 1.1, 3.4, 36, { fury: true, force: 1, down: true, arc: 0.7, lunge: lunge(13, 0.35) });
-const marble = (at: number[]): Volley => ({ kind: 'arrow', speed: 14, damage: 16, radius: 0.2, homing: 0.6, force: 0.4, at });
+const hRed = move('neverMissed', 'thrust', 1.1, 3.4, 50, { fury: true, force: 1, down: true, arc: 0.7, lunge: lunge(13, 0.35) });
+const marble = (at: number[]): Volley => ({ kind: 'arrow', speed: 14, damage: 22, radius: 0.2, homing: 0.6, force: 0.4, at });
 const loose = (name: string, windup: number, at: number[]) => move(name, 'shoot', windup, 0, 0, { active: at[at.length - 1]! + 0.2, volley: marble(at) });
 const hVolley = loose('three', 0.75, [0, 0.34, 0.68]);
 const hBroken = loose('broken', 0.75, [0, 0.34, 1.25]);
@@ -217,20 +220,20 @@ const hSnap = loose('parting', 0.45, [0, 0.36]);
 const hRain = loose('skyfall', 0.85, [0, 0.34, 0.68, 1.45, 1.8, 2.7]);
 
 export const huntress: KindSpec = {
-  name: 'The Marble Huntress', health: 2900, radius: 0.5, height: 2.2, head: 0.25, worth: 850, boss: true, light: false,
+  name: 'The Marble Huntress', health: 3800, radius: 0.5, height: 2.2, head: 0.25, worth: 850, boss: true, light: false,
   speed: 4.8, range: 4, poiseMul: 0.5, turnRate: 9,
   strings: [
-    string('twin', 0, 4.5, 3, 1.3, [step(hR, 0.14), step(hL, 0.14), step(hStab)]),
-    string('crescents', 0, 4.5, 3, 1.6, [step(hR, 0.14), step(hL, 0.14), step(hRq, 0.35), step(hHeld)]),
-    string('dash', 4, 14, 3, 1.3, [step(hDash, 0.14), step(hL)], { punish: true }),
-    string('skip', 0, 3.8, 2.5, 1.2, [step(hR, 0.14), step(hSkip, 0.1), step(hSnap)]),
-    string('volley', 5, 30, 2.5, 1.2, [step(hVolley)], { punish: true }),
-    string('broken', 5, 30, 2, 1.3, [step(hBroken)]),
-    string('moon', 0, 4, 1.5, 1.4, [step(hSpin, 0.2), step(hStab)], { turn: true }),
-    string('neverMissed', 3, 11, 1.5, 1.8, [step(hRed)]),
-    string('golden', 0, 5, 4, 1.8, [step(hR, 0.12), step(hL, 0.12), step(hRq, 0.12), step(hStab, 0.12), step(hL, 0.4), step(hHeld)], { phase: 2 }),
-    string('chase', 4, 14, 3, 1.6, [step(hDash, 0.1), step(hSkip, 0.1), step(hDashQ, 0.14), step(hRq)], { phase: 2, punish: true }),
-    string('hail', 5, 30, 2.5, 1.7, [step(hRain)], { phase: 2 }),
-    string('redMoon', 0, 6, 2.5, 1.8, [step(hR, 0.2), step(hSkip, 0.1), step(hRed)], { phase: 2 }),
+    string('twin', 0, 4.5, 3, 0.85, [step(hR, 0.14), step(hL, 0.14), step(hStab)]),
+    string('crescents', 0, 4.5, 3, 1.15, [step(hR, 0.14), step(hL, 0.14), step(hRq, 0.35), step(hHeld)]),
+    string('dash', 4, 14, 3, 0.85, [step(hDash, 0.14), step(hL)], { punish: true }),
+    string('skip', 0, 3.8, 2.5, 0.75, [step(hR, 0.14), step(hSkip, 0.1), step(hSnap)]),
+    string('volley', 5, 30, 2.5, 0.75, [step(hVolley)], { punish: true }),
+    string('broken', 5, 30, 2, 0.85, [step(hBroken)]),
+    string('moon', 0, 4, 1.5, 0.95, [step(hSpin, 0.2), step(hStab)], { turn: true }),
+    string('neverMissed', 3, 11, 1.5, 1.35, [step(hRed)]),
+    string('golden', 0, 5, 4, 1.35, [step(hR, 0.12), step(hL, 0.12), step(hRq, 0.12), step(hStab, 0.12), step(hL, 0.4), step(hHeld)], { phase: 2 }),
+    string('chase', 4, 14, 3, 1.15, [step(hDash, 0.1), step(hSkip, 0.1), step(hDashQ, 0.14), step(hRq)], { phase: 2, punish: true }),
+    string('hail', 5, 30, 2.5, 1.25, [step(hRain)], { phase: 2 }),
+    string('redMoon', 0, 6, 2.5, 1.35, [step(hR, 0.2), step(hSkip, 0.1), step(hRed)], { phase: 2 }),
   ],
 };

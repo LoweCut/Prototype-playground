@@ -85,6 +85,8 @@ export interface KindSpec {
   noticeTime?: number;
   /** Hit-and-run: where it backs off to between turns. */
   retreat?: number;
+  /** A duel: a fatal blow takes a large bite instead of ending it. */
+  elite?: boolean;
   /** Scales the wait between turns (regulars). */
   rest?: number;
   strings: Strung[];

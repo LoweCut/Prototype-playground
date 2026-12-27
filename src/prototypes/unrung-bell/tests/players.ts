@@ -185,7 +185,8 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
         if (!a || q.state !== 'strike' || a.reach <= 0) continue;
         const gap = Math.hypot(q.pos.x - hero.pos.x, q.pos.z - hero.pos.z);
         const inner = INNER.get(a.move);
-        if (inner && gap < inner - 0.2 && skill.style !== 'mash') continue;
+        // Only once the move has been seen often enough to trust its blind spot.
+        if (inner && gap < inner - 0.2 && skill.style !== 'mash' && (seen.get(a.move) ?? 0) > skill.learn) continue;
         const charge = a.move.endsWith('.charge');
         const key = `${q.id}:${a.move}:${Math.round((view.time - (a.phase === 'windup' ? a.k * a.duration : 0)) * 2)}`;
         if (a.phase === 'windup' && gap < a.reach + 5) threat(key, a.move, (1 - a.k) * a.duration + (charge ? Math.max(0, gap - a.reach) / 14 : 0), a.duration, a.fury);

@@ -62,7 +62,7 @@ export class Enemy implements Foe {
   private pendingShift = false;
   private drinkSeen = false;
   private slideX = 0; private slideZ = 0; private slide = 0;
-  /** Seconds the thread has its shield dragged off line. */
+  /** Seconds the thread (or wheel) has its shield dragged off line. */
   private dragged = 0;
 
   constructor(id: number, spec: SpawnSpec, level: Level, data: KindSpec) {
@@ -567,10 +567,12 @@ export class Enemy implements Foe {
     // The veil works both ways: a boss can't be worn down from outside its arena.
     const a = this.arena, hero = world.hero.pos;
     if (a && Math.hypot(hero.x - a.x, hero.z - a.z) > a.radius + 0.5) return 0;
+    // Catches the rim: without this the free strike after a thread pull would only ring off the bronze.
+    if (hit.how === 'thread' && this.spec.shield) this.dragged = 1.2;
     if (this.turned(hit)) return this.block(hit, world);
     const fatal = hit.how === 'fatal';
     let damage = hit.damage;
-    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * FATAL.boss) : Math.max(damage, this.health);
+    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * FATAL.boss) : this.spec.elite ? damage : Math.max(damage, this.health);
     damage = Math.min(damage, this.health);
     this.health -= damage;
     this.sinceDamage = 0;
@@ -601,6 +603,8 @@ export class Enemy implements Foe {
     if (this.pendingShift && !this.open) { this.shift(); return damage; }
     this.stagger(hit.poise, world);
     if (this.open || this.state === 'held') return damage;
+    // Burn and fire ticks never flinch.
+    if (hit.quiet) return damage;
 
     // A crane caught low comes down.
     if (this.spec.hover && (this.alt < this.spec.hover - 1 || hit.how === 'thread')) { this.ground(); return damage; }
@@ -624,7 +628,7 @@ export class Enemy implements Foe {
 
   /** Whether a raised shield meets this blow: quick, light things from its front half. */
   private turned(hit: HitOnFoe): boolean {
-    if (!this.shielded || (hit.how !== 'light' && hit.how !== 'needle' && hit.how !== 'thread')) return false;
+    if (hit.quiet || !this.shielded || (hit.how !== 'light' && hit.how !== 'needle')) return false;
     return hit.dirX * Math.sin(this.yaw) + hit.dirZ * Math.cos(this.yaw) < 0;
   }
 
@@ -637,8 +641,6 @@ export class Enemy implements Foe {
     if (this.health <= 0.5) { this.die(hit, world); return damage; }
     if (!this.awake) this.wake(world);
     this.stagger(hit.poise * 0.15, world);
-    // The thread still catches the rim: without this its free strike would only ring off the bronze.
-    if (hit.how === 'thread') this.dragged = 1.2;
     return damage;
   }
 
