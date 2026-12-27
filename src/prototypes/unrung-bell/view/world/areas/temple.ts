@@ -4,7 +4,7 @@ import { layout, nodes, outside } from '../../../sim/level';
 import { addLamp } from '../../ink';
 import type { Level } from '../../../types';
 import type { Builder } from '../kit';
-import { beside, between, rand, TAU, type Chunks, type Region } from '../common';
+import { beside, between, rand, sideGap, SIDE_CLEAR, TAU, type Chunks, type Region } from '../common';
 import {
   brazier, BRONZE, chain, column, cut, garland, GOLD, hero, INKY, inlay, island, lathe, limb, litter, marbleArch, MARBLE, MARBLE_SHADE,
   obelisk, rim, ring, stand, tree, tuft, urn,
@@ -119,7 +119,7 @@ export const temple: Region = {
       let last: [number, number, number] | null = null;
       for (const t of [0.3, 0.62, 0.9]) for (const side of [-1, 1]) {
         const p = beside(a, e, t, side * between(4.9, 6));
-        if (outside(p.x, p.z) < 1) continue;
+        if (outside(p.x, p.z) < 1 || sideGap(p.x, p.z) < 4) continue;
         const y = level.height(p.x, p.z) - 0.1, b = c.at(p.z), broken = rand() > 0.62, h = broken ? between(1.8, 3.8) : between(4.4, 6.4);
         island(b, p.x, y, p.z, 0.95, between(14, 20), JADE, ROCK);
         column(b, p.x, y, p.z, h, 0.36, { broken, yaw: p.yaw });
@@ -134,7 +134,7 @@ export const temple: Region = {
       [-13, 288, 1.3], [14, 286, 1], [-9, 318, 1.5], [15, 298, 0.9], [11, 326, 1.2], [34, 298, 1.3], [33, 328, 1.1], [10, 343, 1], [32, 347, 1.4],
       [-3, 345, 1.3], [-11, 379, 1.2], [21, 384, 1.1], [-12, 394, 0.9], [24, 362, 1], [44, 318, 1.4], [-22, 300, 1.2],
     ] as const) {
-      if (outside(x, z) < 3.2) continue;
+      if (outside(x, z) < 3.2 || sideGap(x, z) < SIDE_CLEAR + 4) continue;
       const y = level.height(x, z) - between(0.3, 1.4), b = c.at(z);
       island(b, x, y, z, 1.5 * s, between(13, 19), JADE, ROCK);
       tree(b, x, y, z, s, 0.5 + between(-0.4, 0.4));
@@ -153,7 +153,7 @@ export const temple: Region = {
     // Ruined colonnades adrift at the edge of sight, turned to face the climb.
     for (let i = 0; i < 14; i++) {
       const z = 284 + i * 8.4, x = (i % 2 ? 40 : -24) + between(-5, 6) + (z > 352 ? -14 : 0);
-      if (outside(x, z) < 12) continue;
+      if (outside(x, z) < 12 || sideGap(x, z) < 12) continue;
       const y = level.height(x, z) + between(-4, 4), b = c.at(z), yaw = between(-0.3, 0.3) + Math.PI / 2;
       island(b, x, y, z, 5.4, 16, JADE, ROCK);
       ruin(b, x, y, z, yaw, 3 + (i % 3), between(6, 9));

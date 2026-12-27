@@ -1,5 +1,6 @@
 /** The climb: sky and light that follow the hero, and the scenery in chunks along the climb. */
 import * as THREE from 'three';
+import { sides, type SideId } from '../sim/level';
 import type { GameEvent, GameView, Level, ViewPart } from '../types';
 import { buildGround } from './world/ground';
 import { Builder, clock, Kit, scenery, sight } from './world/kit';
@@ -20,6 +21,7 @@ export class WorldView implements ViewPart {
   private scene: THREE.Scene;
   private sky: Sky;
   private live: Live;
+  private courts = new Map<SideId, { group: THREE.Group; builder: Builder }>();
   private chunks = new Map<number, Chunk>();
   /** 0-1: the sky warming once the bell has rung. */
   private dawn = 0;
@@ -35,7 +37,17 @@ export class WorldView implements ViewPart {
       return c;
     };
     buildGround(level, (z) => chunk(z).builder);
-    buildProps(level, { at: (z) => chunk(z).builder, stalks: (z) => chunk(z).stalks });
+    const court = (id: SideId): Builder => {
+      let c = this.courts.get(id);
+      if (!c) this.courts.set(id, (c = { group: new THREE.Group(), builder: new Builder() }));
+      return c.builder;
+    };
+    buildProps(level, { at: (z) => chunk(z).builder, stalks: (z) => chunk(z).stalks, side: court });
+    for (const [id, c] of this.courts) { c.builder.build(this.kit, c.group); c.group.name = `court-${id}`;
+      // A dam or a furnace stands higher than the sun is low: it must not throw shade over the fight.
+      for (const mesh of c.group.children) mesh.castShadow = false;
+      this.group.add(c.group);
+    }
     this.live = new Live(level, this.kit, this.calm.matches);
     const plant = this.cypress();
     for (const c of this.chunks.values()) {
@@ -128,6 +140,8 @@ export class WorldView implements ViewPart {
     this.sky.update(hero, this.dawn);
     const reach = this.sky.far + 8;
     for (const c of this.chunks.values()) c.group.visible = Math.abs(c.mid - hero.z) < reach + SPAN / 2;
+    // Past this an arena is mostly fog, and not worth its triangles.
+    for (const [id, c] of this.courts) c.group.visible = Math.hypot(sides[id].x - hero.x, sides[id].z - hero.z) < Math.min(80, reach);
     this.live.update(view, dt, time, reach, calm);
   }
 
