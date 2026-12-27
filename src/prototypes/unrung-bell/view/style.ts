@@ -8,7 +8,7 @@ export const INK = '#17141f';
 const cache = new Map<string, THREE.Material>();
 interface Look { map?: THREE.Texture; /** Ignores light, for eyes, lanterns and signs. */ glow?: boolean; side?: THREE.Side; transparent?: boolean; opacity?: number; vertexColors?: boolean; alphaTest?: number }
 
-/** A flat-shaded, low-poly material. Shared: don't change one after making it; clone it for flashes. */
+/** A faceted material in the ink look. Shared: don't change one after making it; clone it for flashes. */
 export function matte(color: THREE.ColorRepresentation, look: Look = {}): THREE.Material {
   const key = [new THREE.Color(color).getHexString(), look.map?.uuid, look.glow, look.side, look.transparent, look.opacity, look.vertexColors, look.alphaTest].join();
   let material = cache.get(key);

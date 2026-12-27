@@ -131,7 +131,7 @@ function words(id: Id, d: Device): string {
     case 'gourd': return `Drink from the gourd · ${keyName('gourd', d)}`;
     case 'dodge': return `Dodge late for focus · ${keyName('dodge', d)}`;
     case 'lock': return `Lock on · ${keyName('lock', d)}`;
-    case 'focus': return `A focus bead. A heavy spends it · ${keyName('heavy', d)}`;
+    case 'focus': return `A focus bell. A heavy spends it · ${keyName('heavy', d)}`;
     case 'tool': return `Change tool · ${keyName('tool', d)}`;
     case 'still': return `Hold Still freezes what's ahead · ${keyName('still', d)}`;
     case 'spirit': return `Call the spirit · ${keyName('spirit', d)}`;

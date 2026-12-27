@@ -16,7 +16,7 @@ export interface GameOptions {
 }
 
 const TOOL_TEXT: Record<ToolId, { title: string; text: string }> = {
-  needles: { title: 'Plucked needles', text: 'Three hairs in a fan. 1 qi.' },
+  needles: { title: 'Bronze needles', text: 'Three quills in a fan. 1 qi.' },
   lance: { title: 'Fire lance', text: 'Hold to charge a shell that topples a reeling foe. 2 qi.' },
   thread: { title: 'Binding thread', text: 'Drags light foes to you, or you to heavy ones. 1 qi.' },
 };
