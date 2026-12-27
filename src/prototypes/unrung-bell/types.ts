@@ -64,7 +64,7 @@ export interface ActionView {
 
 // ---------------------------------------------------------------- hero
 
-export type ToolId = 'needles' | 'lance' | 'thread';
+export type ToolId = 'needles' | 'lance' | 'thread' | 'wheel';
 export type HeroState =
   | 'move' | 'dodge' | 'light' | 'heavy' | 'guard' | 'parry' | 'aim' | 'shoot' | 'drink' | 'still' | 'spirit'
   | 'fatal' | 'hurt' | 'down' | 'broken' | 'rest' | 'dead';
@@ -96,6 +96,8 @@ export interface HeroView {
   /** Seconds until ready, and the full wait. */
   stillCooldown: number; stillMax: number;
   spirit: SpiritId | null; spiritCooldown: number; spiritMax: number;
+  /** Every spirit won so far; one follows at a time, chosen at a shrine. */
+  spirits: SpiritId[];
   embers: number;
   /** Parries in a row without being hit: raises the bell's pitch. */
   chain: number;
@@ -107,7 +109,9 @@ export interface HeroView {
 
 // ---------------------------------------------------------------- foes
 
-export type FoeKind = 'howler' | 'lantern' | 'crane' | 'drummer' | 'general' | 'abbot' | 'belleater';
+export type FoeKind =
+  | 'howler' | 'lantern' | 'crane' | 'drummer' | 'warden' | 'hound' | 'archer' | 'oarsman'
+  | 'general' | 'abbot' | 'belleater' | 'gaoler' | 'smith' | 'huntress';
 export type FoeState = 'idle' | 'notice' | 'move' | 'strike' | 'hurt' | 'reeling' | 'toppled' | 'held' | 'dying' | 'dead' | 'intro' | 'shift';
 
 export interface FoeView {
@@ -129,12 +133,15 @@ export interface FoeView {
   /** Bosses: 1 or 2. */
   phase: number;
   awake: boolean;
+  /** Holding a shield up: staff and needles from the front glance off (a 'block' event). Absent for foes without one. */
+  shielded?: boolean;
 }
 
 // ---------------------------------------------------------------- shots and hazards
 
 export type ShotKind =
-  | 'needle' | 'shell' | 'thread'            // hero
+  | 'needle' | 'shell' | 'thread' | 'wheel'  // hero; the wheel flies out and comes back
+  | 'arrow' | 'hook' | 'slag'                // foes: marble arrow, the gaoler's spiked weight, a lump of molten iron
   | 'lantern' | 'feather' | 'bead' | 'ring'; // foes: ember, bronze feather, prayer bead, a bell's shock wave thrown as a disc
 export interface ShotView {
   id: number; kind: ShotKind; pos: Vec; vel: Vec; radius: number;
@@ -151,13 +158,19 @@ export interface HazardView { id: number; kind: HazardKind; pos: Vec; radius: nu
 
 // ---------------------------------------------------------------- progress
 
-export type SpiritId = 'general' | 'abbot';
+export type SpiritId = 'general' | 'abbot' | 'gaoler' | 'smith' | 'huntress';
 export type SparkId =
   | 'vigour' | 'breath' | 'gourd' | 'quiver'        // health, stamina, sips, max qi
   | 'resonance' | 'longbell' | 'returning'          // parry: more qi, wider window, sent-back shots hit harder
   | 'splitting' | 'saltpetre' | 'barbs'             // needles, lance, thread
-  | 'mountain' | 'afterimage';                      // focus heavies, perfect dodges
-export interface SparkInfo { id: SparkId; name: string; text: string; cost: number; owned: boolean; group: 'Body' | 'Bell' | 'Arm' | 'Staff' }
+  | 'mountain' | 'afterimage'                       // focus heavies, perfect dodges
+  | 'secondwind' | 'ichor'                          // survive one killing blow a rest; kills heal
+  | 'peal' | 'stillness'                            // every fifth parry in a row bursts; Hold Still sooner and longer
+  | 'kindling' | 'spokes'                           // weak-point needles burn; the wheel strikes more
+  | 'cadence' | 'quietus'                           // staff hits in a row grow; fatal blows heal and refill
+  // Relics: each waits for its boss to fall.
+  | 'phalanx' | 'foresight' | 'shackles' | 'whitehot' | 'huntersmark';
+export interface SparkInfo { id: SparkId; name: string; text: string; cost: number; owned: boolean; group: 'Body' | 'Bell' | 'Arm' | 'Staff' | 'Relic'; /** Whose fall it waits for, while it can't be had yet. */ locked?: string }
 
 export interface Save {
   version: 1;
@@ -168,6 +181,8 @@ export interface Save {
   embers: number;
   tools: ToolId[];
   spirit: SpiritId | null;
+  /** Absent in older saves: then just `spirit`. */
+  spirits?: SpiritId[];
   /** Ids of encounters whose boss is beaten, and pickups taken. */
   cleared: string[];
   deaths: number;
@@ -217,6 +232,12 @@ export type GameEvent =
   | { type: 'parry'; foe: number | null; at: Vec; chain: number; fury: boolean; shot: boolean }
   | { type: 'guard'; foe: number | null; at: Vec; damage: number }
   | { type: 'guardbreak'; at: Vec }
+  /** A foe's shield turned the hero's blow. */
+  | { type: 'block'; foe: number; at: Vec; dirX: number; dirZ: number }
+  /** The fifth parry in a row (spark 'peal') bursts round her. */
+  | { type: 'peal'; at: Vec; radius: number }
+  /** Saved from a killing blow (spark 'secondwind'). */
+  | { type: 'secondwind'; at: Vec }
   | { type: 'hurt'; at: Vec; dirX: number; dirZ: number; damage: number; power: number }
   | { type: 'dodge'; at: Vec; dirX: number; dirZ: number }
   | { type: 'perfectdodge'; at: Vec; yaw: number }
@@ -283,6 +304,8 @@ export interface Game {
   sparks(): SparkInfo[];
   /** At a shrine, in 'rest' mode. False if it can't be afforded. */
   kindle(id: SparkId): boolean;
+  /** At a shrine: which won spirit follows. */
+  follow(id: SpiritId): boolean;
   leaveShrine(): void;
   /** After death: wake at the last shrine. */
   revive(): void;

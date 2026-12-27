@@ -220,4 +220,6 @@ export function render(name: string, variant: number): Float32Array[] {
   const seconds = channels[0]!.length / RATE;
   return finish(channels, recipe.level, name === 'greatbell' || name === 'fatalBlow' ? 0.85 : 0.75, name === 'greatbell' ? 5 : Math.min(0.8, seconds * 0.18));
 }
+/** Whether there's a recipe for it. */
+export const known = (name: string): boolean => name.startsWith('s_') || name in RECIPES;
 export const variants = (name: string): number => (name.startsWith('s_') ? 2 : (RECIPES[name]!.variants ?? 1));

@@ -1,6 +1,6 @@
 /** Sui in the world: places the rig from `HeroView`, plays it, and adds what trails after it. */
 import * as THREE from 'three';
-import type { GameEvent, GameView, ViewPart } from '../types';
+import type { GameEvent, GameView, ToolId, ViewPart } from '../types';
 import { buildSui, HEAD_RADIUS, SUI_COLOURS, type Face, type Sui } from './characters/hero';
 import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
@@ -229,7 +229,7 @@ export class HeroBody implements ViewPart {
   private ghostAge = 9;
   private flash = 0;
   private open = 0;
-  private shownTool: 'needles' | 'lance' | 'thread' | null = null;
+  private shownTool: ToolId | null = null;
   private armHeld = 0;
   private blink = 2;
   private dead = 0;

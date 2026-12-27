@@ -107,7 +107,7 @@ export class Shots {
     const h = w.hero, p = h.pos;
     const from = { x: p.x - Math.cos(h.yaw) * HERO.side, y: p.y + HERO.shoulder, z: p.z + Math.sin(h.yaw) * HERO.side };
     const to = { x: from.x + Math.sin(h.yaw) * 20, y: from.y, z: from.z + Math.cos(h.yaw) * 20 };
-    const speed = spec.tool === 'needles' ? TOOLS.needles.speed : spec.tool === 'lance' ? TOOLS.lance.speed : TOOLS.thread.speed;
+    const speed = TOOLS[spec.tool].speed;
     let target = spec.target;
     if (!spec.aim && !target) {
       // No lock: lean to whatever is roughly ahead, cranes included.

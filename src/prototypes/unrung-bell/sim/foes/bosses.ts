@@ -112,3 +112,9 @@ export const belleater: KindSpec = {
     string('knell', 0, 6.5, 3, 2.4, [step(bChop, 0.2), step(bSweep, 0.25), step(bRedSlam)], { phase: 2 }),
   ],
 };
+
+// ---- stand-ins until their own strings are written
+
+export const gaoler: KindSpec = { ...general, name: 'The Tide-Gaoler', health: 2500, radius: 0.9, height: 3.0, worth: 600 };
+export const smith: KindSpec = { ...belleater, name: 'Brasshand', health: 3000, radius: 1.0, height: 3.2, worth: 750 };
+export const huntress: KindSpec = { ...general, name: 'The Marble Huntress', health: 3000, radius: 0.5, height: 2.2, worth: 850 };

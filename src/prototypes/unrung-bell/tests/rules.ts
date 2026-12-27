@@ -332,7 +332,7 @@ const far = (z = 8) => rig(flat({ encounters: foesAt(z) }));
   r.press({ interactPressed: true });
   ok(r.game.view.mode === 'rest' && r.game.view.litShrines.has(0), 'rest');
   ok(!r.game.kindle('vigour') === false && r.hero.maxHealth === 125 && r.hero.health === 125 && r.hero.embers === 420, 'kindle a spark', `${r.hero.maxHealth} ${r.hero.embers}`);
-  ok(r.game.sparks().length === 12 && r.game.sparks()[1]!.cost === 125, 'prices rise');
+  ok(r.game.sparks().length === 25 && r.game.sparks()[1]!.cost === 110, 'prices rise');
   r.game.leaveShrine();
   r.hero.pos.x = 8; r.run(F); r.press({ interactPressed: true });
   ok(r.hero.tool === 'lance' && r.hero.tools.includes('lance') && r.game.view.taken.has('p1'), 'pickup');

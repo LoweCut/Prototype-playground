@@ -7,10 +7,15 @@ export const BOSS_TITLES: Partial<Record<FoeKind, string>> = {
   general: 'Champion of the drowned watch',
   abbot: 'Seer of the pale meadow',
   belleater: 'It swallowed the hours',
+  gaoler: 'Keeper of the flooded cells',
+  smith: 'Forger of every chain below',
+  huntress: 'She never missed but once',
 };
-export const BOSS_SPIRITS: Partial<Record<FoeKind, SpiritId>> = { general: 'general', abbot: 'abbot' };
+export const BOSS_SPIRITS: Partial<Record<FoeKind, SpiritId>> = { general: 'general', abbot: 'abbot', gaoler: 'gaoler', smith: 'smith', huntress: 'huntress' };
+/** Arm tools won from bosses. */
+export const BOSS_TOOLS: Partial<Record<FoeKind, ToolId>> = { smith: 'wheel' };
 
-type Spark = Omit<SparkInfo, 'cost' | 'owned'>;
+type Spark = Omit<SparkInfo, 'cost' | 'owned' | 'locked'> & { /** Encounter that must be won first, and how to name it. */ needs?: [string, string] };
 const SPARKS: Spark[] = [
   { id: 'vigour', group: 'Body', name: 'Stone marrow', text: '25 more health.' },
   { id: 'breath', group: 'Body', name: 'Forge lungs', text: '25 more stamina, and it returns faster.' },
@@ -24,14 +29,27 @@ const SPARKS: Spark[] = [
   { id: 'barbs', group: 'Arm', name: 'Barbed thread', text: 'The thread cuts deep and cracks poise.' },
   { id: 'mountain', group: 'Staff', name: 'Weight of stone', text: 'Focus heavies hit a third harder.' },
   { id: 'afterimage', group: 'Staff', name: 'Second self', text: 'Perfect dodges give 2 focus and dodges last longer.' },
+  { id: 'secondwind', group: 'Body', name: 'Borrowed breath', text: 'Once a rest, a killing blow leaves you standing.' },
+  { id: 'ichor', group: 'Body', name: 'Gold in the blood', text: 'Every foe you fell gives back some health.' },
+  { id: 'peal', group: 'Bell', name: 'Rolling peal', text: 'Every fifth parry in a row bursts round you.' },
+  { id: 'stillness', group: 'Bell', name: 'Held breath', text: 'Hold Still returns sooner and lasts longer.' },
+  { id: 'kindling', group: 'Arm', name: 'Lit quills', text: 'Needles to a weak point set it alight.' },
+  { id: 'spokes', group: 'Arm', name: 'Toothed rim', text: 'The wheel lingers and bites again.' },
+  { id: 'cadence', group: 'Staff', name: 'Marching time', text: 'Staff hits in a row grow stronger.' },
+  { id: 'quietus', group: 'Staff', name: 'Last kindness', text: 'Fatal blows cut deeper, heal and refill qi.' },
+  { id: 'phalanx', group: 'Relic', name: 'Champion\'s rim', text: 'Guarding costs half the stamina and lets less through.', needs: ['general', 'the Threadbare General'] },
+  { id: 'shackles', group: 'Relic', name: 'Gaoler\'s link', text: 'Every parry cracks more poise.', needs: ['gaoler', 'the Tide-Gaoler'] },
+  { id: 'whitehot', group: 'Relic', name: 'White-hot head', text: 'Heavies charge faster.', needs: ['smith', 'Brasshand'] },
+  { id: 'huntersmark', group: 'Relic', name: 'Hunter\'s mark', text: 'A foe your shots have struck takes more from the staff.', needs: ['huntress', 'the Marble Huntress'] },
+  { id: 'foresight', group: 'Relic', name: 'Unlidded eye', text: 'Perfect dodges come easier and give qi from any distance.', needs: ['abbot', 'the Faceless Oracle'] },
 ];
 
 /** Prices rise with every spark kindled, whichever it is. */
-export const sparkCost = (owned: number): number => 80 + owned * 45;
+export const sparkCost = (owned: number): number => 80 + owned * 30;
 
-export function sparkList(owned: readonly SparkId[]): SparkInfo[] {
+export function sparkList(owned: readonly SparkId[], cleared: ReadonlySet<string>): SparkInfo[] {
   const cost = sparkCost(owned.length);
-  return SPARKS.map((s) => ({ ...s, cost, owned: owned.includes(s.id) }));
+  return SPARKS.map(({ needs, ...s }) => ({ ...s, cost, owned: owned.includes(s.id), ...(needs && !cleared.has(needs[0]) ? { locked: needs[1] } : {}) }));
 }
 
 export interface Progress {
@@ -41,6 +59,7 @@ export interface Progress {
   embers: number;
   tools: ToolId[];
   spirit: SpiritId | null;
+  spirits: SpiritId[];
   /** Beaten bosses, taken pickups, opened seals. */
   cleared: Set<string>;
   deaths: number;
@@ -58,6 +77,7 @@ export function loadProgress(save: Save | null | undefined, level: Level): Progr
     embers: Math.max(0, s?.embers ?? 0),
     tools: s?.tools?.length ? [...s.tools] : ['needles'],
     spirit: s?.spirit ?? null,
+    spirits: [...(s?.spirits ?? (s?.spirit ? [s.spirit] : []))],
     cleared: new Set(s?.cleared ?? []),
     deaths: s?.deaths ?? 0,
     time: s?.time ?? 0,
@@ -77,6 +97,7 @@ export function toSave(p: Progress, dropped: number): Save {
     embers: p.embers + dropped,
     tools: [...p.tools],
     spirit: p.spirit,
+    spirits: [...p.spirits],
     cleared: [...p.cleared],
     deaths: p.deaths,
     time: Math.round(p.time),

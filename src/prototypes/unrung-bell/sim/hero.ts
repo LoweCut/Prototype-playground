@@ -53,7 +53,7 @@ export class Hero {
   private staminaWait = 0;
   private regainLeft = 0;
   private rebuild = 0;
-  private cooldown: Record<ToolId, number> = { needles: 0, lance: 0, thread: 0 };
+  private cooldown: Record<ToolId, number> = { needles: 0, lance: 0, thread: 0, wheel: 0 };
   private fatalFoe: Foe | null = null;
   private fatalDone = false;
   private effectDone = false;
@@ -66,7 +66,7 @@ export class Hero {
       health: HERO.health, maxHealth: HERO.health, regain: 0, stamina: HERO.stamina, maxStamina: HERO.stamina,
       qi: HERO.qi, maxQi: HERO.qi, focus: 0, gourd: HERO.gourd, maxGourd: HERO.gourd,
       tool: 'needles', tools: w.prog.tools, aiming: false, shotCharge: 0,
-      stillCooldown: 0, stillMax: STILL.cooldown, spirit: w.prog.spirit, spiritCooldown: 0, spiritMax: SPIRIT.cooldown,
+      stillCooldown: 0, stillMax: STILL.cooldown, spirit: w.prog.spirit, spirits: w.prog.spirits, spiritCooldown: 0, spiritMax: SPIRIT.cooldown,
       embers: w.prog.embers, chain: 0, invulnerable: false, lock: null, sparks: w.prog.sparks,
     };
     this.refresh();

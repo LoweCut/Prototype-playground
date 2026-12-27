@@ -56,6 +56,8 @@ export const TOOLS = {
   empty: { damage: 1, poise: 0.006, stamina: 26, cooldown: 0.6 },
   lance: { cost: 2, speed: 27, charge: 0.7, tapDamage: 50, damage: 95, tapPoise: 0.25, poise: 0.65, tapBlast: 1.8, blast: 2.8, weak: 1.4, life: 1.4, cooldown: 0.5 },
   thread: { cost: 1, speed: 48, damage: 8, poise: 0.1, range: 14, flight: 0.24, cooldown: 0.4 },
+  /** Out `range` metres and back; hits each foe once each way. */
+  wheel: { cost: 2, speed: 20, damage: 38, poise: 0.12, range: 11, cooldown: 0.8 },
   /** Radians within which a free shot leans onto a foe. */
   assist: 0.06,
 };
@@ -65,6 +67,12 @@ export const SPIRIT = {
   cooldown: 40, cast: 0.55,
   general: { hits: [0.2, 0.42, 0.66], damage: 28, poise: 0.18, length: 6.5, width: 1.5 },
   abbot: { beads: 12, damage: 18, poise: 0.12, speed: 14 },
+  /** Chains burst up round her: drags light foes in, cracks the rest. */
+  gaoler: { radius: 7, damage: 40, poise: 0.35 },
+  /** The hammer falls ahead of her and leaves fire. */
+  smith: { ahead: 3.5, radius: 3.2, damage: 90, poise: 0.3 },
+  /** Arrows that find their own way. */
+  huntress: { arrows: 7, damage: 20, poise: 0.06, speed: 18 },
 };
 export const GOURD = { time: 1, heal: 0.45, at: 0.72, rebuild: 14 };
 export const FATAL = { time: 1.6, blow: 0.9, reach: 2.2, boss: 0.2, other: 220 };

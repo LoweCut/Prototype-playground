@@ -177,7 +177,7 @@ export class Sound {
         mix.duck(0.5, 0.5);
         break;
       case 'shoot': {
-        const name = { needle: 'needle', shell: 'lanceFire', thread: 'threadFire', lantern: 'lanternShot', feather: 'featherShot', bead: 'beadShot', ring: 'ringShot' }[e.shot];
+        const name = { needle: 'needle', shell: 'lanceFire', thread: 'threadFire', lantern: 'lanternShot', feather: 'featherShot', bead: 'beadShot', ring: 'ringShot', wheel: 'threadFire', arrow: 'featherShot', hook: 'ringShot', slag: 'lanternShot' }[e.shot];
         at(name, e.at, { rank: e.shot === 'shell' ? 7 : 2 }, e.shot === 'needle' ? 0.09 : 0.04);
         if (e.shot === 'shell') mix.duck(0.4, 0.35);
         break;
@@ -208,9 +208,9 @@ export class Sound {
       case 'thread': at('threadPull', e.pulled === 'foe' ? e.to : e.from, { rank: 5 }); break;
       case 'spirit': at('spirit', e.at, { rank: 7, wet: 0.3 }); mix.duck(0.45, 0.6); break;
       case 'drink': at('drink', null, { rank: 4 }); break;
-      case 'tool': at('tool', null, { rank: 3, rate: { needles: 1.2, lance: 0.8, thread: 1 }[e.tool] }); break;
+      case 'tool': at('tool', null, { rank: 3, rate: { needles: 1.2, lance: 0.8, thread: 1, wheel: 0.7 }[e.tool] }); break;
       case 'lock': if (e.foe !== null) at('tick', null, { rank: 1 }); break;
-      case 'notice': at('notice', e.at, { rank: 3, rate: { howler: 1.2, lantern: 1.5, crane: 2, drummer: 0.65, general: 0.8, abbot: 1, belleater: 0.45 }[e.kind] }, 0.06); break;
+      case 'notice': at('notice', e.at, { rank: 3, rate: { howler: 1.2, lantern: 1.5, crane: 2, drummer: 0.65, general: 0.8, abbot: 1, belleater: 0.45, warden: 0.8, hound: 1.7, archer: 1.3, oarsman: 0.6, gaoler: 0.6, smith: 0.5, huntress: 1.2 }[e.kind] }, 0.06); break;
       case 'kill':
         if (e.boss) break; // 'boss beaten' has the moment to itself.
         at('kill', e.at, { rank: 6, wet: 0.2 }, 0.08);

@@ -87,3 +87,10 @@ export const drummer: KindSpec = {
     string('beat', 3, 7, 1.5, 1.6, [step(dBeat)]),
   ],
 };
+
+// ---- stand-ins until their own strings are written
+
+export const warden: KindSpec = { ...howler, name: 'Chain Warden', health: 170, radius: 0.5, height: 1.9, worth: 80, light: false, speed: 2.4 };
+export const hound: KindSpec = { ...howler, name: 'Cinder Hound', health: 55, radius: 0.45, height: 1.0, worth: 40, speed: 5 };
+export const archer: KindSpec = { ...lantern, name: 'Marble Archer', health: 110, height: 2.0, worth: 70 };
+export const oarsman: KindSpec = { ...drummer, name: 'The Oarsman', health: 420, radius: 0.6, height: 2.6, worth: 200 };

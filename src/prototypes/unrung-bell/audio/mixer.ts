@@ -1,5 +1,5 @@
 /** The graph: buses, one reverb, a limiter and a hard ceiling; and the one way anything gets played. */
-import { render, variants } from './bank';
+import { known, render, variants } from './bank';
 import { RATE, rand } from './dsp';
 
 export type Bus = 'sfx' | 'music' | 'amb' | 'ui';
@@ -101,6 +101,7 @@ export class Mixer {
     }
     this.last.set(name, at);
     // Never the same take twice running.
+    if (!known(name)) return;
     const n = variants(name), v = n > 1 ? ((this.turn.get(name) ?? Math.floor(Math.random() * n)) + 1) % n : 0;
     this.turn.set(name, v);
     this.prepare(name, v);

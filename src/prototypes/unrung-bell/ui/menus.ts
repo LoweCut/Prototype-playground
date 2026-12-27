@@ -21,7 +21,7 @@ export interface MenuHandlers {
 }
 export interface MenuData { view?: GameView; sparks?: SparkInfo[] }
 
-const GROUPS: readonly SparkInfo['group'][] = ['Body', 'Bell', 'Arm', 'Staff'];
+const GROUPS: readonly SparkInfo['group'][] = ['Body', 'Bell', 'Arm', 'Staff', 'Relic'];
 /** [what it does, keys and mouse, gamepad, touch] */
 const BINDINGS: readonly (readonly [string, string, string, string])[] = [
   ['Move', 'W A S D', 'Left stick', 'Left thumb, anywhere on the left'],
@@ -55,8 +55,21 @@ const SPARK_NUMBERS: Record<SparkId, string> = {
   barbs: `Thread damage ${TOOLS.thread.damage} → 22, poise it cracks tripled`,
   mountain: 'Focus heavy damage +30%',
   afterimage: 'Focus from a perfect dodge 1 → 2; dodge safe 40 ms longer',
+  secondwind: 'Once a rest: 1 health instead of death',
+  ichor: '+8 health a kill',
+  peal: 'Every 5th parry: 45 damage within 4.5 m',
+  stillness: 'Hold Still 10 s sooner, 1 s longer',
+  kindling: 'Weak-point needles burn 24 over 3 s',
+  spokes: 'Wheel hits 2 more times',
+  cadence: '+6% a staff hit in a row, up to +30%',
+  quietus: 'Fatal blows +25%, heal 25, give 3 qi',
+  phalanx: 'Guard stamina halved, damage let through 35% → 20%',
+  shackles: 'Poise cracked by a parry +35%',
+  whitehot: 'Heavy charge 35% faster',
+  huntersmark: 'Staff damage +20% for 5 s after a shot lands',
+  foresight: 'Perfect dodge window 160 → 220 ms, qi from any range',
 };
-const SPARK_TOOL: Partial<Record<SparkId, ToolId>> = { saltpetre: 'lance', barbs: 'thread' };
+const SPARK_TOOL: Partial<Record<SparkId, ToolId>> = { saltpetre: 'lance', barbs: 'thread', spokes: 'wheel' };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export class Menus {

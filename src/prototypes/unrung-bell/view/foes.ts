@@ -1,6 +1,13 @@
 /** Every foe's body: made, pooled, placed, animated and marked with what state it's in. */
 import * as THREE from 'three';
 import type { ActionView, FoeKind, FoeView, GameEvent, GameView, ViewPart } from '../types';
+import { archer } from './characters/foes/archer';
+import { gaoler } from './characters/foes/gaoler';
+import { hound } from './characters/foes/hound';
+import { huntress } from './characters/foes/huntress';
+import { oarsman } from './characters/foes/oarsman';
+import { smith } from './characters/foes/smith';
+import { warden } from './characters/foes/warden';
 import { paint } from './style';
 import { abbot } from './characters/foes/abbot';
 import { belleater } from './characters/foes/belleater';
@@ -13,11 +20,11 @@ import { lantern } from './characters/foes/lantern';
 import { Animator, swingLead, type PoseInput } from './characters/poses';
 import { Trail } from './characters/trail';
 
-const MAKE: Record<FoeKind, () => Body> = { howler, lantern, crane, drummer, general, abbot, belleater };
+const MAKE: Record<FoeKind, () => Body> = { howler, lantern, crane, drummer, warden, hound, archer, oarsman, general, abbot, belleater, gaoler, smith, huntress };
 const FAR = 55, NEAR = 30;
 const RED = new THREE.Color(FURY), WHITE = new THREE.Color('#ffffff'), EMBER = new THREE.Color('#ff8a2a'), DRAWN = new THREE.Color('#ffc070');
 /** The ribbon behind a swing, and the embers a body leaves. None near the fury, parry or qi signals. */
-const HUE: Record<FoeKind, string> = { howler: '#ff9a2c', lantern: '#ff7a1c', crane: '#f0a030', drummer: '#ff8624', general: '#35e08a', abbot: '#a850ff', belleater: '#ff6a14' };
+const HUE: Record<FoeKind, string> = { howler: '#ff9a2c', lantern: '#ff7a1c', crane: '#f0a030', drummer: '#ff8624', general: '#35e08a', abbot: '#a850ff', belleater: '#ff6a14', warden: '#2fd6a0', hound: '#ff5a14', archer: '#ffd060', oarsman: '#e04a7a', gaoler: '#26e0c0', smith: '#ff7a14', huntress: '#ffd060' };
 const SHARDS = 240;
 
 interface Slot {
