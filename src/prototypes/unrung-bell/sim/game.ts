@@ -6,7 +6,7 @@ import { bell, level } from './level';
 import type { Blow, CreateFoe, Foe, World } from './ports';
 import { AREA_NAMES, BOSS_SPIRITS, BOSS_TITLES, BOSS_TOOLS, loadProgress, sparkList, toSave, type Progress } from './progress';
 import { Shots } from './shots';
-import { BUFFER, HERO, LOCK, STEP } from './tuning';
+import { BUFFER, HERO, LOCK, SPARK, STEP } from './tuning';
 
 export interface GameOptions {
   save?: Save | null;
@@ -122,6 +122,7 @@ class Sim implements Game, Host {
     if (event.type === 'parry') this.prog.parries++;
     if (event.type === 'kill') {
       this.kills.push(event.foe);
+      if (this.prog.sparks.includes('ichor')) this.sui.heal(SPARK.ichor.heal);
       if (event.embers > 0) {
         this.prog.embers += event.embers;
         this.events.push({ type: 'embers', amount: event.embers, recovered: false });

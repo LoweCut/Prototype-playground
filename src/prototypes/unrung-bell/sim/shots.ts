@@ -10,7 +10,7 @@
 import type { HazardKind, HazardView, Input, ShotKind, ShotView, ToolId, Vec } from '../types';
 import type { Foe, World } from './ports';
 import { alive, wrap, type Host, type Hero } from './hero';
-import { HERO, PARRY, SPIRIT, TOOLS } from './tuning';
+import { HERO, PARRY, SPARK, SPIRIT, TOOLS } from './tuning';
 
 type FoeShot = Parameters<World['shoot']>[0];
 type HazardSpec = Parameters<World['hazard']>[0];
@@ -22,8 +22,18 @@ interface Shot extends ShotView {
   weakMul: number; topples: boolean; blast: number;
   /** Slipped past the hero once: don't test again. */
   passed: boolean;
+  /** A spirit's arrow: finds a new mark if its own falls. */
+  seek?: boolean;
+  wheel?: Wheel;
 }
-interface Hazard extends HazardView { full: number; warn: number; life: number; age: number; damage: number; foe: number | null; tick: number; done: boolean; started: boolean }
+interface Wheel {
+  leg: 'out' | 'linger' | 'back';
+  gone: number; t: number; age: number; bites: number;
+  /** Foes already cut on this leg. */
+  cut: Set<number>;
+}
+interface Hazard extends HazardView { full: number; warn: number; life: number; age: number; damage: number; foe: number | null; tick: number; done: boolean; started: boolean; /** Hers: burns foes and never her. */ mine?: boolean }
+interface Burn { foe: Foe; ticks: number; wait: number }
 
 export interface FireSpec { tool: ToolId; charge: number; weakHair: boolean; aim: Input | null; target: Foe | null }
 interface Met { foe: Foe; t: number; weak: boolean }
@@ -35,10 +45,18 @@ export class Shots {
   readonly views: Shot[] = [];
   readonly hazards: Hazard[] = [];
   private id = 1;
+  private readonly burns: Burn[] = [];
+  /** Hunter's mark: foe id to the time it wears off. */
+  private readonly marks = new Map<number, number>();
+  private weakTouch = false;
 
   constructor(private readonly w: Host, private readonly hero: () => Hero) {}
 
-  clear(): void { this.views.length = 0; this.hazards.length = 0; }
+  clear(): void { this.views.length = 0; this.hazards.length = 0; this.burns.length = 0; this.marks.clear(); }
+
+  wheelOut(): boolean { return this.views.some((s) => s.kind === 'wheel'); }
+
+  marked(foe: number): boolean { return (this.marks.get(foe) ?? 0) > this.w.prog.time; }
 
   private add(kind: ShotKind, pos: Vec, vel: Vec, radius: number, rest: Partial<Shot>): Shot {
     const s: Shot = {
@@ -51,24 +69,27 @@ export class Shots {
 
   // ------------------------------------------------------------ the hero's
 
-  /** First foe a segment meets: head sphere or body cylinder. */
-  private meet(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): Met | null {
+  /** How far (0-1) along a segment it touches a foe's head sphere or body cylinder; -1 if it doesn't. */
+  private touch(f: Foe, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): number {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const l2 = dx * dx + dy * dy + dz * dz || 1e-9;
     const flat = dx * dx + dz * dz;
+    const wr = f.weak(weakAt) + r;
+    const tw = clamp01(((weakAt.x - ax) * dx + (weakAt.y - ay) * dy + (weakAt.z - az) * dz) / l2);
+    this.weakTouch = Math.hypot(ax + dx * tw - weakAt.x, ay + dy * tw - weakAt.y, az + dz * tw - weakAt.z) <= wr;
+    if (this.weakTouch) return tw;
+    const tc = flat > 1e-9 ? clamp01(((f.pos.x - ax) * dx + (f.pos.z - az) * dz) / flat) : clamp01((f.pos.y + f.height / 2 - ay) / (dy || 1));
+    const y = ay + dy * tc;
+    return Math.hypot(ax + dx * tc - f.pos.x, az + dz * tc - f.pos.z) <= f.radius + r && y >= f.pos.y - r && y <= f.pos.y + f.height + r ? tc : -1;
+  }
+
+  /** First foe a segment meets. */
+  private meet(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): Met | null {
     let best: Met | null = null;
     for (const f of this.w.foes) {
       if (!alive(f)) continue;
-      let t = -1, weak = false;
-      const wr = f.weak(weakAt) + r;
-      const tw = clamp01(((weakAt.x - ax) * dx + (weakAt.y - ay) * dy + (weakAt.z - az) * dz) / l2);
-      if (Math.hypot(ax + dx * tw - weakAt.x, ay + dy * tw - weakAt.y, az + dz * tw - weakAt.z) <= wr) { t = tw; weak = true; }
-      else {
-        const tc = flat > 1e-9 ? clamp01(((f.pos.x - ax) * dx + (f.pos.z - az) * dz) / flat) : clamp01((f.pos.y + f.height / 2 - ay) / (dy || 1));
-        const y = ay + dy * tc;
-        if (Math.hypot(ax + dx * tc - f.pos.x, az + dz * tc - f.pos.z) <= f.radius + r && y >= f.pos.y - r && y <= f.pos.y + f.height + r) t = tc;
-      }
-      if (t >= 0 && (!best || t < best.t)) best = { foe: f, t, weak };
+      const t = this.touch(f, ax, ay, az, bx, by, bz, r);
+      if (t >= 0 && (!best || t < best.t)) best = { foe: f, t, weak: this.weakTouch };
     }
     return best;
   }
@@ -105,7 +126,9 @@ export class Shots {
 
   fire(w: Host, spec: FireSpec): void {
     const h = w.hero, p = h.pos;
-    const from = { x: p.x - Math.cos(h.yaw) * HERO.side, y: p.y + HERO.shoulder, z: p.z + Math.sin(h.yaw) * HERO.side };
+    // The wheel leaves from, and comes home to, her left hand.
+    const side = spec.tool === 'wheel' ? -HERO.side : HERO.side;
+    const from = { x: p.x - Math.cos(h.yaw) * side, y: p.y + HERO.shoulder, z: p.z + Math.sin(h.yaw) * side };
     const to = { x: from.x + Math.sin(h.yaw) * 20, y: from.y, z: from.z + Math.cos(h.yaw) * 20 };
     const speed = TOOLS[spec.tool].speed;
     let target = spec.target;
@@ -146,11 +169,14 @@ export class Shots {
         charge: k, damage: (l.tapDamage + (l.damage - l.tapDamage) * k) * more, poise: l.tapPoise + (l.poise - l.tapPoise) * k, force: 0.7,
         life: l.life, weakMul: l.weak, topples: k >= 1, blast: (l.tapBlast + (l.blast - l.tapBlast) * k) * more,
       });
+    } else if (spec.tool === 'wheel') {
+      const t = TOOLS.wheel;
+      this.add('wheel', { ...from }, vel(0), t.radius, { damage: t.damage, poise: t.poise, force: t.power, wheel: { leg: 'out', gone: 0, t: 0, age: 0, bites: 0, cut: new Set() } });
     } else {
       const t = TOOLS.thread, barbs = has('barbs');
       this.add('thread', { ...from }, vel(0), 0.25, { damage: barbs ? 22 : t.damage, poise: barbs ? 0.3 : t.poise, force: 0.3, life: t.range / speed });
     }
-    w.emit({ type: 'shoot', who: 'hero', shot: spec.tool === 'needles' ? 'needle' : spec.tool === 'lance' ? 'shell' : 'thread', at: from, dir, charge: spec.charge });
+    w.emit({ type: 'shoot', who: 'hero', shot: spec.tool === 'needles' ? 'needle' : spec.tool === 'lance' ? 'shell' : spec.tool, at: from, dir, charge: spec.charge });
   }
 
   /** The abbot's gift: a ring of fire beads. */
@@ -165,16 +191,134 @@ export class Shots {
     w.emit({ type: 'shoot', who: 'hero', shot: 'bead', at: { x: p.x, y: p.y + 0.9, z: p.z }, dir: { x: 0, y: 0, z: 1 }, charge: 1 });
   }
 
+  /** One of the huntress's arrows: up off her shoulders in a fan, then each finds a foe. */
+  arrow(w: Host, k: number): void {
+    const a = SPIRIT.huntress, h = w.hero, p = h.pos;
+    const yaw = h.yaw + (k / (a.arrows - 1) - 0.5) * a.fan;
+    const from = { x: p.x, y: p.y + 1.7, z: p.z };
+    const flat = Math.cos(a.lift), dir = { x: Math.sin(yaw) * flat, y: Math.sin(a.lift), z: Math.cos(yaw) * flat };
+    const marks = this.prey();
+    this.add('arrow', from, { x: dir.x * a.speed, y: dir.y * a.speed, z: dir.z * a.speed }, 0.2, {
+      damage: a.damage, poise: a.poise, force: a.power, life: a.life, homing: a.homing, seek: true, charge: 1,
+      foe: marks.length ? marks[k % marks.length]!.id : -1,
+    });
+    w.emit({ type: 'shoot', who: 'hero', shot: 'arrow', at: { ...from }, dir, charge: 1 });
+  }
+
+  /** Who the arrows go for: the lock, then whoever is up and nearest. Sleepers only if close. */
+  private prey(): Foe[] {
+    const a = SPIRIT.huntress, h = this.w.hero, p = h.pos;
+    const far = (f: Foe): number => (f.id === h.lock ? -1 : Math.hypot(f.pos.x - p.x, f.pos.z - p.z));
+    return this.w.foes.filter((f) => alive(f) && far(f) < (f.awake ? a.reach : a.asleep) && !this.w.level.blocked(p.x, p.z, f.pos.x, f.pos.z)).sort((x, y) => far(x) - far(y));
+  }
+
+  /** The smith's leavings: fire that is on her side. */
+  blaze(at: Vec): void {
+    const f = SPIRIT.smith.fire;
+    this.hazards.push({
+      id: this.id++, kind: 'fire', pos: { ...at }, radius: f.radius, k: 0, warning: false,
+      full: f.radius, warn: 0, life: f.life, age: 0, damage: f.damage, foe: null, tick: f.tick, done: false, started: true, mine: true,
+    });
+  }
+
+  /** A shot of hers that bit leaves the hunter's mark. */
+  private mark(f: Foe): void {
+    if (this.w.hero.sparks.includes('huntersmark')) this.marks.set(f.id, this.w.prog.time + SPARK.huntersmark.time);
+  }
+
+  /** Set alight, or stoked: it never stacks. */
+  private kindle(f: Foe): void {
+    const k = SPARK.kindling, b = this.burns.find((q) => q.foe === f);
+    if (b) b.ticks = k.ticks;
+    else this.burns.push({ foe: f, ticks: k.ticks, wait: k.time / k.ticks });
+  }
+
+  private scorch(f: Foe, damage: number): void {
+    f.hit({ damage, poise: 0, dirX: 0, dirZ: 0, at: { x: f.pos.x, y: f.pos.y + f.height * 0.5, z: f.pos.z }, power: 0, how: 'spirit', weak: false, topples: false, quiet: true }, this.w);
+  }
+
+  private stepBurn(b: Burn, h: number): boolean {
+    if (!alive(b.foe)) return false;
+    if ((b.wait -= h) > 1e-6) return true;
+    const k = SPARK.kindling;
+    b.wait += k.time / k.ticks;
+    this.scorch(b.foe, k.damage / k.ticks);
+    return --b.ticks > 0;
+  }
+
+  // ------------------------------------------------------------ the wheel
+
+  /** Every foe the rim passes through, once each leg. */
+  private cut(s: Shot, ax: number, ay: number, az: number, radius: number, damage: number): void {
+    const p = s.pos, done = s.wheel!.cut;
+    for (const f of this.w.foes) {
+      if (done.has(f.id) || !alive(f) || this.touch(f, ax, ay, az, p.x, p.y, p.z, radius) < 0 || this.w.level.blocked(ax, az, f.pos.x, f.pos.z)) continue;
+      done.add(f.id);
+      const still = s.wheel!.leg === 'linger';
+      const dx = still ? f.pos.x - p.x : s.vel.x, dz = still ? f.pos.z - p.z : s.vel.z, d = Math.hypot(dx, dz) || 1;
+      // 'thread' reads as a light bite to the view and passes a raised shield.
+      if (f.hit({ damage, poise: s.poise, dirX: dx / d, dirZ: dz / d, at: { ...p }, power: s.force, how: 'thread', weak: false, topples: false }, this.w) > 0) this.mark(f);
+    }
+  }
+
+  private turnBack(s: Shot, leg: Wheel['leg']): void {
+    const w = s.wheel!;
+    w.leg = leg; w.t = 0; w.cut.clear();
+    s.charge = leg === 'linger' ? 1 : 0;
+  }
+
+  private stepWheel(s: Shot, h: number): boolean {
+    const w = s.wheel!, t = TOOLS.wheel, spokes = SPARK.spokes;
+    const p = s.pos, ax = p.x, ay = p.y, az = p.z;
+    if ((w.age += h) > t.life) return false;
+    if (w.leg === 'linger') {
+      w.t += h;
+      if (w.bites < spokes.hits.length && w.t >= spokes.hits[w.bites]!) {
+        w.bites++;
+        w.cut.clear();
+        this.cut(s, ax, ay, az, spokes.reach, spokes.damage);
+      }
+      if (w.t >= spokes.linger) this.turnBack(s, 'back');
+      return true;
+    }
+    if (w.leg === 'back') {
+      const hero = this.w.hero, yaw = hero.yaw;
+      const dx = hero.pos.x + Math.cos(yaw) * HERO.side - p.x, dy = hero.pos.y + HERO.shoulder - p.y, dz = hero.pos.z - Math.sin(yaw) * HERO.side - p.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d <= t.speed * h + t.catch) return false;
+      s.vel.x = (dx / d) * t.speed; s.vel.y = (dy / d) * t.speed; s.vel.z = (dz / d) * t.speed;
+    }
+    p.x += s.vel.x * h; p.y += s.vel.y * h; p.z += s.vel.z * h;
+    if (w.leg === 'out') {
+      if (this.w.level.blocked(ax, az, p.x, p.z)) {
+        p.x = ax; p.y = ay; p.z = az;
+        this.w.emit({ type: 'impact', shot: 'wheel', at: { ...p } });
+        this.turnBack(s, this.spokes() ? 'linger' : 'back');
+        return true;
+      }
+      // It skims rising ground rather than burying itself.
+      p.y = Math.max(p.y, this.w.level.height(p.x, p.z) + t.clear);
+    }
+    this.cut(s, ax, ay, az, s.radius, s.damage);
+    if (w.leg === 'out' && (w.gone += t.speed * h) >= t.range - 1e-6) this.turnBack(s, this.spokes() ? 'linger' : 'back');
+    return true;
+  }
+
+  private spokes(): boolean { return this.w.hero.sparks.includes('spokes'); }
+
   private land(s: Shot, met: Met): void {
     const f = met.foe;
     const d = Math.hypot(s.vel.x, s.vel.z) || 1;
     const dirX = s.vel.x / d, dirZ = s.vel.z / d;
     if (s.kind === 'shell' && !s.returned) { this.blast(s, f, met.weak); return; }
     const how = s.returned ? 'returned' : s.kind === 'thread' ? 'thread' : s.kind === 'needle' ? 'needle' : 'spirit';
-    f.hit({
+    const dealt = f.hit({
       damage: s.damage * (met.weak ? s.weakMul : 1), poise: s.poise, dirX, dirZ, at: { ...s.pos }, power: s.force,
       how, weak: met.weak, topples: s.topples,
     }, this.w);
+    if (dealt > 0 && how !== 'spirit') this.mark(f);
+    // The worn quill is too poor to carry a flame.
+    if (dealt > 0 && how === 'needle' && met.weak && s.damage > TOOLS.empty.damage && this.w.hero.sparks.includes('kindling') && alive(f)) this.kindle(f);
     if (s.kind !== 'thread' || s.returned || !alive(f)) return;
     const h = this.w.hero;
     if (h.state === 'dead') return;
@@ -195,7 +339,7 @@ export class Shots {
       if (f !== direct && Math.hypot(flat, up) > s.blast) continue;
       const bonus = f === direct && weak;
       const dx = f.pos.x - at.x, dz = f.pos.z - at.z, d = Math.hypot(dx, dz) || 1;
-      f.hit({ damage: s.damage * (bonus ? s.weakMul : 1), poise: s.poise, dirX: dx / d, dirZ: dz / d, at, power: s.force, how: 'shell', weak: bonus, topples: s.topples }, this.w);
+      if (f.hit({ damage: s.damage * (bonus ? s.weakMul : 1), poise: s.poise, dirX: dx / d, dirZ: dz / d, at, power: s.force, how: 'shell', weak: bonus, topples: s.topples }, this.w) > 0) this.mark(f);
     }
   }
 
@@ -223,7 +367,7 @@ export class Shots {
     s.vel.x = (dx / d) * speed; s.vel.y = (dy / d) * speed; s.vel.z = (dz / d) * speed;
     s.side = 'hero'; s.returned = true; s.fury = false;
     s.damage = Math.max(14, s.damage * 2.5) * (loud ? 1.7 : 1);
-    s.poise = loud ? 0.6 : 0.45;
+    s.poise = (loud ? 0.6 : 0.45) * (this.w.hero.sparks.includes('shackles') ? 1 + SPARK.shackles.poise : 1);
     s.force = 0.8; s.gravity = 0; s.homing = 8; s.life = 3; s.weakMul = 1.4;
   }
 
@@ -251,7 +395,9 @@ export class Shots {
   }
 
   private stepShot(s: Shot, h: number): boolean {
+    if (s.wheel) return this.stepWheel(s, h);
     s.life -= h;
+    if (s.seek && !this.w.foes.some((f) => f.id === s.foe && alive(f))) s.foe = this.prey()[0]?.id ?? -1;
     if (s.homing) this.steer(s, h);
     s.vel.y -= s.gravity * h;
     const p = s.pos, ax = p.x, ay = p.y, az = p.z;
@@ -302,6 +448,13 @@ export class Shots {
     if (z.warning) { z.k = z.age / z.warn; return true; }
     const k = clamp01((z.age - z.warn) / z.life);
     z.k = k;
+    if (z.mine) {
+      if ((z.tick -= h) <= 0) {
+        z.tick += SPIRIT.smith.fire.tick;
+        for (const f of this.w.foes) if (alive(f) && Math.abs(f.pos.y - z.pos.y) < 1.5 && Math.hypot(f.pos.x - z.pos.x, f.pos.z - z.pos.z) < z.full + f.radius) this.scorch(f, z.damage);
+      }
+      return z.age < z.life;
+    }
     const p = this.w.hero.pos;
     const d = Math.hypot(p.x - z.pos.x, p.z - z.pos.z);
     const level = Math.abs(p.y - z.pos.y) < 1.5;
@@ -331,6 +484,10 @@ export class Shots {
   }
 
   update(h: number): void {
+    for (let i = 0; i < this.burns.length; i++) {
+      const b = this.burns[i]!;
+      if (!this.stepBurn(b, h) && this.burns[i] === b) this.burns.splice(i--, 1);
+    }
     // Index loops: a hit can add shots and hazards, or clear the lot when it kills the hero.
     for (let i = 0; i < this.views.length; i++) {
       const s = this.views[i]!;
