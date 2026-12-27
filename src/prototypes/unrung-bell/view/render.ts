@@ -110,7 +110,7 @@ export class Renderer {
     placeLamps(this.camera, sight.value);
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(this.scene, this.camera);
-    // Bloom: only what is brighter than paper, at a quarter of the size.
+    // Bloom: only what glows, at a quarter of the size, so lit floors stay crisp.
     const { width, height } = this.glowA, main = this.quad.material, blur = this.blur.uniforms;
     this.quad.material = this.blur;
     const pass = (from: THREE.Texture, into: THREE.WebGLRenderTarget, x: number, y: number, cut: number): void => {
@@ -120,7 +120,7 @@ export class Renderer {
       this.renderer.setRenderTarget(into);
       this.renderer.render(this.flatScene, this.flatCamera);
     };
-    pass(this.target.texture, this.glowB, 1, 0, 0.75);
+    pass(this.target.texture, this.glowB, 1, 0, 0.85);
     pass(this.glowB.texture, this.glowA, 0, 1, 0);
     pass(this.glowA.texture, this.glowB, 2.4, 0, 0);
     pass(this.glowB.texture, this.glowA, 0, 2.4, 0);
@@ -154,11 +154,22 @@ float nearness(vec2 uv) { return (1.0 - texture2D(uDepth, uv).r * (uFar - uNear)
 float inkLine(vec2 uv) {
   vec2 t = max(1.0, uSize.y / 760.0) / uSize;
   float c = nearness(uv);
+  float dist = 1.0 / max(c, 1e-4);
+  // Far off, steps and kerbs are thinner than a pixel and would break into dots: ask more of an edge, then drop it.
+  if (dist > 60.0) return 0.0;
   float l = nearness(uv - vec2(t.x, 0.0)), r = nearness(uv + vec2(t.x, 0.0)), d = nearness(uv - vec2(0.0, t.y)), u = nearness(uv + vec2(0.0, t.y));
   float bend = max(l + r - 2.0 * c, u + d - 2.0 * c) / c; // more than nothing behind something nearer
   float fold = max(2.0 * c - l - r, 2.0 * c - u - d) / c;
-  float far = exp(-0.018 / max(c, 1e-4));
-  return clamp(smoothstep(0.012, 0.05, bend) + 0.6 * smoothstep(0.02, 0.06, fold), 0.0, 1.0) * far;
+  float more = max(0.0, dist - 12.0) * 0.0012;
+  float edge = smoothstep(0.012 + more, 0.05 + more * 2.0, bend) * (1.0 - smoothstep(28.0, 60.0, dist));
+  float crease = 0.6 * smoothstep(0.022, 0.06, fold) * (1.0 - smoothstep(12.0, 30.0, dist));
+  return clamp(edge + crease, 0.0, 1.0);
+}
+/** Ragged brush strokes reaching in from the frame: 0 in the middle, growing outwards. Seamless round the circle. */
+float brush(vec2 p) {
+  vec2 around = normalize(p + 1e-5);
+  float big = noise(around * 7.0 + 3.0), fine = noise(around * 23.0 + 11.0);
+  return dot(p, p) * 2.0 + (big * big * 0.5 + fine * 0.18 - 0.26) * smoothstep(0.1, 0.5, length(p));
 }
 void main() {
   vec2 uv = vUv;
@@ -177,34 +188,40 @@ void main() {
   vec2 p = uv - 0.5;
   float edge = dot(p, p) * 2.0; // 0 in the middle, 1 in the corners
   float luma = dot(c, vec3(0.299, 0.587, 0.114));
+  // The grade: richer mids and blacks that reach black.
+  c = clamp(mix(vec3(luma), c, 1.12), 0.0, 1.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+  float ragged = brush(p);
+  vec3 ink = vec3(0.035, 0.015, 0.05);
 
-  // Low health: colour drains and the dark leans in.
-  c = mix(c, vec3(luma), uLow * 0.75);
-  c *= 1.0 - smoothstep(0.15, 0.85, edge) * uLow * 0.6;
+  // Low health: colour drains and black strokes creep in from the corners, breathing with the beat.
+  c = mix(c, vec3(luma), uLow * 0.6);
+  c = mix(c, ink, smoothstep(0.0, 0.012, ragged - (1.1 - uLow * 0.55)) * min(1.0, uLow * 1.6) * 0.92);
 
   // Parry: one short push of colour and warmth, strongest where it is not the middle.
   c = mix(vec3(luma), c, 1.0 + uParry * 0.25);
   c = (c - 0.5) * (1.0 + uParry * 0.06) + 0.5;
   c += vec3(0.045, 0.034, 0.008) * uParry * (0.45 + edge);
 
-  c *= 1.0 - smoothstep(0.3, 1.1, edge) * 0.42; // vignette
+  c *= 1.0 - smoothstep(0.25, 1.1, edge) * 0.5; // vignette
 
-  // Hurt: a vermilion bite at the edges, not a flash, and smooth enough not to read as spatter.
-  float bite = smoothstep(0.45, 1.05, edge + (noise(uv * vec2(aspect, 1.0) * 14.0) - 0.5) * 0.08);
-  c = mix(c, vec3(0.55, 0.16, 0.06), bite * uHurt * 0.75);
+  // Hurt: crimson strokes bite in with a hard edge, ink behind them, and pull back.
+  if (uHurt > 0.001) {
+    float bite = ragged - (1.05 - uHurt * 0.42);
+    c = mix(c, vec3(0.62, 0.04, 0.09), smoothstep(0.0, 0.012, bite) * min(1.0, uHurt * 1.5) * 0.88);
+    c = mix(c, ink, smoothstep(0.1, 0.112, bite) * min(1.0, uHurt * 1.5));
+  }
 
-  // Death: ink soaks in from the edges until the page is nearly black.
+  // Death: ink closes in as a ragged frame and stops there: the fall is the thing to see.
   if (uDeath > 0.0) {
-    vec2 q = uv * vec2(aspect, 1.0);
-    float n = noise(q * 3.5) * 0.6 + noise(q * 11.0) * 0.28 + noise(q * 33.0) * 0.12;
-    // The ink closes a frame round her and stops there: the fall is the thing to see.
-    float reach = uDeath * 1.1 - (1.0 - edge) * 1.15 - n * 0.35;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(c, vec3(l) * 0.85, min(1.0, uDeath * 1.6));
-    c = mix(c, vec3(0.32, 0.3, 0.36) * l, smoothstep(-0.16, -0.02, reach)); // the wet rim of the wash
-    c = mix(c, vec3(0.055, 0.045, 0.078), smoothstep(-0.02, 0.05, reach));
+    c = mix(c, vec3(l * 0.9, l * 0.72, l * 0.85), min(1.0, uDeath * 1.6));
+    vec2 q = uv * vec2(aspect, 1.0);
+    float reach = ragged + noise(q * 9.0) * 0.14 - (1.5 - uDeath * 1.2);
+    c = mix(c, vec3(0.45, 0.02, 0.08), smoothstep(0.0, 0.012, reach));
+    c = mix(c, ink, smoothstep(0.055, 0.067, reach));
     c *= 1.0 - 0.15 * smoothstep(0.6, 1.0, uDeath);
   }
 
-  gl_FragColor = vec4(clamp(c, 0.0, 1.0) + (hash(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
