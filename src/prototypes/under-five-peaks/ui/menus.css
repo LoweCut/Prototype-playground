@@ -1,0 +1,71 @@
+/* Title, pause, death, relics, the end. */
+.ufp-screen { position: absolute; inset: 0; z-index: 20; display: grid; padding: calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; background: rgb(8 10 14 / 0.62); pointer-events: auto; }
+.ufp-screen h1 { margin: 0; font: 48px/44px var(--face); }
+.ufp-screen p { margin: 0; }
+.ufp-screen.ufp-arrive { animation: none; }
+.ufp-screen.ufp-arrive > * { animation: ufp-rise var(--dur-3) var(--ease-out); }
+.ufp-docket { position: relative; display: grid; gap: 16px; width: min(400px, 100%); margin: auto; padding: 22px; background: var(--panel); box-shadow: 0 -3px var(--edge-line), 0 3px var(--edge-line), -3px 0 var(--edge-line), 3px 0 var(--edge-line); }
+.ufp-masthead { display: flex; align-items: center; gap: 14px; }
+.ufp-title { background: linear-gradient(90deg, rgb(8 10 14 / 0.75), rgb(8 10 14 / 0.15) 70%); }
+.ufp-title .ufp-docket { margin: auto auto auto clamp(0px, 7vw, 110px); }
+.ufp-title h1 { font-size: 60px; line-height: 50px; }
+.ufp-title .ufp-seal { flex: none; width: 80px; height: 80px; }
+.ufp-stack { display: grid; gap: 10px; }
+.ufp-two { display: grid; justify-items: start; gap: 2px; }
+.ufp-sub { font-size: 18px; line-height: 18px; color: #ffe3cf; }
+.ufp-stack .ufp-big { padding: 8px 16px; }
+.ufp-switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.ufp-switch { justify-content: flex-start; padding: 4px 10px; }
+.ufp-switch-state { min-width: 34px; margin-left: auto; padding: 1px 6px 2px; background: var(--ink); color: var(--muted); text-align: center; }
+.ufp-switch[aria-pressed='true'] .ufp-switch-state { background: var(--paper); color: var(--on-paper); }
+.ufp-fresh { display: grid; gap: 8px; }
+.ufp-ask { color: #f3b7a5; }
+.ufp-leave { display: flex; flex-wrap: wrap; gap: 8px; }
+.ufp-leave > * { flex: 1 1 auto; }
+.ufp-library { justify-self: start; background: transparent; box-shadow: none; padding-inline: 8px; color: var(--muted); }
+.ufp-folder .ufp-more { width: 100%; justify-content: space-between; }
+.ufp-more .icon { transition: transform var(--dur-3) var(--ease-out); }
+.ufp-more[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.ufp-controls { padding: 8px 2px 0; font-size: 14px; }
+.ufp-controls div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid #333d48; }
+.ufp-controls dt { color: var(--muted); }
+.ufp-controls dd { text-align: right; }
+.ufp-ui a.ufp-library { color: var(--muted); --face-bg: transparent; }
+
+.ufp-death { background: none; pointer-events: none; }
+.ufp-death .ufp-docket { width: min(360px, 100%); margin: auto auto 12%; pointer-events: auto; border-top: 5px solid var(--red); }
+.ufp-death .ufp-stamp,
+.ufp-win .ufp-stamp { right: 16px; top: 16px; color: #e5604d; }
+.ufp-death .ufp-primary { flex: 1; min-height: 48px; }
+
+.ufp-tally { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; font: 22px/28px var(--face); }
+.ufp-tally div { display: flex; justify-content: space-between; border-bottom: 1px solid #333d48; }
+.ufp-tally dt { color: var(--muted); }
+.ufp-win .ufp-stamp { position: static; justify-self: start; margin-bottom: -6px; }
+
+.ufp-relic-box { display: grid; justify-items: center; gap: 12px; width: min(860px, 100%); margin: auto; text-align: center; }
+.ufp-relic-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; width: 100%; margin-top: 8px; }
+.ufp-relic-card { display: grid; justify-items: center; align-content: start; gap: 10px; padding: 20px 16px 16px; border: 0; border-top: 6px solid var(--red); font: inherit; transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out), opacity var(--dur-2) var(--ease-out); animation: ufp-rise var(--dur-3) var(--ease-out) calc(var(--i, 0) * 40ms) backwards; }
+.ufp-relic-card img { width: 64px; height: 64px; }
+.ufp-relic-card .ufp-find-name { font-size: 25px; line-height: 23px; }
+.ufp-relic-card .ufp-power-text { font-size: 15px; }
+@media (hover: hover) { .ufp-relic-card:hover { background: #e9dcb8; transform: translateY(-4px); } }
+.ufp-relic-card:active { transform: scale(0.97); background: var(--paper-2); }
+.ufp-relic-cards:has(.ufp-taken) .ufp-relic-card:not(.ufp-taken) { opacity: 0.25; transform: translateY(8px); }
+@media (max-width: 640px) {
+  .ufp-relic-cards { grid-template-columns: 1fr; gap: 12px; }
+  .ufp-relic-card { grid-template-columns: 64px 1fr; justify-items: start; gap: 2px 14px; padding: 12px; text-align: left; }
+  .ufp-relic-card img { grid-row: span 3; align-self: center; }
+  .ufp-title h1 { font-size: 48px; line-height: 40px; }
+  .ufp-title .ufp-docket { margin: auto auto 0; }
+  .ufp-title { background: linear-gradient(transparent, rgb(8 10 14 / 0.6)); }
+  .ufp-title .ufp-seal { width: 60px; height: 60px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .ufp-screen { padding-block: 10px; }
+  .ufp-docket { gap: 10px; padding: 14px 18px; width: min(480px, 100%); }
+  .ufp-title h1 { font-size: 44px; line-height: 40px; }
+  .ufp-title .ufp-seal { width: 40px; height: 40px; }
+  .ufp-death .ufp-docket { margin-bottom: 8px; }
+  .ufp-relic-card { padding: 12px; gap: 6px; }
+}
