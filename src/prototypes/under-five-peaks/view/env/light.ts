@@ -12,12 +12,14 @@ import type { Hour } from './clock';
 
 const MARGIN = 13, SNAP = 4, MAX = 1.4, AIR = 0.91, DIAG = Math.SQRT2;
 const HALF = new Uint16Array(1025); for (let i = 0; i <= 1024; i++) HALF[i] = THREE.DataUtils.toHalfFloat((i / 1024) * MAX);
+/** Underground the dim end is lifted, so a lamp shows the shape of a cave and not just the wall beside it. */
+const LIFT = new Float32Array(1025); for (let i = 0; i <= 1024; i++) LIFT[i] = 1024 * (i / 1024) ** 0.6 - i;
 const curve = (f: number): [number, number] => [f, f ** DIAG];
 const F_AIR = curve(AIR), F_ROCK = curve(0.56), F_WATER = curve(0.84), F_WEB = curve(0.82);
 
 /** What each thing gives off: colour, flicker, and where in its footprint the flame is. */
 export const GLOW: Partial<Record<ThingKind, { c: RGB; flicker: number; x: number; y: number }>> = {
-  torch: { c: [1.18, 0.82, 0.46], flicker: 0.1, x: 0.5, y: 0.8 }, lantern: { c: [1.22, 0.88, 0.52], flicker: 0.03, x: 0.5, y: 0.8 }, brazier: { c: [1.35, 0.84, 0.4], flicker: 0.13, x: 1, y: 1.6 },
+  torch: { c: [1.38, 0.98, 0.56], flicker: 0.1, x: 0.5, y: 0.8 }, lantern: { c: [1.4, 1.02, 0.62], flicker: 0.03, x: 0.5, y: 0.8 }, brazier: { c: [1.35, 0.84, 0.4], flicker: 0.13, x: 1, y: 1.6 },
   shrine: { c: [1.12, 0.8, 0.46], flicker: 0.04, x: 2.5, y: 1.3 }, kiln: { c: [1.0, 0.52, 0.24], flicker: 0.12, x: 1.5, y: 0.7 }, still: { c: [0.62, 0.42, 0.24], flicker: 0.1, x: 1, y: 0.3 },
   altar: { c: [0.86, 0.66, 0.34], flicker: 0.05, x: 1.5, y: 1.5 }, peach: { c: [0.82, 0.5, 0.42], flicker: 0.03, x: 1, y: 1.2 }, geode: { c: [0.72, 0.36, 0.2], flicker: 0.04, x: 1, y: 0.8 }, cocoon: { c: [0.16, 0.13, 0.2], flicker: 0, x: 1, y: 1 },
 };
@@ -48,7 +50,11 @@ export class LightGrid {
     const x0 = Math.floor((camera.x - camera.halfW - MARGIN) / SNAP) * SNAP, y0 = Math.floor((camera.y - camera.halfH - MARGIN) / SNAP) * SNAP, w = Math.ceil((camera.halfW * 2 + MARGIN * 2) / SNAP + 1) * SNAP, h = Math.ceil((camera.halfH * 2 + MARGIN * 2) / SNAP + 1) * SNAP;
     this.frameTo(x0, y0, w, h); this.fill(frame, hour); for (let i = 0; i < 2; i++) this.sweep();
     const { goal, now, data } = this, k = this.fresh ? 1 : 1 - Math.exp(-dt / 0.07); this.fresh = false;
-    for (let i = 0; i < now.length; i++) { const v = now[i]! < 0 ? goal[i]! : now[i]! + (goal[i]! - now[i]!) * k; now[i] = v; data[i] = HALF[v >= MAX ? 1024 : (v * (1024 / MAX)) | 0]!; }
+    for (let i = 0; i < now.length; i++) { const v = now[i]! < 0 ? goal[i]! : now[i]! + (goal[i]! - now[i]!) * k; now[i] = v; }
+    for (let i = 0; i < now.length; i += 4) {
+      const open = Math.min(1, now[i + 3]!);
+      for (let e = 0; e < 4; e++) { const v = now[i + e]!, n = v >= MAX ? 1024 : (v * (1024 / MAX)) | 0; data[i + e] = HALF[e === 3 ? n : (n + LIFT[n]! * (1 - open)) | 0]!; }
+    }
     this.texture!.needsUpdate = true; LIGHT.uLightRect.value.set(x0, y0, w, h); this.cost += (performance.now() - began - this.cost) * 0.1;
   }
 

@@ -142,7 +142,7 @@
 .ufp-left { display: grid; justify-items: start; gap: 8px; }
 .ufp-right { display: grid; justify-items: end; gap: 10px; width: 268px; }
 .ufp-vitals { display: grid; gap: 5px; padding: 8px 10px; background: rgb(18 22 28 / 0.82); }
-.ufp-vital-row { display: flex; align-items: end; gap: 10px; }
+.ufp-vital-row { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
 .ufp-peaches { display: block; width: calc(var(--w, 59) * var(--px, 2) * 1px); }
 .ufp-health { font: 26px/20px var(--face); }
 .ufp-health::after { content: attr(data-max); color: var(--muted); font-size: 20px; }
@@ -255,7 +255,7 @@
 @media (hover: hover) { .ufp-prompt:hover { background: #e9dcb8; } }
 .ufp-prompt:active { background: var(--paper-2); }
 [data-device='touch'] .ufp-prompt { min-height: 48px; padding: 4px 16px; }
-.ufp-bubble { max-width: min(260px, 70vw); padding: 7px 11px; font-size: 15px; line-height: 1.35; }
+.ufp-bubble { z-index: 5; max-width: min(260px, 70vw); padding: 7px 11px; font-size: 15px; line-height: 1.35; }
 .ufp-bubble::after { content: ''; position: absolute; left: calc(50% - 4px); bottom: -8px; width: 8px; height: 6px; background: var(--paper); box-shadow: 0 2px var(--paper-line); }
 .ufp-pointer { width: 0; height: 0; color: #f0745f; }
 .ufp-pointer .icon { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; padding: 3px; background: var(--ink); stroke-width: 3; transform: rotate(var(--turn, 0rad)); }
@@ -390,8 +390,16 @@
   .ufp-buffs { order: 2; }
   .ufp-feed { order: 3; }
   .ufp-pinned { order: 0; }
-  .ufp-boss { top: 27%; width: calc(100% - 48px); min-width: 0; }
-  .ufp-card { top: 29%; }
+  .ufp-peaches { --px: 1.5; }
+  .ufp-vitals { max-width: calc(100vw - 148px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  /* In a fight the bar takes the goal's place. */
+  .ufp-hud:has(.ufp-boss:not([hidden])) :is(.ufp-goal, .ufp-pinned) { display: none; }
+  .ufp-hud:has(.ufp-find:not([hidden])) .ufp-feed { visibility: hidden; }
+  .ufp-feed-row:nth-last-child(n + 4) { display: none; }
+  .ufp-hud:has(.ufp-boss:not([hidden])) .ufp-buffs { margin-top: 74px; }
+  .ufp-hud:has(.ufp-card:not([hidden])) :is(.ufp-feed, .ufp-buffs) { visibility: hidden; }
+  .ufp-boss { top: calc(124px + env(safe-area-inset-top)); width: calc(100% - 48px); min-width: 0; }
+  .ufp-card { top: 30%; }
   .ufp-card-title { font-size: 40px; line-height: 38px; }
   .ufp-deck { bottom: calc(8px + env(safe-area-inset-bottom)); justify-items: start; }
   [data-device='touch'] .ufp-cluster { bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -420,6 +428,10 @@
 @media (max-height: 720px) and (orientation: portrait) {
   .ufp-ui[data-device='touch'] .ufp-low { top: calc(172px + env(safe-area-inset-top)); bottom: auto; }
   .ufp-ui[data-device='touch'] .ufp-hud:has(.ufp-teach:not([hidden])) .ufp-fold { grid-template-rows: 0fr; }
+  .ufp-ui[data-device='touch'] .ufp-hud:has(:is(.ufp-boss, .ufp-card, .ufp-find):not([hidden])) .ufp-teach { visibility: hidden; }
+  .ufp-ui[data-device='touch'] .ufp-hud:has(.ufp-card:not([hidden])) .ufp-notes { visibility: hidden; }
+  .ufp-ui[data-device='touch'] .ufp-card { top: calc(190px + env(safe-area-inset-top)); }
+  .ufp-feed-row:nth-last-child(n + 2) { display: none; }
 }
 
 /* Short, wide phones: finds move under the health so the thumbs keep the right side. */
@@ -431,20 +443,27 @@
   .ufp-menu-btn { min-width: 48px; min-height: 40px; }
   .ufp-top-row { justify-content: end; }
   .ufp-pinned { display: none; }
-  .ufp-find { position: fixed; left: calc(12px + env(safe-area-inset-left)); top: calc(96px + env(safe-area-inset-top)); width: 270px; }
+  .ufp-peaches { --px: 1.5; }
+  .ufp-buffs { max-width: 300px; }
+  .ufp-find { position: fixed; left: calc(12px + env(safe-area-inset-left)); top: calc(108px + env(safe-area-inset-top)); width: 270px; }
   .ufp-find .ufp-find-lore { display: none; }
   .ufp-find-end { margin-top: 6px; }
   .ufp-feed-row:nth-last-child(n + 4) { display: none; }
-  .ufp-hud:has(.ufp-find:not([hidden])) .ufp-feed { visibility: hidden; }
+  .ufp-hud:has(.ufp-find:not([hidden])) :is(.ufp-feed, .ufp-buffs) { visibility: hidden; }
   .ufp-deck { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ufp-ui[data-device='touch'] .ufp-deck { left: calc(50% - 14px); }
   .ufp-low { bottom: calc(66px + env(safe-area-inset-bottom)); max-width: min(360px, calc(100% - 24px)); }
-  .ufp-boss { width: calc(100% - 520px); min-width: 230px; }
-  .ufp-card { top: 16%; }
+  .ufp-boss { width: calc(100% - 560px); min-width: 230px; }
+  .ufp-card { top: 20%; }
   .ufp-card-title { font-size: 36px; line-height: 34px; }
   .ufp-wall-btn { position: absolute; bottom: calc(100% + 8px); }
 }
 @media (max-width: 1040px) and (min-height: 501px) and (orientation: landscape) {
   .ufp-ui:not([data-device='touch']) .ufp-powers { left: auto; right: 12px; bottom: 84px; }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .ufp-hud:has(.ufp-bubble) :is(.ufp-feed, .ufp-buffs) { visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {

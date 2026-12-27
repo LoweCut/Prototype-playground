@@ -33,7 +33,7 @@ export class Feed {
   private cardLeft = 0;
   private time = 0;
 
-  constructor(private readonly ports: Ports, hud: Hud) {
+  constructor(private readonly ports: Ports, private readonly hud: Hud) {
     this.list.setAttribute('role', 'log'); this.list.setAttribute('aria-label', 'Picked up');
     this.noteList.setAttribute('role', 'status'); this.card.setAttribute('role', 'status');
     this.slip.hidden = this.card.hidden = true;
@@ -140,6 +140,9 @@ export class Feed {
     replay(this.slip, 'ufp-arrive');
   }
 
+  /** A find waits for a fight, a name card or somebody talking to be over: there's one top of the screen. */
+  private roomForSlip(): boolean { return this.ports.state().boss === null && !this.cards.length && this.cardLeft <= 0 && !this.hud.speaking; }
+
   update(dt: number): void {
     this.time += dt;
     while (this.rows[0] && this.time > this.rows[0].until) this.rows.shift()!.root.remove();
@@ -153,7 +156,7 @@ export class Feed {
       this.slipLeft -= dt;
       this.slip.classList.toggle('ufp-going', this.slipLeft < 0.16);
       if (this.slipLeft <= 0 || (this.finds.length && this.slipLeft < SLIP_TIME - 5)) { this.find = null; this.slip.hidden = true; }
-    } else if (this.finds.length) this.open(this.finds.shift()!);
+    } else if (this.finds.length && this.roomForSlip()) this.open(this.finds.shift()!);
 
     this.cardLeft -= dt;
     this.card.classList.toggle('ufp-going', this.cardLeft < 0.2);

@@ -120,6 +120,7 @@ export class Hud {
     this.root.append(this.edge, ...this.wards, div('top', this.left, this.right), this.bossBar, this.low, div('deck', this.wall, div('deck-row', this.belt)), this.powers, controls.cluster);
   }
 
+  get speaking(): boolean { return this.bubbles.size > 0; }
   setWall(on: boolean): void { this.wall.setAttribute('aria-pressed', String(on)); }
   setPin(recipe: Recipe | null): void { this.pin = recipe; this.pinCheck = 0; }
   private openGoal(open: boolean): void { this.goalOpen = open; this.goal.setAttribute('aria-expanded', String(open)); }
@@ -307,9 +308,9 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- pinned to the world
-  private put(node: HTMLElement, x: number, y: number, room = LABEL_ROOM): void {
+  private put(node: HTMLElement, x: number, y: number, room = LABEL_ROOM, top = room): void {
     const w = this.root.clientWidth, half = node.offsetWidth / 2, tall = node.offsetHeight;
-    const px = Math.max(half + room, Math.min(w - half - room, x)), py = Math.max(tall + room, y);
+    const px = Math.max(half + room, Math.min(w - half - room, x)), py = Math.max(tall + top, y);
     node.style.transform = `translate(${Math.round(px - half)}px, ${Math.round(py - tall)}px)`;
   }
   private world(state: State): void {
@@ -327,7 +328,8 @@ export class Hud {
       if (!npc || this.time > b.until) { b.root.remove(); this.bubbles.delete(id); continue; }
       const at = project(npc.x, npc.y + npc.h + 0.5);
       show(b.root, at.x > -80 && at.x < w + 80 && at.y > -40 && at.y < tall + 80);
-      if (!b.root.hidden) this.put(b.root, at.x, at.y);
+      // Below the health, and drawn over the rest of the column: it's up for a few seconds at most.
+      if (!b.root.hidden) this.put(b.root, at.x, at.y, LABEL_ROOM, this.left.firstElementChild!.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 8);
     }
     const goal = state.goal?.at ?? null;
     let on = goal !== null;
