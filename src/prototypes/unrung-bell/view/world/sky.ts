@@ -1,12 +1,13 @@
 /** Sky dome, the one enormous thing in each sky, light, fog and water, all cross-faded as the hero climbs. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { nodes, route } from '../../sim/level';
 import { ink } from '../ink';
 import { REGIONS } from './areas';
 import { clock, type Kit } from './kit';
 
 /** The last shore once the bell has rung: gold pours in from the world above. */
-const DAWN = { top: 0x5a2458, horizon: 0xf0a050, disc: 0xfff2cc, sun: 0xffe0a8, shade: 0x7a4058, rim: 0xffe9a8, power: 1.3 };
+const DAWN = { top: 0x8a3660, horizon: 0xf8a844, disc: 0xffecb0, sun: 0xffc868, shade: 0x8c4a3c, rim: 0xffe9a8, power: 1.5, gold: 0xffb428 };
 /** Where one mood hands over to the next, along z (the path only ever goes up z). */
 const BORDERS = [163, 276, 402], SOFT = 16;
 
@@ -16,26 +17,93 @@ export function weights(z: number, out: number[]): void {
   out[0] = 1 - a; out[1] = a - b; out[2] = b - c; out[3] = c;
 }
 
+/** The river's colour under that light, in linear terms. */
+const GOLD = new THREE.Color(DAWN.gold).toArray().map((v) => v.toFixed(3)).join();
 /** Half the width, in metres, of the square round the hero that real shadows cover. */
 const SHADE = 20;
 
 const DOME_VERT = 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position = p.xyww; }';
-const DISC = `
+/**
+ * A painted cavern sky: a gradient, a ragged roof of rock hung with points, long brush strokes of cloud, and a
+ * disc ringed and rayed. Everything is a function of direction alone, so nothing swims or flickers.
+ */
+const DOME = `
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+  float edge(float d) { float w = fwidth(d) + 1e-5; return smoothstep(-w, w, d); }
+  /** One stroke of cloud: thick in places, thinning to nothing. Positive inside. */
+  float stroke(vec2 around, float up, float level, float thick, float seed) {
+    float body = noise(around * 2.3 + seed) - 0.42;
+    float mid = level + (noise(around * 1.6 + seed * 3.0) - 0.5) * 0.07 + (noise(around * 7.0 + seed) - 0.5) * 0.018;
+    return body * thick * 2.6 - abs(up - mid);
+  }
   vec3 sky(vec3 d) {
     float up = clamp(d.y, 0.0, 1.0);
-    vec3 c = mix(uHorizon, uTop, pow(smoothstep(0.02, 0.55, up), 0.8));
+    vec2 around = d.xz / max(length(d.xz), 1e-4);
+    vec3 c = mix(uHorizon, uTop, pow(smoothstep(0.02, 0.5, up), 0.8));
     float a = acos(clamp(dot(d, uAt), -1.0, 1.0));
-    c = mix(c, uDisc, 0.22 * (1.0 - smoothstep(uSize, uSize * 2.6, a)));
-    return mix(c, uDisc * 1.25, 1.0 - smoothstep(uSize - 0.002, uSize + 0.002, a));
+    c = mix(c, uDisc, 0.3 * (1.0 - smoothstep(uSize, uSize * 2.8, a)));
+
+    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), uAt)), above = cross(uAt, right);
+    float phi = atan(dot(d, above), dot(d, right));
+    float ray = edge(sin(phi * 22.0) - 0.45 + 0.35 * sin(phi * 8.0)) * smoothstep(uSize * 1.3, uSize * 1.6, a) * (1.0 - smoothstep(uSize * 1.6, uSize * 4.0, a));
+    c = mix(c, uDisc, 0.2 * uRays * ray);
+
+    vec3 lit = mix(uHorizon, uDisc, 0.42), dark = uTop * 0.45 + uHorizon * 0.12;
+    float low = stroke(around, up, 0.085, 0.07, 3.0), middle = stroke(around, up, 0.2, 0.055, 11.0), high = stroke(around, up, 0.33, 0.06, 23.0);
+    c = mix(c, mix(uHorizon, uTop, 0.55), edge(low + 0.012) * 0.8);
+    c = mix(c, lit, edge(low) * 0.6);
+    c = mix(c, dark, edge(middle) * 0.85);
+    c = mix(c, lit, edge(middle) * (1.0 - edge(middle - 0.006)) * step(d.y, 0.21) * 0.8);
+    c = mix(c, dark, edge(high) * 0.6);
+
+    // The disc stands in front of the far clouds, with an inked gap and a bright ring.
+    c = mix(c, uTop * 0.5 + uDisc * 0.12, (1.0 - edge(a - uSize * 1.13)) * 0.85);
+    c = mix(c, uDisc, (1.0 - edge(a - uSize * 1.2)) * edge(a - uSize * 1.13));
+    vec3 face = mix(uDisc * 1.2, mix(uDisc, uHorizon, 0.22), smoothstep(uSize * 0.3, uSize, a));
+    face = mix(face, uDisc * 0.8, (1.0 - edge(a - uSize * 0.8)) * edge(a - uSize * 0.76) * uRays);
+    c = mix(c, face, 1.0 - edge(a - uSize));
+    float cross_ = stroke(around, up, uAt.y - uSize * 0.45, 0.022, 41.0);
+    c = mix(c, dark, edge(cross_) * (1.0 - edge(a - uSize * 1.3)));
+
+    // The roof of the underworld.
+    float n = noise(around * 4.0 + 7.0) * 0.16 + noise(around * 11.0) * 0.07;
+    float spike = pow(noise(around * 26.0 + 2.0), 4.0) * 0.16;
+    float roof = d.y - (0.62 - n - spike);
+    float back = d.y - (0.5 - noise(around * 6.0 + 31.0) * 0.2 - pow(noise(around * 19.0), 4.0) * 0.12);
+    c = mix(c, mix(uTop, uHorizon, 0.22) * 0.75, edge(back) * uRock * 0.85);
+    c = mix(c, uTop * 0.3, edge(roof) * uRock);
+    c = mix(c, lit * 0.8, edge(roof) * (1.0 - edge(roof - 0.008)) * uRock * 0.5);
+    return c;
   }`;
+
+/**
+ * A river that rises with the climb through region `area`: a strip bent at the path's own landings, `under`
+ * metres below them. Fixed in z, so nothing moves or pops as the hero goes, and it stays under the way.
+ */
+function slope(area: number, floor: number, under: number): THREE.BufferGeometry {
+  const from = (BORDERS[area - 1] ?? -300) - SOFT, to = (BORDERS[area] ?? 700) + SOFT;
+  const rows = route.map((id) => nodes[id]).filter((n) => n.z > from && n.z < to).map((n) => [n.z, Math.max(floor, n.h - under)] as const);
+  rows.unshift([-350, rows[0]![1]]);
+  rows.push([850, rows[rows.length - 1]![1]]);
+  const pos: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const [a, ha] = rows[i - 1]!, [b, hb] = rows[i]!;
+    pos.push(-350, ha, a, -350, hb, b, 350, hb, b, -350, ha, a, 350, hb, b, 350, ha, a);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
 
 export class Sky {
   readonly group = new THREE.Group();
   private sun = new THREE.DirectionalLight();
   private fog = new THREE.Fog(0xffffff, 10, 60);
-  private uniforms = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uDisc: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uSize: { value: 0.1 } };
+  private uniforms = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uDisc: { value: new THREE.Color() }, uAt: { value: new THREE.Vector3() }, uSize: { value: 0.1 }, uRock: { value: 1 }, uRays: { value: 0 } };
   private shapes: { root: THREE.Group; material: THREE.MeshBasicMaterial; area: number }[] = [];
-  private water: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; area: number }[] = [];
+  private gold = { value: 0 };
+  private water: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; area: number }[] = [];
   private w = [1, 0, 0, 0];
   private a = new THREE.Color();
   private dir = new THREE.Vector3();
@@ -57,7 +125,7 @@ export class Sky {
       kit.own(new THREE.ShaderMaterial({
         uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
         vertexShader: DOME_VERT,
-        fragmentShader: `uniform vec3 uTop, uHorizon, uDisc, uAt; uniform float uSize; varying vec3 vDir; ${DISC}
+        fragmentShader: `uniform vec3 uTop, uHorizon, uDisc, uAt; uniform float uSize, uRock, uRays; varying vec3 vDir; ${DOME}
           void main() { gl_FragColor = vec4(sky(normalize(vDir)), 1.0);
           #include <colorspace_fragment>
           }`,
@@ -105,9 +173,9 @@ export class Sky {
       const river = mood.river;
       if (!river) return;
       const material = kit.own(new THREE.ShaderMaterial({
-        uniforms: { uHorizon: this.uniforms.uHorizon, uDeep: { value: new THREE.Color(river.deep) }, uBright: { value: new THREE.Color(river.bright) }, uBurn: { value: river.burn }, uClock: clock, uNear: { value: 0 }, uFar: { value: 1 }, uShow: { value: 1 } }, transparent: true,
+        uniforms: { uHorizon: this.uniforms.uHorizon, uDeep: { value: new THREE.Color(river.deep) }, uBright: { value: new THREE.Color(river.bright) }, uBurn: { value: river.burn }, uClock: clock, uNear: { value: 0 }, uFar: { value: 1 }, uShow: { value: 1 }, uGold: this.gold }, transparent: true,
         vertexShader: 'varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `uniform vec3 uHorizon, uDeep, uBright; uniform float uBurn, uClock, uNear, uFar, uShow; varying vec3 vWorld;
+        fragmentShader: `uniform vec3 uHorizon, uDeep, uBright; uniform float uBurn, uClock, uNear, uFar, uShow, uGold; varying vec3 vWorld;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
           void main() {
@@ -122,13 +190,14 @@ export class Sky {
             c = mix(c, mix(uDeep, uBright, 0.45), pool * (0.4 + 0.6 * soft));
             c = mix(c, uBright * uBurn, vein * (0.25 + 0.75 * soft));
             c += uBright * uBurn * 0.5 * core * soft;
+            c = mix(c, vec3(${GOLD}) * (0.3 + 0.75 * vein + 0.3 * pool + 0.2 * core), uGold * 0.85);
             c = mix(c, uHorizon, smoothstep(uNear, uFar, dist));
             gl_FragColor = vec4(c, uShow);
             #include <colorspace_fragment>
           }`,
       }));
-      const mesh = new THREE.Mesh(kit.own(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2)), material);
-      mesh.position.y = river.y;
+      const shape = river.follow === undefined ? new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2) : slope(area, river.y, river.follow);
+      const mesh = new THREE.Mesh(kit.own(shape), material);
       mesh.frustumCulled = false;
       this.water.push({ mesh, area });
       this.group.add(mesh);
@@ -141,7 +210,7 @@ export class Sky {
     const u = this.uniforms;
     u.uTop.value.setRGB(0, 0, 0); u.uHorizon.value.setRGB(0, 0, 0); u.uDisc.value.setRGB(0, 0, 0);
     this.sun.color.setRGB(0, 0, 0); ink.uInkShade.value.setRGB(0, 0, 0); ink.uInkRim.value.setRGB(0, 0, 0);
-    let near = 0, far = 0, power = 0, size = 0;
+    let near = 0, far = 0, power = 0, size = 0, rock = 0, rays = 0;
     const at = u.uAt.value.set(0, 0, 0), from = this.dir.set(0, 0, 0);
     for (let i = 0; i < 4; i++) {
       const k = w[i]!;
@@ -151,10 +220,12 @@ export class Sky {
       mix(u.uTop.value, m.top); mix(u.uHorizon.value, m.horizon); mix(u.uDisc.value, m.disc);
       mix(this.sun.color, m.sun); mix(ink.uInkShade.value, m.shade); mix(ink.uInkRim.value, m.rim);
       near += m.near * k; far += m.far * k; power += m.power * k; size += m.size * k;
+      rock += (m.rock ?? 0.8) * k; rays += (m.rays ?? 0.4) * k;
       at.x += m.at[0] * k; at.y += m.at[1] * k; at.z += m.at[2] * k;
       from.x += m.from[0] * k; from.y += m.from[1] * k; from.z += m.from[2] * k;
     }
     at.normalize();
+    this.gold.value = dawn * dawn * (3 - 2 * dawn);
     u.uSize.value = size;
     if (dawn > 0) {
       const k = dawn * dawn * (3 - 2 * dawn);
@@ -162,7 +233,12 @@ export class Sky {
       warm(u.uTop.value, DAWN.top); warm(u.uHorizon.value, DAWN.horizon); warm(u.uDisc.value, DAWN.disc);
       warm(this.sun.color, DAWN.sun); warm(ink.uInkShade.value, DAWN.shade); warm(ink.uInkRim.value, DAWN.rim);
       power += (DAWN.power - power) * k;
+      // The roof opens and the light comes down.
+      rock *= 1 - k;
+      rays += (1 - rays) * k;
     }
+    u.uRock.value = rock;
+    u.uRays.value = rays * (1 + dawn);
     this.fog.color.copy(u.uHorizon.value);
     this.fog.near = near;
     this.fog.far = this.far = far;
@@ -186,7 +262,9 @@ export class Sky {
       u.uShow!.value = show;
       u.uNear!.value = near;
       u.uFar!.value = far * 1.25;
-      mesh.position.set(hero.x, river.y, hero.z);
+      // A climbing river is laid out in the world already, so it only keeps pace sideways.
+      if (river.follow === undefined) mesh.position.set(hero.x, river.y, hero.z);
+      else mesh.position.set(hero.x, 0, 0);
     }
   }
 }
