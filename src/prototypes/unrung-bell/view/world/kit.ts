@@ -87,15 +87,14 @@ export function scenery<T extends THREE.Material>(material: T, sway = 0): T {
       at = instanceMatrix * at;
       #endif
       vAt = (modelMatrix * at).xyz;`)}`;
-    // Poles, trunks and pillars on the line to her are dithered away. Only above her shins, so floors stay.
+    // Whatever stands on the line to her is cut away with a clean edge, which the line pass then inks. Only
+    // above her shins, so floors stay. Anything pressed against the lens goes too.
     shader.fragmentShader = `uniform vec3 uSight;\nvarying vec3 vAt;\n${shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      {
-        vec3 to = uSight + vec3(0.0, 1.0, 0.0) - cameraPosition;
-        float t = dot(vAt - cameraPosition, to) / dot(to, to);
-        if (t > 0.0 && t < 0.92 && vAt.y > uSight.y + 0.5) {
-          float off = length(vAt - cameraPosition - to * t);
-          if (off < 1.3 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.0058)))) < 0.85 * smoothstep(1.3, 0.8, off)) discard;
-        }
+      if (vAt.y > uSight.y + 0.5) {
+        vec3 to = uSight + vec3(0.0, 1.0, 0.0) - cameraPosition, from = vAt - cameraPosition;
+        float t = dot(from, to) / dot(to, to);
+        float ragged = 0.08 * sin(vAt.y * 7.0 + vAt.x * 3.0) + 0.05 * sin(vAt.y * 17.0 + vAt.z * 5.0);
+        if ((t > -0.1 && t < 0.88 && length(from - to * t) < 0.95 + ragged) || dot(from, from) < 1.2) discard;
       }`)}`;
   };
   material.customProgramCacheKey = () => `scenery-${sway}`;
