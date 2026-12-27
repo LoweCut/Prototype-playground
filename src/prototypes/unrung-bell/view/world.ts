@@ -7,7 +7,7 @@ import { Live } from './world/live';
 import type { Stalk } from './world/common';
 import { buildProps } from './world/props';
 import { Sky } from './world/sky';
-import { paint } from './style';
+import { clearLamps } from './ink';
 
 /** Metres of z per chunk; the path only goes up z, so culling is one comparison. */
 const SPAN = 30, FIRST = -40;
@@ -37,65 +37,76 @@ export class WorldView implements ViewPart {
     buildGround(level, (z) => chunk(z).builder);
     buildProps(level, { at: (z) => chunk(z).builder, stalks: (z) => chunk(z).stalks });
     this.live = new Live(level, this.kit, this.calm.matches);
-    const bamboo = this.bamboo();
+    const plant = this.cypress();
     for (const c of this.chunks.values()) {
       c.builder.build(this.kit, c.group);
-      if (c.stalks.length) bamboo(c);
+      if (c.stalks.length) plant(c);
       this.group.add(c.group);
     }
     this.group.add(this.sky.group, this.live.group);
   }
 
-  /** Two instanced meshes a chunk: ringed stalks and leaf cards near their tops, swaying together. */
-  private bamboo(): (c: Chunk) => void {
+  /** Two instanced meshes a chunk: thorned trunks and flame-shaped crowns of black cypress, swaying together. */
+  private cypress(): (c: Chunk) => void {
     const kit = this.kit;
-    // A stalk 12 m tall with a dark ring at each node.
-    const stalk = kit.own(new THREE.CylinderGeometry(0.07, 0.11, 12, 5, 12, true).translate(0, 6, 0));
-    const p = stalk.getAttribute('position');
-    const colors = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) colors.fill(Math.round(p.getY(i)) % 2 ? 1.1 : 0.68, i * 3, i * 3 + 3);
-    stalk.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    // Leaf sprays: flat cards at angles up the top third.
-    const cards: number[] = [], uvs: number[] = [];
-    for (let i = 0; i < 7; i++) {
-      const y = 7 + i * 0.8, a = i * 2.4, out = 0.75;
-      const card = new THREE.PlaneGeometry(1.9, 1.15).rotateX(-0.7).translate(0, 0, out).rotateY(a).translate(0, y, 0).toNonIndexed();
-      cards.push(...card.getAttribute('position').array);
-      uvs.push(...card.getAttribute('uv').array);
-      card.dispose();
-    }
-    const leaves = kit.own(new THREE.BufferGeometry());
-    leaves.setAttribute('position', new THREE.Float32BufferAttribute(cards, 3));
-    leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    leaves.setAttribute('normal', new THREE.Float32BufferAttribute(cards.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const leafMap = kit.own(paint(32, 32, (c) => {
-      for (let i = 0; i < 17; i++) {
-        c.save();
-        c.translate(16 + Math.sin(i * 2.7) * 9, 14 + Math.cos(i * 1.9) * 8);
-        c.rotate(0.5 + Math.sin(i * 4.1) * 0.9);
-        c.fillStyle = i % 3 ? '#f4ffe8' : '#b9cca8';
-        c.beginPath();
-        c.moveTo(-8, 0); c.lineTo(0, -2.2); c.lineTo(8, 0); c.lineTo(0, 2.2);
-        c.fill();
-        c.restore();
+    const shape = (points: number[], light: number[]): THREE.BufferGeometry => {
+      const g = kit.own(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(light.flatMap((k) => [k, k, k]), 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    type V = [number, number, number];
+    const around = (a: number, r: number, y: number): V => [Math.cos(a) * r, y, Math.sin(a) * r];
+    // Both are 12 m tall and about 1.3 m in radius before scaling.
+    const wood: number[] = [], woodLight: number[] = [];
+    const spike = (base: V, tip: V, w: number): void => {
+      for (let i = 0; i < 3; i++) {
+        const corner = (k: number): V => [base[0] + Math.cos(k * 2.1) * w, base[1], base[2] + Math.sin(k * 2.1) * w];
+        wood.push(...corner(i + 1), ...corner(i), ...tip);
+        woodLight.push(0.8, 0.8, 1.2);
       }
-    }));
-    const sway = this.calm.matches ? 0 : 0.35;
-    const wood = kit.own(scenery(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), sway));
-    const green = kit.own(scenery(new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: 0.5, side: THREE.DoubleSide }), sway));
-    const dummy = new THREE.Object3D(), tint = new THREE.Color(), young = new THREE.Color(0x83a564), old = new THREE.Color(0x536f4c);
+    };
+    spike([0, 0, 0], [0.1, 7, 0], 0.34);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, y = 0.7 + i * 0.42;
+      spike(around(a, 0.1, y), around(a + 0.3, 1.1 - i * 0.05, y + 0.45 + (i % 3) * 0.2), 0.09);
+    }
+    const leaf: number[] = [], leafLight: number[] = [];
+    const tri = (a: V, b: V, c: V, ka: number, kb: number, kc: number): void => { leaf.push(...a, ...b, ...c); leafLight.push(ka, kb, kc); };
+    const girth = (t: number): number => 1.15 * Math.sin(Math.PI * Math.min(0.93, 0.16 + t * 0.8)) ** 0.8 * (1 - t * 0.35);
+    const tiers = 9, sides = 8;
+    for (let n = 0; n < tiers; n++) {
+      const t = n / tiers, y = 2.4 + t * 8.2, r = girth(t), top = girth((n + 1) / tiers), turn = n * 0.55;
+      for (let i = 0; i < sides; i++) {
+        const a = turn + (i / sides) * Math.PI * 2, b = turn + ((i + 1) / sides) * Math.PI * 2, m = (a + b) / 2;
+        // A dark core, and a tongue of foliage licking up and out of it.
+        tri(around(a, r * 0.72, y), around(a, top * 0.6, y + 1.2), around(b, r * 0.72, y), 0.6, 0.8, 0.6);
+        tri(around(b, r * 0.72, y), around(a, top * 0.6, y + 1.2), around(b, top * 0.6, y + 1.2), 0.6, 0.8, 0.8);
+        tri(around(a, r * 0.66, y + 0.2), around(m + 0.25, r * (1.06 + (i % 3) * 0.09), y + 1.35 + (i % 2) * 0.35), around(b, r * 0.66, y + 0.2), 0.75, 1.5, 0.75);
+      }
+    }
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2, b = ((i + 1) / sides) * Math.PI * 2;
+      tri(around(a, girth(1) * 0.7, 10.5), [0.25, 12.6, 0], around(b, girth(1) * 0.7, 10.5), 0.8, 1.4, 0.8);
+      tri(around(a, girth(0) * 0.7, 2.4), around(b, girth(0) * 0.7, 2.4), [0, 1.9, 0], 0.6, 0.6, 0.5);
+    }
+    const trunk = shape(wood, woodLight), crown = shape(leaf, leafLight);
+    const sway = this.calm.matches ? 0 : 0.18;
+    const look = kit.own(scenery(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), sway));
+    const dummy = new THREE.Object3D(), tint = new THREE.Color(), one = new THREE.Color(0x1f5a4c), other = new THREE.Color(0x14383f), bark = new THREE.Color(0x2a2a38);
     return (c) => {
-      const stems = new THREE.InstancedMesh(stalk, wood, c.stalks.length);
-      const tops = new THREE.InstancedMesh(leaves, green, c.stalks.length);
+      const stems = new THREE.InstancedMesh(trunk, look, c.stalks.length);
+      const tops = new THREE.InstancedMesh(crown, look, c.stalks.length);
       c.stalks.forEach((s, i) => {
         dummy.position.set(s.x, s.base, s.z);
-        dummy.rotation.set(Math.sin(s.turn * 3) * 0.035, s.turn, Math.cos(s.turn * 5) * 0.035);
+        dummy.rotation.set(Math.sin(s.turn * 3) * 0.03, s.turn, Math.cos(s.turn * 5) * 0.03);
         dummy.scale.set(s.thick, s.height / 12, s.thick);
         dummy.updateMatrix();
         stems.setMatrixAt(i, dummy.matrix);
         tops.setMatrixAt(i, dummy.matrix);
-        stems.setColorAt(i, tint.copy(old).lerp(young, s.tint));
-        tops.setColorAt(i, tint.copy(old).lerp(young, 1 - s.tint * 0.6));
+        stems.setColorAt(i, bark);
+        tops.setColorAt(i, tint.copy(one).lerp(other, s.tint));
       });
       stems.computeBoundingSphere();
       tops.computeBoundingSphere();
@@ -124,6 +135,8 @@ export class WorldView implements ViewPart {
     this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
     this.live.dispose();
     this.kit.dispose();
+    // The regions light their own braziers while building.
+    clearLamps();
     this.group.clear();
     this.scene.fog = null;
   }

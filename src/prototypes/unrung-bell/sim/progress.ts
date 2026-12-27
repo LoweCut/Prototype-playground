@@ -1,11 +1,11 @@
 /** What lasts between deaths and visits: sparks, names, the save. */
 import type { AreaId, FoeKind, Level, Save, SparkId, SparkInfo, SpiritId, ToolId } from '../types';
 
-export const AREA_NAMES: Record<AreaId, string> = { grove: 'Bamboo Below', stairs: 'Thousand Steps', temple: 'Ash Temple', lake: 'The Still Lake' };
+export const AREA_NAMES: Record<AreaId, string> = { grove: 'The Drowned Halls', stairs: 'The Cinder Stair', temple: 'The Pale Meadow', lake: 'The Last Shore' };
 
 export const BOSS_TITLES: Partial<Record<FoeKind, string>> = {
-  general: 'Captain of the bamboo watch',
-  abbot: 'Keeper of the ash temple',
+  general: 'Champion of the drowned watch',
+  abbot: 'Seer of the pale meadow',
   belleater: 'It swallowed the hours',
 };
 export const BOSS_SPIRITS: Partial<Record<FoeKind, SpiritId>> = { general: 'general', abbot: 'abbot' };
@@ -13,16 +13,16 @@ export const BOSS_SPIRITS: Partial<Record<FoeKind, SpiritId>> = { general: 'gene
 type Spark = Omit<SparkInfo, 'cost' | 'owned'>;
 const SPARKS: Spark[] = [
   { id: 'vigour', group: 'Body', name: 'Stone marrow', text: '25 more health.' },
-  { id: 'breath', group: 'Body', name: 'Mountain lungs', text: '25 more stamina, and it returns faster.' },
+  { id: 'breath', group: 'Body', name: 'Forge lungs', text: '25 more stamina, and it returns faster.' },
   { id: 'gourd', group: 'Body', name: 'Deeper gourd', text: 'One more sip.' },
   { id: 'resonance', group: 'Bell', name: 'Rich bronze', text: 'Perfect parries give 2 qi.' },
   { id: 'longbell', group: 'Bell', name: 'Long toll', text: 'The parry window is 40 ms wider.' },
   { id: 'returning', group: 'Bell', name: 'Loud echo', text: 'Shots you send back hit far harder.' },
-  { id: 'quiver', group: 'Arm', name: 'Thick pelt', text: 'Hold 2 more qi.' },
-  { id: 'splitting', group: 'Arm', name: 'Split hairs', text: 'Needles fly five at a time.' },
-  { id: 'saltpetre', group: 'Arm', name: 'Temple saltpetre', text: 'The fire lance blasts wider and harder.' },
+  { id: 'quiver', group: 'Arm', name: 'Deep reliquary', text: 'Hold 2 more qi.' },
+  { id: 'splitting', group: 'Arm', name: 'Split quills', text: 'Needles fly five at a time.' },
+  { id: 'saltpetre', group: 'Arm', name: 'Cinder salt', text: 'The fire lance blasts wider and harder.' },
   { id: 'barbs', group: 'Arm', name: 'Barbed thread', text: 'The thread cuts deep and cracks poise.' },
-  { id: 'mountain', group: 'Staff', name: 'Weight of the mountain', text: 'Focus heavies hit a third harder.' },
+  { id: 'mountain', group: 'Staff', name: 'Weight of stone', text: 'Focus heavies hit a third harder.' },
   { id: 'afterimage', group: 'Staff', name: 'Second self', text: 'Perfect dodges give 2 focus and dodges last longer.' },
 ];
 
