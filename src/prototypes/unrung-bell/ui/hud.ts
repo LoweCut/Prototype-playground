@@ -82,7 +82,7 @@ export class Hud {
   private bossPoise = new Meter('poise');
 
   private low = el('div', { className: 'unrung-bell-low' });
-  private grab = el('p', { className: 'unrung-bell-grab', hidden: true }, 'Click to take the mouse');
+  private grab = el('p', { className: 'unrung-bell-grab', hidden: true }, 'Click to lock the mouse');
   private looseFor = 0;
   private hint = el('p', { className: 'unrung-bell-hint' });
   private prompt = el('p', { className: 'unrung-bell-prompt', hidden: true });
