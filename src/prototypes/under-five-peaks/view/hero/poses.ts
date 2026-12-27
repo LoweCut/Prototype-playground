@@ -34,6 +34,7 @@ export const restPose = (): Pose => ({ ...REST });
 export type Carry =
   | 'staff'   // long: butt on the ground at rest, over the shoulder at a run
   | 'low'     // short weapon or tool held low in front
+  | 'pick'    // the hero's pick, head up where it can be told apart
   | 'item'    // small thing held up in front: torch, block, cup
   | 'none';   // empty hands
 export type Mood = 'idle' | 'talk' | 'sit' | 'scared' | 'proud' | 'tpose' | 'climb' | 'swim' | 'tangled' | 'sip' | 'hurt' | 'dead' | 'dodge' | 'bow';
@@ -84,6 +85,7 @@ function run(p: Pose, q: HumanoidParams, speed: number, carry: Carry): void {
   p.lx = mix(p.lx, 0.18 - swing * mix(0.25, 0.62, f), w); p.ly = mix(p.ly, 0.95 + max(0, -swing) * 0.35 * f, w); p.lz = -0.4;
   if (carry === 'staff') { const s = smooth(0.12, 0.45, speed); p.wx = mix(p.wx, 0.36, s); p.wy = mix(p.wy, 1.18, s) + beat * 0.05 * f; p.wz = 0.54; p.wa = mix(p.wa, 2.72 + beat * 0.06, s); p.wt = mix(p.wt, -0.28, s); }
   else if (carry === 'none') { p.wx = mix(p.wx, 0.02 + swing * mix(0.25, 0.62, f), w); p.wy = mix(p.wy, 0.95 + max(0, swing) * 0.35 * f, w); }
+  else if (carry === 'pick') { p.wx = mix(p.wx, 0.82, w); p.wy = mix(p.wy, 1.05, w) + beat * 0.06 * w; p.wz = 0.6; p.wa = mix(p.wa, 1.15, w) - swing * 0.12 * w; }   // the pick pumps out in front, clear of the leaning body
   else { p.wy += beat * 0.06 * w; p.wx -= 0.06 * swing * w; }
   p.tu = 0.5 * f; p.ts = swing * 0.3 * w;
 }
@@ -183,7 +185,7 @@ export function targetPose(p: Pose, q: HumanoidParams): void {
   p.cp = 0.3 * h; p.np = -0.24 * h; if (h > 1) p.y -= 0.08 * (h - 1);
   // a long weapon rests on the shoulder, its head behind and above: the face, scarf and tail stay clear
   if (carry === 'staff') { p.wx = 0.46; p.wy = 1.1; p.wz = 0.56; p.wa = 2.3; p.wt = -0.34; }
-  else if (carry === 'low') { p.wx = 0.5; p.wy = 0.95; p.wa = 0.55; } else if (carry === 'item') { p.wx = 0.55; p.wy = 1.32; p.wz = 0.42; p.wa = 1.5; } else if (carry === 'none') { p.wx = 0.08; p.wy = 0.76; p.wz = 0.5; }
+  else if (carry === 'low') { p.wx = 0.5; p.wy = 0.95; p.wa = 0.55; } else if (carry === 'pick') { p.wx = 0.66; p.wy = 1.0; p.wa = 0.85; }   // head out past the face else if (carry === 'item') { p.wx = 0.55; p.wy = 1.32; p.wz = 0.42; p.wa = 1.5; } else if (carry === 'none') { p.wx = 0.08; p.wy = 0.76; p.wz = 0.5; }
   if (q.air !== undefined) air(p, q.air, carry); else if (speed > 0.03) run(p, q, speed, carry); else idle(p, !q.action && (!q.mood || q.mood === 'idle') ? t : t % 4, carry);
   if (q.skid) { p.cp -= 0.42; p.x -= 0.22; p.y -= 0.12; p.lfx = 0.58; p.rfx = 0.2; p.lfy = p.rfy = 0; p.lfp = 0.4; p.rfp = 0.2; p.lx = -0.2; p.ly = 1.35; p.lz = -0.7; p.np += 0.2; p.tu = 1; }
   if (q.mood) mood(p, q, carry);

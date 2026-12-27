@@ -128,6 +128,8 @@ export function altar(g: Gen, at: Vec, power: PowerId): void {
     g.put(cx + i, y + j, stone ? T.temple : T.air);
     if (s < half && j < 6 && g.noise((cx + i) / 3, (y + j) / 3, 54) < 0.4) g.back(cx + i, y + j, W.temple);
   }
+  // The hold below keeps the way in from carving the column outside each side, so it is opened here.
+  for (const s of [-1, 1]) for (let j = 0; j < 4; j++) g.put(cx + s * (half + 1), y + j, T.air);
   for (let i = -half - 1; i <= half + 1; i++) { g.put(cx + i, y - 1, T.temple); if (Math.abs(i) < half) g.put(cx + i, y - 2, T.temple); }
   g.hold({ x: cx - half - 1, y: y - 2, w: half * 2 + 3, h: 9 });
   g.thing('altar', cx - 1, y, { power });

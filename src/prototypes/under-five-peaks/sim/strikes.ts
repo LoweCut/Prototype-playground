@@ -3,6 +3,7 @@ import { ITEMS } from '../data/items';
 import { MOVE } from '../data/tune';
 import { T } from '../ids';
 import type { Action, Anim, Foe, HitHow, Input, ShotKind, State, StrikeEffect, WeaponInfo } from '../types';
+import { handPick } from './bag';
 import { blastTiles, digTile, hitThing, tierOf } from './dig';
 import { hittable, hurtFoe } from './foes';
 import { clamp, curio, deny, gainFocus, heal, mind, owns, SHOULDER, turn, wears } from './mind';
@@ -190,7 +191,8 @@ function stepLight(s: State, dt: number, input: Input): void {
   }
   if (!ticks(a, dt)) return;
   m.comboLeft = 0.5;
-  if (input.strikeHeld || m.strikeBuffer > 0) startLight(s, input); else setState(s, 'move', Infinity);
+  // a combo doesn't go on with a pick in hand, nor off a strike held over from digging
+  if (!handPick(s) && ((input.strikeHeld && !m.strikeLock) || m.strikeBuffer > 0)) startLight(s, input); else setState(s, 'move', Infinity);
 }
 function finisher(s: State, angle: number): void {
   const h = s.hero, sx = h.x + Math.cos(angle), sy = h.y + SHOULDER + Math.sin(angle) * 0.8, kind = effect(s);

@@ -3,6 +3,7 @@ import type { Vec } from '../types';
 import { WORLD } from '../data/tune';
 import { Gen, type End, type Layer } from './gen/base';
 import { forest, furnish, ores, pools, rests, silk } from './gen/fill';
+import { holes, landmarks, waters } from './gen/land';
 import { altar, caveMouth, court, home, nest, throne, type Arena } from './gen/places';
 import { deepRuins, surfaceRuins } from './gen/ruins';
 import { kilnHalls, lay, loessChambers, rootTunnels, silkHollows, surfaceLine, tidy } from './gen/terrain';
@@ -46,12 +47,11 @@ export function generate(seed: number, id: () => number): World {
   };
   for (const s of [-1, 1]) { join('loess', by(hairs, hairs.x + s)); join('silk', by(ring, ring.x + s)); join('kiln', by(stone, stone.x + s)); }
   for (const [layer, a] of [['loess', hall], ['silk', web], ['kiln', fire]] as const) { join(layer, a.left); join(layer, a.right); }
-  // Two more holes in the ground, far out on the snow and the sand.
-  for (const [x, low] of [[g.int(84, 98), 140], [g.int(302, 314), 138]] as const) { const y = world.surface[x]!; g.tunnel(x, y + 1, x, y - 5, 1.8, 0); g.zigzag({ x, y: y - 5 }, { x: x + g.int(-14, 14), y: low }); }
+  holes(g);
   tidy(g);
 
-  surfaceRuins(g); deepRuins(g);
-  ores(g); silk(g); pools(g);
+  landmarks(g); surfaceRuins(g); deepRuins(g);
+  ores(g); silk(g); pools(g); waters(g);
   rests(g, turns); forest(g); furnish(g);
   world.dirty.length = 0; world.version = 1;
   return world;

@@ -3,7 +3,7 @@ import { ArrowDownWideNarrow, Backpack, Hammer, HandGrab, House, Map as MapIcon,
 import { el } from '../../../lib/dom';
 import { icon } from '../../../lib/icon';
 import { ITEMS, SETS } from '../data/items';
-import type { Part, SetId } from '../ids';
+import type { ItemId, Part, SetId } from '../ids';
 import type { Recipe, Stack } from '../types';
 import { CraftPage } from './craft';
 import { button, div, setText, span, type Ports } from './dom';
@@ -64,8 +64,11 @@ export class Bag {
   }
 }
 
-type Worn = Part | 'weapon' | 'pick' | 'gourd' | 'curio0' | 'curio1' | 'curio2' | 'curio3';
-const WORN_NAME: Record<Worn, string> = { ...PART_NAME, weapon: 'Weapon', pick: 'Pick', gourd: 'Gourd', curio0: 'Curio', curio1: 'Curio', curio2: 'Curio', curio3: 'Curio' };
+type Worn = Part | 'weapon' | 'gourd' | 'curio0' | 'curio1' | 'curio2' | 'curio3';
+const WORN_NAME: Record<Worn, string> = { ...PART_NAME, weapon: 'Weapon', gourd: 'Gourd', curio0: 'Curio', curio1: 'Curio', curio2: 'Curio', curio3: 'Curio' };
+
+/** Gear that goes on the hero. A pick is gear too, but it's held: it belongs on the belt. */
+const isWorn = (id: ItemId): boolean => isGear(id) && ITEMS[id].kind !== 'pick';
 
 class BagPage implements Page {
   readonly root = div('page-bag');
@@ -98,7 +101,7 @@ class BagPage implements Page {
     this.host.addEventListener('pointermove', (e) => { if (e.buttons) { ports.doll.turn((e.clientX - turnAt) * 0.012); turnAt = e.clientX; } });
     this.root.append(
       div('store', div('head', el('h2', {}, 'In the bag'), this.count, sort), grid),
-      div('person', div('figure', div('wears', place('head'), place('body'), place('legs')), this.host, div('wears', place('weapon'), place('pick'), place('gourd'))),
+      div('person', div('figure', div('wears', place('head'), place('body'), place('legs')), this.host, div('wears', place('weapon'), place('gourd'))),
         div('curios', place('curio0'), place('curio1'), place('curio2'), place('curio3')), this.sums, this.sets),
       this.slip,
     );
@@ -107,7 +110,7 @@ class BagPage implements Page {
   private at(k: string): Stack | null {
     const { bag } = this.ports.state(), w = k.slice(1);
     if (k[0] === 's') return bag.slots[Number(w)] ?? null;
-    if (w === 'weapon' || w === 'pick' || w === 'gourd') return bag[w];
+    if (w === 'weapon' || w === 'gourd') return bag[w];
     if (w.startsWith('curio')) return bag.curios[Number(w[5])] ?? null;
     return bag.armour[w as Part];
   }
@@ -117,10 +120,10 @@ class BagPage implements Page {
   private quick(i: number): void {
     const s = this.at(`s${i}`);
     if (!s) return;
-    if (isGear(s.id)) this.wear(i); else this.belt(i);
+    if (isWorn(s.id)) this.wear(i); else this.belt(i);
   }
   private wear(i: number): void { this.picked = null; this.did(this.ports.game().equip(i), 'press'); }
-  private off(w: Worn): void { if (w !== 'weapon' && w !== 'pick' && w !== 'gourd') { this.picked = null; this.did(this.ports.game().unequip(w)); } }
+  private off(w: Worn): void { if (w !== 'weapon' && w !== 'gourd') { this.picked = null; this.did(this.ports.game().unequip(w)); } }
   /** To the first free place on the belt, or off it. */
   private belt(i: number): void {
     const { slots } = this.ports.state().bag, free = (a: number, b: number) => { for (let k = a; k < b; k++) if (!slots[k]) return k; return -1; };
@@ -169,10 +172,10 @@ class BagPage implements Page {
     }
     const i = Number(k.slice(1)), w = k.slice(1) as Worn, own = k[0] === 'e', info = ITEMS[stack.id];
     const actions = own
-      ? [w === 'weapon' || w === 'pick' || w === 'gourd' ? null : button('Take off', Undo2, '', () => this.off(w))]
+      ? [w === 'weapon' || w === 'gourd' ? null : button('Take off', Undo2, '', () => this.off(w))]
       : [
-        isGear(stack.id) ? button(info.kind === 'armour' || info.kind === 'curio' ? 'Wear' : 'Use', Shirt, 'primary', () => this.wear(i)) : null,
-        ['material'].includes(info.kind) || isGear(stack.id) ? null : button(i < 8 ? 'Off the belt' : 'On the belt', HandGrab, i < 8 ? '' : 'primary', () => this.belt(i)),
+        isWorn(stack.id) ? button(info.kind === 'armour' || info.kind === 'curio' ? 'Wear' : 'Use', Shirt, 'primary', () => this.wear(i)) : null,
+        info.kind === 'material' || isWorn(stack.id) ? null : button(i < 8 ? 'Take off belt' : 'Put on belt', HandGrab, i < 8 ? '' : 'primary', () => this.belt(i)),
         button('Toss', Trash2, '', () => this.toss(i)),
       ];
     this.slip.replaceChildren(...describe(this.ports, state, stack, own, ...actions));

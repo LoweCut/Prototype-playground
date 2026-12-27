@@ -3,6 +3,7 @@
  * Everything is read from `State`: nothing here changes how the game plays.
  */
 import * as THREE from 'three';
+import { ITEMS } from '../../data/items';
 import { MOVE } from '../../data/tune';
 import type { ItemId } from '../../ids';
 import type { Action, Body, Double, Frame, Hero, Look, ViewPart } from '../../types';
@@ -31,7 +32,7 @@ class Actor {
     this.squashV += (-this.squash * 420 - this.squashV * 24) * Math.min(dt, 0.03); this.squash += this.squashV * Math.min(dt, 0.03);
     if (dt > 0) { const ax = (b.vx - this.vx) / dt; this.vx = b.vx; const braking = b.grounded && Math.abs(b.vx) > 2.5 && (b.vx * b.facing < 0 || ax * b.vx < -Math.abs(b.vx) * 45); this.skid = braking ? 0.07 : Math.max(0, this.skid - dt); }
     this.gait = d.mood === 'climb' ? this.gait + dy / 1.5 : stepGait(this.gait, dx * b.facing, speed);
-    const a = d.action, plunge = a?.anim === 'slam', carry: Carry = d.tool === 'weapon' ? 'staff' : d.tool === 'pick' ? 'low' : d.tool === 'item' ? 'item' : 'none', wet = b.inLiquid > 0 && !b.grounded;
+    const a = d.action, plunge = a?.anim === 'slam', carry: Carry = d.tool === 'weapon' ? 'staff' : d.tool === 'pick' ? 'pick' : d.tool === 'item' ? 'item' : 'none', wet = b.inLiquid > 0 && !b.grounded;
     if (a?.anim === 'pillar' && a.phase === 'windup') this.from = b.y;
     const mood = d.mood ?? (a ? undefined : b.inWeb ? 'tangled' : wet ? 'swim' : undefined);
     fig.hold(d.tool, d.item ?? null); fig.sip(d.mood === 'sip');
@@ -47,13 +48,12 @@ class Actor {
 }
 
 const aimFrom = (h: Hero): number => wrap(h.facing === 1 ? h.aim : Math.PI - h.aim);
-const PICK_LINGER = 0.4;
 
 export class HeroBody implements ViewPart {
   readonly group = new THREE.Group();
   private readonly fig = new Figure(); private readonly actor = new Actor(this.fig); private readonly ghosts = new Ghosts(); private readonly ball = buildBoulder();
   private readonly doubles = new Map<number, { actor: Actor; fig: Figure; age: number }>(); private readonly spare: Figure[] = [];
-  private digging = 0; private trail = 0; private gold = 0; private roll = 0; private rollX = 0; private round = 0; private stone = 0; private time = 0; private hurt = 9;
+  private trail = 0; private gold = 0; private roll = 0; private rollX = 0; private round = 0; private stone = 0; private time = 0; private hurt = 9;
   constructor() { this.group.add(this.fig.root, this.ghosts.group, this.ball.mesh); this.ball.mesh.visible = false; }
 
   update(frame: Frame): void {
@@ -63,8 +63,8 @@ export class HeroBody implements ViewPart {
       else if (e.type === 'power' && e.power === 'cloudstep') { this.ghosts.leave(fig.root, [0.83, 0.86, 0.9]); this.actor.reset(); } else if (e.type === 'dodge') this.trail = 0;
     }
     fig.setLook(h.look);
-    const dead = h.state === 'dead', boulder = h.state === 'boulder', digs = h.state === 'dig'; this.digging = digs ? PICK_LINGER : h.state === 'move' ? this.digging - dt : 0;
-    const held = h.hand >= 0 ? state.bag.slots[h.hand]?.id ?? null : null, tool: Tool = this.digging > 0 ? 'pick' : h.state === 'climb' || boulder ? 'none' : h.state === 'strike' || h.state === 'heavy' || dead || h.state === 'cast' ? 'weapon' : held ? 'item' : 'weapon';
+    const dead = h.state === 'dead', boulder = h.state === 'boulder';
+    const held = h.hand >= 0 ? state.bag.slots[h.hand]?.id ?? null : null, wields = held !== null && ITEMS[held].kind === 'pick', tool: Tool = h.state === 'dig' ? 'pick' : h.state === 'climb' || boulder ? 'none' : h.state === 'strike' || h.state === 'heavy' || dead || h.state === 'cast' ? 'weapon' : wields ? 'pick' : held ? 'item' : 'weapon';
     const mood: Mood | undefined = dead ? 'dead' : h.state === 'dodge' ? 'dodge' : h.state === 'climb' ? 'climb' : h.state === 'sip' ? 'sip' : h.state === 'hurt' ? 'hurt' : undefined, swing = h.action && h.state !== 'cast' ? h.action : null;
     this.hurt += dt; const face: Face | undefined = dead ? 'dead' : h.state === 'hurt' || this.hurt < 0.3 ? 'hurt' : swing || h.state === 'climb' || h.state === 'dodge' ? 'effort' : h.state === 'sip' ? 'blink' : undefined;
     this.actor.update(h, { action: dead || boulder || mood ? null : h.action, ...(mood ? { mood, k: dead ? h.time / 1.5 : h.length < Infinity && h.length > 0 ? h.time / h.length : 0 } : {}), aim: aimFrom(h), tool, item: tool === 'item' ? held : null, focus: h.focus, ...(face ? { face } : {}) }, dt);

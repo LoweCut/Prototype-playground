@@ -114,6 +114,8 @@
   transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
 }
 .ufp-slot img { width: 32px; height: 32px; }
+/* Our own dragging is by pointer events, so pictures never need the browser's: no ghost, no long-press save. */
+.ufp img, .ufp canvas { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
 .ufp-n { position: absolute; right: 2px; bottom: 0; font: 20px/16px var(--face); text-shadow: 1px 1px var(--ink), -1px 1px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink), 0 2px var(--ink); }
 .ufp-slot-key { position: absolute; left: 2px; top: 0; color: #a9a797; font: 16px/14px var(--face); text-shadow: 1px 1px var(--ink); }
 .ufp-slot[data-rarity='1'] { --rim: #4d7a68; }
@@ -227,7 +229,10 @@
 .ufp-deck { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 8px; transform: translateX(-50%); }
 .ufp-belt { display: flex; gap: 3px; padding: 4px; background: rgb(18 22 28 / 0.82); }
 .ufp-belt .ufp-slot { width: 48px; height: 48px; }
-.ufp-slot-weapon { margin-right: 6px; }
+/* The other choice beside the belt: its own mark and a rule between them. */
+.ufp-slot-weapon { --rim: #a8675a; margin-right: 11px; }
+.ufp-slot-weapon::before { content: ''; position: absolute; right: -10px; top: 0; bottom: 0; width: 3px; background: #6b6a62; }
+.ufp-slot-weapon .ufp-slot-key { line-height: 0; top: 2px; }
 .ufp-in-hand { --rim: var(--paper) !important; background: #3a3a35; transform: translateY(-4px); }
 .ufp-in-hand::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: -8px; height: 4px; background: #e5533f; }
 .ufp-wall-btn { min-height: 40px; font-size: 18px; }

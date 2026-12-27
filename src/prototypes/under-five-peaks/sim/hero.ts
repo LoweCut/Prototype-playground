@@ -2,7 +2,7 @@
 import { ITEMS } from '../data/items';
 import { MOVE } from '../data/tune';
 import type { Hero, Input, State } from '../types';
-import { refresh } from './bag';
+import { bestPick, handPick, refresh, showPick, toBelt } from './bag';
 import { hittable, hurtFoe } from './foes';
 import { spillWill } from './loot';
 import { approach, curio, deny, fits, forget, gainFocus, heal, mind, owns, SHOULDER, wears, type Mind } from './mind';
@@ -33,7 +33,10 @@ export function stepHero(s: State, input: Input, dt: number): void {
   clocks(s, m, input, dt);
   if (s.mode !== 'play') return;
   h.aim = Math.atan2(input.aimY - h.y - SHOULDER, input.aimX - h.x);
-  if (input.hotbar !== null) h.hand = input.hotbar < 0 || input.hotbar === h.hand ? -1 : Math.min(7, input.hotbar);
+  // choosing a slot yourself settles the hand: the dig shortcut won't take it back off you
+  if (input.hotbar !== null) { h.hand = input.hotbar < 0 || input.hotbar === h.hand ? -1 : Math.min(7, input.hotbar); m.lent = null; }
+  shortcut(s, m, input);
+  handed(s, m, input);
   h.time += dt;
   if (h.state === 'boulder') {
     if (input.power !== null || input.dodgePressed) castPower(s, 0, input); else stepBoulder(s, dt, input);
@@ -49,6 +52,26 @@ export function stepHero(s: State, input: Input, dt: number): void {
   surroundings(s, m, dt);
   doors(s, input);
   stepPrompt(s, input);
+}
+
+/** digHeld: the best pick into the hand for as long as it's held. */
+function shortcut(s: State, m: Mind, input: Input): void {
+  const h = s.hero;
+  if (input.digHeld && !m.digWas) {
+    const best = bestPick(s);
+    if (best < 0) deny(s, "You've no pick to dig with");
+    else { const was = h.hand, at = toBelt(s, best, was); if (at !== was) { m.lent = was; h.hand = at; } }
+  } else if (!input.digHeld && m.lent !== null) { h.hand = m.lent; m.lent = null; }
+  m.digWas = input.digHeld;
+}
+/** A strike held while digging must not turn into a swing (or a placed block) the moment the pick goes away. */
+function handed(s: State, m: Mind, input: Input): void {
+  const wields = handPick(s) !== null;
+  if (!input.strikeHeld || input.strikePressed) m.strikeLock = false;
+  else if (m.wielded && !wields) m.strikeLock = true;
+  if (m.wielded && !wields && !input.strikePressed) m.strikeBuffer = 0;
+  m.wielded = wields;
+  showPick(s);
 }
 
 const down = (v: number, dt: number): number => (v > dt ? v - dt : 0);
@@ -108,9 +131,9 @@ function decide(s: State, m: Mind, input: Input): void {
   if (m.heavyBuffer > 0 && (loose || ending) && startHeavy(s, input)) return;
   if (!loose) return;
   const holding = h.hand >= 0 ? s.bag.slots[h.hand] : null, kind = holding ? ITEMS[holding.id].kind : 'weapon';
-  if (kind === 'block' || kind === 'wall' || kind === 'thing') return;       // hands do the placing, on hold
+  if (kind === 'pick' || kind === 'block' || kind === 'wall' || kind === 'thing') return;       // hands do the digging and placing, on hold
   if (kind === 'use' || kind === 'summon') { if (m.strikeBuffer > 0) { m.strikeBuffer = 0; useHand(s, h.hand); } return; }
-  if (m.strikeBuffer > 0 || (input.strikeHeld && !input.digHeld)) startLight(s, input);
+  if (m.strikeBuffer > 0 || (input.strikeHeld && !m.strikeLock)) startLight(s, input);
 }
 function dodge(s: State, m: Mind, input: Input): boolean {
   const h = s.hero, cost = MOVE.dodgeStamina * (wears(s, 'dunewalker', 3) ? 0.5 : 1) * (owns(s, 'sandhat') ? 2 / 3 : 1);

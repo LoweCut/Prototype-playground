@@ -9,7 +9,7 @@ import type { BiomeId, ItemId } from '../ids';
 import type { GameEvent, Stack } from '../types';
 import { button, div, key, replay, setText, span, type Ports } from './dom';
 import type { Hud } from './hud';
-import { compare, isBetter, isGear, itemName, kindName, RARITY, rival } from './text';
+import { bestPick, compare, isBetter, isGear, itemName, kindName, RARITY, rival } from './text';
 
 const BIOME_LINE: Record<BiomeId, string> = {
   grove: 'The bamboo was here first.', snow: 'Colder than it looks.', dunes: 'The sand is always leaving.', roots: 'Something chewed these.',
@@ -55,7 +55,7 @@ export class Feed {
           if (e.fresh && isGear(e.stack.id)) this.finds.push(e.stack); else this.got(e.stack, e.fresh);
           break;
         case 'craft':
-          if (!isGear(e.stack.id)) this.got(e.stack, false); else if (isBetter(this.ports.state().bag, e.stack)) this.finds.push(e.stack);
+          if (!isGear(e.stack.id)) this.got(e.stack, false); else if (isBetter(this.ports.state().bag, e.stack) || bestPick(this.ports.state().bag)?.id === e.stack.id) this.finds.push(e.stack);
           break;
         case 'full': this.note('Bag full. Toss something, or put it in a chest.', true); break;
         case 'denied': this.note(e.why, true); break;
@@ -79,7 +79,7 @@ export class Feed {
         case 'housed': this.show({ seal: 'Let', title: e.name, text: 'Has taken the room, and is moving the furniture.' }); break;
         case 'goal': if (e.done) this.note(`Done: ${e.title}`); break;
         case 'learn': this.note('A power. Cast it, or swap it in the bag under Powers.'); break;
-        case 'equip': if (this.find?.id === e.id) this.stamp(); break;
+        case 'equip': if (this.find?.id === e.id && ITEMS[e.id].kind !== 'pick') this.stamp(); break;
         case 'respawn': if (hero.will > 0) this.note('Your things are still yours.'); break;
       }
     }
@@ -122,10 +122,13 @@ export class Feed {
     this.slipLeft = 0.9;
   }
   private open(stack: Stack): void {
-    const { bag } = this.ports.state(), info = ITEMS[stack.id], better = isBetter(bag, stack), worn = rival(bag, stack.id), device = this.ports.device();
+    const { bag } = this.ports.state(), info = ITEMS[stack.id], better = isBetter(bag, stack), device = this.ports.device();
+    // A pick isn't put on: it's already carried (a better one takes the belt place), so it's measured against the next best.
+    const pick = info.kind === 'pick', worn = pick ? bestPick(bag, stack.id) : rival(bag, stack.id);
+    const at = bag.slots.findIndex((s) => s?.id === stack.id), where = pick && at >= 0 && at < 8 ? 'On your belt' : 'In the bag';
     this.find = stack; this.slipLeft = SLIP_TIME;
     const lore = (info.lore ?? info.text).split(/(?<=[.?])\s/)[0]!;
-    const wear = button(info.kind === 'weapon' || info.kind === 'pick' ? 'Use it' : 'Wear it', Shirt, 'primary', () => this.wear());
+    const wear = button(info.kind === 'weapon' ? 'Use it' : 'Wear it', Shirt, 'primary', () => this.wear());
     if (device !== 'touch') wear.append(key(device === 'pad' ? 'D-pad up' : 'G'));
     const shut = el('button', { type: 'button', className: 'ufp-shut' }, icon(X, 18));
     shut.setAttribute('aria-label', 'Close');
@@ -134,7 +137,7 @@ export class Feed {
     this.slip.replaceChildren(
       div('find-top', el('img', { src: this.ports.icon(stack.id), alt: '' }), div('find-names', span('find-name', itemName(stack)), span('rarity', `${RARITY[info.rarity]} · ${kindName(stack.id)}`)), shut),
       div('find-lore', lore),
-      div('find-end', div('deltas', ...compare(stack, worn).slice(0, 3).map((d) => span(d.better ? 'delta up' : 'delta down', `${d.text} ${d.label.toLowerCase()}`))), better ? wear : span('kept', icon(Check, 14), 'In the bag')),
+      div('find-end', div('deltas', ...compare(stack, worn).slice(0, 3).map((d) => span(d.better ? 'delta up' : 'delta down', `${d.text} ${d.label.toLowerCase()}`))), better && !pick ? wear : span('kept', icon(Check, 14), where)),
     );
     this.slip.hidden = false;
     replay(this.slip, 'ufp-arrive');

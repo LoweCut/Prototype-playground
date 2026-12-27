@@ -72,7 +72,7 @@ void main() {
     this.under = ease(this.under, out ? 0 : 1, dt, 0.35); const L = hour.light, day = Math.min(1, L[1] * 1.05), haze = mixRgb(hour.fog, mixRgb(t.fog, [0, 0, 0], 1 - day), 0.35 * day);
     for (const s of this.slots) {
       const on = s.biomes.includes(biome) && !s.sheet.job; s.alpha = s.under || on || !out ? ease(s.alpha, on ? 1 : 0, dt, 0.35) : ease(s.alpha, 0, dt, 0.35); s.mesh.visible = s.alpha > 0.01; if (!s.mesh.visible) continue;
-      const u = s.mesh.material.uniforms, l = s.sheet.layer, own = TINT[s.biomes.includes(biome) ? biome : s.biomes[0]!], x = (camera.x - WORLD.home) * perTile * l.near, y = (camera.y - (s.under ? WORLD.loess : WORLD.surface + 4)) * perTile * l.near;
+      const u = s.mesh.material.uniforms, l = s.sheet.layer, own = TINT[s.biomes.includes(biome) ? biome : s.biomes[0]!], x = (camera.x - frame.state.world.home) * perTile * l.near, y = (camera.y - (s.under ? WORLD.loess : WORLD.surface + 4)) * perTile * l.near;
       const cx = l === FAR ? 480 - W / 2 : 256 - W / 2; (u.uOff!.value as THREE.Vector2).set(Math.round(cx + x), Math.round(y * (s.under ? 1 : 0.8) - l.base * H)); u.uAlpha!.value = s.alpha; (u.uSee!.value as THREE.Vector4).set(camera.x, camera.y, camera.halfW, camera.halfH);
       const lit = (c: RGB, target: string) => { const v = u[target]!.value as THREE.Vector3; if (s.under) v.set(...c); else v.set(c[0] * L[0], c[1] * L[1], c[2] * L[2]); };
       const far = l === FAR ? t : own; lit(far.dark, 'uDark'); lit(far.light, 'uBright'); lit(far.cap, 'uCap'); (u.uGlow!.value as THREE.Vector3).set(...far.glow).multiplyScalar(s.under ? 1 : 0.45 + 0.55 * Math.max(hour.night, hour.dusk)); (u.uFog!.value as THREE.Vector3).set(...(s.under ? own.fog : haze));
@@ -80,7 +80,7 @@ void main() {
     const u = this.sky.material.uniforms, c = frame.state.clock, D = 0.625, up = c < D ? c / D : (c - D) / (1 - D), horizon = 0.34, moon = c >= D || c < 0; (u.uTop!.value as THREE.Vector3).set(...hour.top); (u.uMid!.value as THREE.Vector3).set(...hour.mid); (u.uLow!.value as THREE.Vector3).set(...hour.low); u.uStars!.value = hour.stars; u.uHorizon!.value = horizon;
     (u.uDisc!.value as THREE.Vector4).set(Math.round(W * (0.12 + 0.76 * up)), Math.round(H * (horizon + 0.04 + Math.sin(up * Math.PI) * 0.46)), moon ? (hour.red > 0.4 ? 17 : 11) : 9, moon ? 0.95 : 0.62 + hour.dusk * 0.3); (u.uDiscC!.value as THREE.Vector3).set(...(moon ? (hour.red > 0.4 ? rgb('#c2453a') : rgb('#cfd6d8')) : mixRgb(rgb('#e2e0d2'), rgb('#f0a35c'), hour.dusk)));
     this.sky.visible = this.under < 0.99;
-    const m = this.mist.material.uniforms; m.uAmount!.value = (1 - this.under) * (0.5 + 0.2 * hour.night) * (biome === 'dunes' ? 0.6 : 1); (m.uFog!.value as THREE.Vector3).set(...mixRgb(haze, hour.low, 0.25)); (m.uOff!.value as THREE.Vector2).set(Math.round((camera.x - WORLD.home) * perTile * 0.6), Math.round((camera.y - WORLD.surface - 3) * perTile * 0.6)); this.mist.visible = this.under < 0.99;
+    const m = this.mist.material.uniforms; m.uAmount!.value = (1 - this.under) * (0.5 + 0.2 * hour.night) * (biome === 'dunes' ? 0.6 : 1); (m.uFog!.value as THREE.Vector3).set(...mixRgb(haze, hour.low, 0.25)); (m.uOff!.value as THREE.Vector2).set(Math.round((camera.x - frame.state.world.home) * perTile * 0.6), Math.round((camera.y - WORLD.surface - 3) * perTile * 0.6)); this.mist.visible = this.under < 0.99;
   }
   dispose(): void { for (const s of this.slots) { s.sheet.texture.dispose(); s.mesh.material.dispose(); } this.sky.material.dispose(); this.mist.material.dispose(); }
 }

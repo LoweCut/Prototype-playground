@@ -7,6 +7,14 @@ import { naturalWall, type Gen } from './base';
 export const FLAT = { from: WORLD.home - 34, to: WORLD.home + 33 };
 const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
+/** Rises and dips that break up the long walk out: column, half-width, height. */
+const SWELLS = [[55, 30, 6], [150, 22, -8], [212, 20, 8], [305, 26, -9], [505, 22, 9], [635, 26, -8], [722, 28, 14]] as const;
+/** Water lying in one dip, ice in another. */
+export const LAKE = { from: 292, to: 318 }, POND = { from: 138, to: 164 };
+export const wet = (x: number): boolean => [LAKE, POND].some((b) => x >= b.from && x <= b.to);
+/** No higher, or the far landmarks leave the world. */
+const PEAK = 208;
+
 export function surfaceLine(g: Gen): void {
   const s = g.world.surface, home = WORLD.surface, raw: number[] = [];
   for (let x = 0; x < WORLD.w; x++) {
@@ -15,8 +23,11 @@ export function surfaceLine(g: Gen): void {
     // Dunes lean: a long back and a short steep face.
     const along = x / 23 + g.noise(x / 40, 2, 4) * 0.8, f = along - Math.floor(along), dune = (f < 0.72 ? f / 0.72 : (1 - f) / 0.28) * 7 - 3;
     const sandy = smooth(WORLD.dunesStart - 14, WORLD.dunesStart + 10, x);
-    raw.push(home + (roll + shoulder) * (1 - sandy) + (dune + roll * 0.35) * sandy);
+    let swell = 0;
+    for (const [at, half, high] of SWELLS) swell += high * Math.exp(-(((x - at) / half) ** 2));
+    raw.push(Math.min(PEAK, home + swell + (roll + shoulder) * (1 - sandy) + (dune + roll * 0.35) * sandy));
   }
+  for (const b of [LAKE, POND]) raw.fill(raw[(b.from + b.to) >> 1]!, b.from - 2, b.to + 3);
   for (let x = 0; x < WORLD.w; x++) {
     const near = Math.min(smooth(FLAT.from - 16, FLAT.from, x), 1 - smooth(FLAT.to + 24, FLAT.to + 44, x));
     // A knuckle of rock over the cave mouth, climbed in one jump and a slope.
@@ -24,12 +35,22 @@ export function surfaceLine(g: Gen): void {
     s[x] = Math.round(raw[x]! * (1 - near) + (home + hill) * near);
   }
   // One step per tile, so everything can be walked, but for a few cliffs on the snow.
-  const cliffs = [g.int(28, 45), g.int(62, 80)];
+  const cliffs = [g.int(88, 100), g.int(170, 186)];
   for (const dir of [1, -1]) for (let x = dir > 0 ? FLAT.to + 2 : FLAT.from; x > 0 && x < WORLD.w; x += dir) {
     const most = cliffs.includes(x) ? 5 : 1, last = s[x - dir]!;
     s[x] = Math.max(last - most, Math.min(last + most, s[x]!));
   }
   s[0] = s[1]!;
+  // Both sit level with the lowest ground beside them. The lake's bed shelves a tile at a time, so it can be walked out of.
+  for (const b of [LAKE, POND]) {
+    let level = PEAK;
+    for (let x = b.from - 1; x <= b.to + 1; x++) level = Math.min(level, s[x]!);
+    for (let x = b.from; x <= b.to; x++) s[x] = level - (b === LAKE ? Math.min(4, x - b.from + 1, b.to - x + 1) : 0);
+    // Banks left standing over it are cut back to one step a tile.
+    for (let x = b.to + 1; x < WORLD.w && s[x]! > s[x - 1]! + 1; x++) s[x] = s[x - 1]! + 1;
+    for (let x = b.from - 1; x > 0 && s[x]! > s[x + 1]! + 1; x--) s[x] = s[x + 1]! + 1;
+    g.world.marks[b === LAKE ? 'lake' : 'pond'] = { x: (b.from + b.to) / 2, y: level };
+  }
 }
 
 /** What the ground is made of at a place, before anyone built or dug there. */
@@ -96,7 +117,7 @@ export function loessChambers(g: Gen): void {
   }
   // A few slanting ways between the two rows.
   const low = made.filter((p) => p.y < WORLD.silk + 12), high = made.filter((p) => p.y >= WORLD.silk + 12);
-  for (let i = 0; i < 7 && low.length && high.length; i++) {
+  for (let i = 0; i < 14 && low.length && high.length; i++) {
     const a = g.pick(high), b = [...low].sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x))[g.int(0, 1)];
     if (b) g.zigzag({ x: a.x, y: a.y + 1 }, { x: b.x, y: b.y + 3 }, 1.8);
   }

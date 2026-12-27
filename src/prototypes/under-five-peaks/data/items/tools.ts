@@ -5,7 +5,7 @@ import { item, table } from './make';
 
 const pick = (tier: number, name: string, value: number, text: string, lore: string) => item(`pick${tier}` as PickId, 'pick', name, tier as Rarity, value, text, { tier, lore });
 export const PICKS = table([
-  pick(0, 'River Stone', 3, 'Digs earth, stone and bronze.', 'A stone you woke up holding. It has an edge if you look for it.'),
+  pick(0, 'River Stone', 3, 'Hold it and strike to dig. Earth, stone and bronze.', 'A stone you woke up holding. It has an edge if you look for it.'),
   pick(1, 'Bronze Pick', 30, 'Digs sandstone, sun ore and old masonry.', 'Cast in the kiln out back. The first thing it broke was the mould.'),
   pick(2, 'Sun-iron Pick', 80, 'Digs jade and basalt.', 'It stays warm all night. Miners slept beside it and woke up in different places.'),
   pick(3, 'Jade Pick', 160, 'Digs ember.', 'Too fine for the work. It was meant to be buried with someone, and in a way it is.'),

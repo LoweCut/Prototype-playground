@@ -1,15 +1,17 @@
 /** Hands: digging and placing on hold, using what's in the hotbar, and the thing in front of you worth pressing a key for. */
 import { ITEMS } from '../data/items';
 import { POWERS } from '../data/powers';
-import { DIG_BEAT } from '../data/tune';
+import { DIG_BEAT, PICK } from '../data/tune';
 import { T, W, type BossId, type ItemId, type ThingKind } from '../ids';
-import type { Input, State, Thing, Vec } from '../types';
+import type { Foe, Input, State, Thing, Vec } from '../types';
 import { eat, openChest, take } from './bag';
 import { wakeBoss } from './bosses';
 import { canDig, digTile, digTime, digWall, fixed, footing, hitThing, placeItem, reachOf, smartDig, smartPlace, tierOf, tileDistance, toggleDoor, whyNot } from './dig';
 import { SIZE } from './grid';
-import { deny, heal, mind, SHOULDER } from './mind';
+import { hittable, hurtFoe } from './foes';
+import { clamp, deny, heal, mind, SHOULDER, turn } from './mind';
 import { teach } from './powers';
+import { aimAngle } from './strikes';
 
 const SUMMONS: Partial<Record<ItemId, BossId>> = { crackedbell: 'cinderpaw', courtsummons: 'magistrate', bridallantern: 'loom', coldember: 'oldkiln' };
 
@@ -23,21 +25,23 @@ export function stepHands(s: State, input: Input, dt: number): void {
   const h = s.hero, m = mind(h);
   if (m.digWait > 0) m.digWait -= dt;
   if (m.placeWait > 0) m.placeWait -= dt;
+  const stack = h.hand >= 0 ? s.bag.slots[h.hand] ?? null : null, kind = stack ? ITEMS[stack.id].kind : null;
+  // a pick digs for as long as the strike (or the shortcut that took it in hand) is held
+  const held = input.strikeHeld && !m.strikeLock, wielding = kind === 'pick' && (held || input.digHeld);
   const act = h.action;
   if ((h.state === 'dig' || h.state === 'place') && act) {
     act.k += dt / act.duration;
     if (act.k >= 1) { if (act.phase === 'active') { act.phase = 'recover'; act.k = 0; act.duration = Math.max(0.05, h.length - act.duration); } else act.k = 1; }
-    if (h.time >= h.length && !(input.digHeld && h.state === 'dig' && m.digWait > 0)) { h.state = 'move'; h.time = 0; h.length = Infinity; h.action = null; }
+    if (h.time >= h.length && !(wielding && h.state === 'dig' && m.digWait > 0)) { h.state = 'move'; h.time = 0; h.length = Infinity; h.action = null; }
   }
   const free = h.state === 'move' || h.state === 'dig' || h.state === 'place' || h.state === 'climb';
-  const stack = h.hand >= 0 ? s.bag.slots[h.hand] ?? null : null, kind = stack ? ITEMS[stack.id].kind : null;
-  if (stack && !input.digHeld && (kind === 'block' || kind === 'wall' || kind === 'thing')) {
+  if (stack && (kind === 'block' || kind === 'wall' || kind === 'thing')) {
     const way = heading(s, input), at = input.precise ? { x: Math.floor(input.aimX), y: Math.floor(input.aimY) } : smartPlace(s, way.x, way.y, stack);
     if (!at) { h.target = null; if (input.strikePressed) deny(s, 'Nowhere to put it that way'); return; }
     const why = whyNot(s, stack, at.x, at.y, input.wall), thing = ITEMS[stack.id].thing;
     if (kind === 'thing' && thing) { const [w, th] = SIZE[thing], foot = footing(s, thing, at.x, at.y); h.target = { x: foot.x, y: foot.y, w, h: th, mode: 'place', ok: !why, tough: false }; }
     else h.target = { x: at.x, y: at.y, w: 1, h: 1, mode: kind === 'wall' || input.wall ? 'wall' : 'place', ok: !why, tough: false };
-    if (!free || !(input.strikeHeld || input.strikePressed) || m.placeWait > 0) return;
+    if (!free || !(held || input.strikePressed) || m.placeWait > 0) return;
     if (why) { if (input.strikePressed) deny(s, why); return; }
     placeItem(s, stack, at.x, at.y, input.wall);
     m.strikeBuffer = 0;
@@ -45,23 +49,37 @@ export function stepHands(s: State, input: Input, dt: number): void {
     show(s, 'place', 0.16, at.x + 0.5, at.y + 0.5);
     return;
   }
-  // -- digging. The cursor is always set, dug or not
+  // -- digging, only with a pick in hand. The cursor is then always set, dug or not
+  if (kind !== 'pick') { h.target = null; return; }
+  // strikeBuffer catches a tap made mid-dodge or between two blows
+  const dig = (wielding || m.strikeBuffer > 0) && free;
   const way = heading(s, input);
   if (input.wall) {
     const at = input.precise ? { x: Math.floor(input.aimX), y: Math.floor(input.aimY) } : wallAhead(s, way);
     h.target = at ? { x: at.x, y: at.y, w: 1, h: 1, mode: 'wall', ok: s.world.wall(at.x, at.y) !== W.none && !s.world.solid(at.x, at.y) && tileDistance(s, at.x, at.y) <= reachOf(s), tough: false } : null;
-    if (input.digHeld && free && m.digWait <= 0 && at && h.target?.ok) { digWall(s, at.x, at.y); m.digWait = 0.16 / (1 + h.stats.dig); show(s, 'dig', 0.16, at.x + 0.5, at.y + 0.5); }
+    if (!dig || m.digWait > 0) return;
+    const near = inSwing(s, input), work = at && h.target?.ok ? at : null;
+    if (!work && !near.length) return;
+    if (work) digWall(s, work.x, work.y);
+    m.strikeBuffer = 0; m.digWait = 0.16 / (1 + h.stats.dig);
+    show(s, 'dig', 0.16, work ? work.x + 0.5 : near[0]!.x, work ? work.y + 0.5 : near[0]!.y + near[0]!.h / 2);
+    jab(s, near);
     return;
   }
   let at = dugAt(s, input, way);
   const tier = tierOf(s);
   aim(s, at, tier);
-  if (!input.digHeld || !free) return;
+  if (!dig) return;
   m.digPose = 0.3;
-  if (m.digWait > 0 || !at || (!h.target?.ok && !h.target?.tough)) return;
+  if (m.digWait > 0) return;
+  if (!h.target?.ok && !h.target?.tough) at = null;
+  const near = inSwing(s, input);
+  if (!at && !near.length) return;
+  m.strikeBuffer = 0;
   const beat = (DIG_BEAT[tier] ?? 0.2) / (1 + h.stats.dig);
   let left = DIG_BEAT[tier] ?? 0.2, blows = 0;
-  show(s, 'dig', beat, at.x + 0.5, at.y + 0.5);
+  show(s, 'dig', beat, at ? at.x + 0.5 : near[0]!.x, at ? at.y + 0.5 : near[0]!.y + near[0]!.h / 2);
+  jab(s, near);
   while (at && left > 0.02 && blows < 3) {
     const thing = s.world.thing(at.x, at.y), t = s.world.tile(at.x, at.y);
     if (t === T.air && thing) { hitThing(s, thing, 1 + tier * 0.5); m.digWait = beat; return; }
@@ -75,6 +93,27 @@ export function stepHands(s: State, input: Input, dt: number): void {
   }
   // a good pick in soft ground doesn't wait for the full beat
   m.digWait = input.precise && blows ? Math.max(beat * 0.5, beat - Math.max(0, left) / (1 + h.stats.dig)) : beat;
+}
+/** Foes a pick blow would reach: the one under the pointer, or whoever is right in front. */
+function inSwing(s: State, input: Input): Foe[] {
+  const h = s.hero, sx = h.x, sy = h.y + SHOULDER, angle = aimAngle(s, input);
+  return s.foes.filter((f) => {
+    if (!hittable(f) || f.health <= 0) return false;
+    const x = clamp(sx, f.x - f.w / 2, f.x + f.w / 2), y = clamp(sy, f.y, f.y + f.h), d = Math.hypot(x - sx, y - sy);
+    const under = input.precise && Math.abs(input.aimX - f.x) < f.w / 2 + 0.3 && input.aimY > f.y - 0.3 && input.aimY < f.y + f.h + 0.3;
+    const front = d <= PICK.reach && (d < 0.8 || Math.abs(turn(Math.atan2(f.y + f.h / 2 - sy, f.x - sx) - angle)) < PICK.arc || Math.abs(turn(Math.atan2(y - sy, x - sx) - angle)) < PICK.arc);
+    return (front || (under && d <= PICK.aimed)) && (s.world.sees(sx, sy, x, y) || s.world.sees(sx, sy, f.x, f.y + f.h / 2));
+  });
+}
+/** The pick's own small hurt. Not `strikeFoe`: nothing the weapon does carries over to it. */
+function jab(s: State, foes: Foe[]): void {
+  const h = s.hero, m = mind(h), base = (PICK.damage + tierOf(s) * PICK.perTier) * (1 + h.stats.damage);
+  for (const f of foes) {
+    if (s.time < (m.picked.get(f.id) ?? 0)) continue;
+    m.picked.set(f.id, s.time + PICK.again);
+    const crit = s.random() < h.stats.crit;
+    hurtFoe(s, f, { damage: base * (0.85 + s.random() * 0.3) * (crit ? 2 : 1), dx: Math.sign(f.x - h.x) || h.facing, dy: 0.25, knock: PICK.knock, how: 'light', crit, heavy: false });
+  }
 }
 function dugAt(s: State, input: Input, way: Vec): Vec | null {
   if (!input.precise) return smartDig(s, way.x, way.y);

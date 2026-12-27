@@ -36,7 +36,7 @@ const frog = (s: State): Vec | null => {
 };
 
 export const GOALS: Aim[] = [
-  { id: 'dig', title: 'Break something', hint: 'Hold dig on the ground, or on the hill. Everything comes apart.', need: 6, have: s => s.tally.dug },
+  { id: 'dig', title: 'Break something', hint: 'Take the pick from your belt and dig the ground, or the hill. Everything comes apart.', need: 6, have: s => s.tally.dug },
   { id: 'frog', title: "Take the frog's hat", hint: 'One of the lamp frogs near the shrine is wearing it. Hold strike.', need: 1, have: has('rainkeeper.head'), at: frog },
   { id: 'wood', title: 'Fell trees for wood', hint: 'Dig at the foot of a tree. Bamboo works too, for other things.', need: 12, have: gather('wood', 12, 'workbench'), at: nearest('tree') },
   { id: 'bench', title: 'Make a workbench', hint: 'Open your bag, make it from 8 wood, then put it down near the shrine.', need: 1, have: s => (s.bag.seen.has('workbench') && count(s, 'workbench') === 0 ? 1 : 0) },
