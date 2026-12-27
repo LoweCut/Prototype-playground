@@ -3,12 +3,12 @@ import type { Body } from './body';
 import type { Rect, Ring, Skin, V3 } from './build';
 import { SMOOTH } from '../shade';
 
-export type Side = 'L' | 'R';
+type Side = 'L' | 'R';
 export const sign = (s: Side): number => (s === 'L' ? 1 : -1);
 export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const off = (p: V3, x: number, y: number, z: number): V3 => [p[0] + x, p[1] + y, p[2] + z];
 
-export interface Limb {
+interface Limb {
   color: string;
   /** Radii: root, upper swell, joint, lower swell, end. */
   r: readonly [number, number, number, number, number];
@@ -114,15 +114,6 @@ export function band(body: Body, color: string, p: V3, rx: number, rz: number, h
     { p, r: [rx * 1.04, rz * 1.04], s: skin },
     { p: off(p, 0, h / 2, 0), r: [rx * 0.94, rz * 0.94], s: skin },
   ], { sides });
-}
-
-/** A collar or short skirt of points. */
-export function ruff(body: Body, color: string, p: V3, inner: number, outer: number, drop: number, skin: Skin, points = 9): void {
-  body.skin.loft(color, [
-    { p: off(p, 0, drop * 0.7, 0), r: inner * 0.7, s: skin },
-    { p, r: inner, s: skin },
-    { p: off(p, 0, -drop * 0.55, 0), r: outer, s: skin, f: (a) => (Math.round((a * points) / Math.PI) % 2 ? 0.72 : 1.12), dy: (_, i) => (i % 2 ? drop * 0.3 : -drop * 0.45) },
-  ], { sides: points * 2, open: true });
 }
 
 /** A brush stroke on an atlas: a curve from a to b through `bend`, `w` wide at the start and gone to a point. */

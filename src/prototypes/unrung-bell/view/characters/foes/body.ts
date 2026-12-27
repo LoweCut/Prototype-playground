@@ -13,7 +13,7 @@ export interface Tint {
 }
 const makeTint = (): Tint => ({ uRim: { value: 0 }, uRimColor: { value: new THREE.Color(FURY) }, uLift: { value: 0 }, uFlash: { value: 0 }, uHeld: { value: 0 }, uDissolve: { value: 0 } });
 
-/** Rim light, hit flash, the grey-gold of a held foe and a screen-door dissolve, in one program. */
+/** Rim light, hit flash, the dull gold of a held foe and a screen-door dissolve, in one program. */
 function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
   material.onBeforeCompile = (shader) => {
     if (lit) inkShader(shader, 1);
@@ -22,7 +22,7 @@ function tintable(material: THREE.Material, tint: Tint, lit: boolean): void {
     shader.fragmentShader = 'uniform float uRim, uLift, uFlash, uHeld, uDissolve;\nuniform vec3 uRimColor;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
       outgoingLight += diffuseColor.rgb * uLift;
       float held = dot(outgoingLight, vec3(0.3, 0.6, 0.1));
-      outgoingLight = mix(outgoingLight, vec3(0.16, 0.14, 0.11) + held * vec3(0.95, 0.88, 0.68), uHeld);
+      outgoingLight = mix(outgoingLight, vec3(0.2, 0.1, 0.05) + held * vec3(1.25, 0.92, 0.3), uHeld);
       ${rim}
       outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);
       if (uDissolve > 0.0 && fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453) < uDissolve) discard;

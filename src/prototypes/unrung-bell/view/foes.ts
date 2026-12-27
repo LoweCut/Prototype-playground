@@ -311,7 +311,9 @@ export class FoeBodies implements ViewPart {
     body.markWeapon(null);
     body.solid(dissolve <= 0);
     outline.visible = dissolve <= 0;
-    tint.uRim.value = glowTint.uRim.value = tint.uLift.value = weaponTint.uLift.value = 0;
+    tint.uRim.value = glowTint.uRim.value = 0;
+    // Shaded sides sink into the maroon rock of the stair, so foes there are raised a little; bosses too, to keep their colours when backlit.
+    tint.uLift.value = weaponTint.uLift.value = view.level.area(foe.pos.x, foe.pos.z) === 'stairs' ? 0.12 : foe.boss ? 0.09 : 0;
     // The weapon heats as the blow is drawn back, so the thing that will hit is the thing you watch.
     weaponTint.uRimColor.value.copy(DRAWN);
     weaponTint.uRim.value = winding && !still ? 0.25 + action.k * 0.9 : 0;
