@@ -11,6 +11,8 @@ const BANDS = 4;
 const EDGES: [number, number][] = [[1, 0.56], [0.56, 0.16], [0.16, -0.01], [-0.01, -0.07]];
 /** The widest the crescent gets, as a share of the weapon from hand to tip. */
 const WIDE = 0.95;
+/** Metres the inner edge hangs below the blade's path: a flat sweep seen from behind would otherwise be a hair. */
+const DROP = 0.2;
 
 export class Trail {
   readonly mesh: THREE.Mesh;
@@ -58,7 +60,8 @@ export class Trail {
     while (this.live && this.age[this.live - 1]! >= LIFE) this.live--;
     if (active) {
       // A fast swing covers a lot in one frame: fill in along the arc so it curves.
-      const from = this.wasActive ? 3 : 1;
+      // Long trails can spend more rows on each frame, and curve better for it.
+      const from = this.wasActive ? (this.count >= 40 ? 6 : 3) : 1;
       for (let s = 1; s <= from; s++) {
         const t = s / from;
         this.shift();
@@ -101,7 +104,7 @@ export class Trail {
         const v = i * BANDS * 2 + band * 2 + e;
         const along = 1 - EDGES[band]![e]! * thick;
         this.position[v * 3] = from.x + (to.x - from.x) * along;
-        this.position[v * 3 + 1] = from.y + (to.y - from.y) * along;
+        this.position[v * 3 + 1] = from.y + (to.y - from.y) * along - DROP * thick * Math.max(0, EDGES[band]![e]!);
         this.position[v * 3 + 2] = from.z + (to.z - from.z) * along;
         // The hot band is brighter than white, for the bloom to catch.
         const hot = band === 2 ? 1 : 0, deep = band === 0 ? 0.5 : 1;

@@ -207,16 +207,20 @@ export class HeroBody implements ViewPart {
   private readonly sui: Sui = buildSui();
   private readonly animator: Animator;
   private readonly input: PoseInput = { speed: 0, heading: 0, state: 'move', time: 0, length: Infinity, action: null, lookYaw: 0, lookPitch: 0, charge: 0 };
-  private readonly trail = new Trail(SWING, 30);
+  private readonly trail = new Trail(SWING, 56);
   private readonly ribbons: Ribbon[];
   private readonly braid: Braid;
-  private readonly cloth = inked({ vertexColors: true, side: THREE.DoubleSide });
+  /** The scarf keeps some light of its own, by its own colour so its ink edges stay ink: it must read saffron from either side. */
+  private readonly cloth = inked({ vertexColors: true, side: THREE.DoubleSide }, 1, {
+    key: 'scarf',
+    edit: (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.34;'); },
+  });
   private readonly hair = inked({ vertexColors: true });
   private readonly surfaces: THREE.MeshLambertMaterial[];
   private readonly shadow: THREE.Mesh;
   private readonly glow: THREE.Sprite;
   private readonly ghost: THREE.Object3D;
-  private readonly ghostMaterial = new THREE.MeshBasicMaterial({ color: '#b9c4ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  private readonly ghostMaterial = new THREE.MeshBasicMaterial({ color: '#a466ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   private readonly live: THREE.Object3D[] = [];
   private readonly echoes: THREE.Object3D[] = [];
   private readonly dust: THREE.Points;
@@ -232,8 +236,6 @@ export class HeroBody implements ViewPart {
   private placed = false;
 
   constructor() {
-    // The scarf keeps some light of its own: thin cloth must stay saffron from either side.
-    this.cloth.userData.own = new THREE.Color(0.09, 0.035, 0.002);
     this.surfaces = [...this.sui.materials, this.cloth, this.hair];
     this.animator = new Animator(this.sui.rig, { hold: 'staff', weight: 0.15, head: HEAD_RADIUS });
     this.tumble.position.y = TUCK;
@@ -250,7 +252,7 @@ export class HeroBody implements ViewPart {
     this.ghost.visible = false;
     this.group.add(this.ghost);
 
-    this.ribbons = [new Ribbon(this.cloth, 0.092, 0.1, 1), new Ribbon(this.cloth, 0.07, 0.074, -1)];
+    this.ribbons = [new Ribbon(this.cloth, 0.092, 0.084, 1), new Ribbon(this.cloth, 0.07, 0.058, -1)];
     this.braid = new Braid(this.hair);
     this.group.add(this.ribbons[0]!.mesh, this.ribbons[1]!.mesh, this.braid.mesh);
 
@@ -275,7 +277,7 @@ export class HeroBody implements ViewPart {
 
     const dustGeometry = new THREE.BufferGeometry();
     dustGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    this.dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({ color: '#d8c4b4', size: 0.035, transparent: true, depthWrite: false }));
+    this.dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({ color: '#ffc45c', size: 0.035, transparent: true, depthWrite: false }));
     this.dust.frustumCulled = false;
     this.dust.visible = false;
     this.group.add(this.dust);
