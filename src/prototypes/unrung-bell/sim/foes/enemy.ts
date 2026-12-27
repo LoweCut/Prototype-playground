@@ -62,6 +62,8 @@ export class Enemy implements Foe {
   private pendingShift = false;
   private drinkSeen = false;
   private slideX = 0; private slideZ = 0; private slide = 0;
+  /** Seconds the thread (or wheel) has its shield dragged off line. */
+  private dragged = 0;
 
   constructor(id: number, spec: SpawnSpec, level: Level, data: KindSpec) {
     this.id = id; this.kind = spec.kind; this.spec = data; this.level = level;
@@ -102,6 +104,12 @@ export class Enemy implements Foe {
   }
 
   private alive(): boolean { return this.state !== 'dying' && this.state !== 'dead'; }
+
+  /** Undefined for foes without a shield. */
+  get shielded(): boolean | undefined {
+    if (!this.spec.shield) return undefined;
+    return this.dragged <= 0 && (this.state === 'move' || this.state === 'idle' || this.state === 'notice');
+  }
 
   weak(out: Vec): number {
     const low = this.state === 'toppled' ? 0.45 : this.state === 'reeling' ? 0.8 : 0.86;
@@ -158,7 +166,7 @@ export class Enemy implements Foe {
     if (this.awake || !this.alive()) return;
     this.awake = true;
     if (this.state !== 'idle') return;
-    this.set(this.boss ? 'intro' : 'notice', this.boss ? 2 : 0.55);
+    this.set(this.boss ? 'intro' : 'notice', this.boss ? 2 : this.spec.noticeTime ?? 0.55);
     world.emit({ type: 'notice', foe: this.id, kind: this.kind, at: { x: this.pos.x, y: this.pos.y, z: this.pos.z } });
   }
 
@@ -170,6 +178,7 @@ export class Enemy implements Foe {
     this.sinceDamage += dt;
     this.sinceFlinch += dt;
     this.rest = Math.max(0, this.rest - dt);
+    this.dragged = Math.max(0, this.dragged - dt);
     countDown(this.planned, dt);
     countDown(this.flying, dt);
     const hero = world.hero;
@@ -266,7 +275,7 @@ export class Enemy implements Foe {
       this.walk(hx / away, hz / away, this.spec.speed, dt, world);
       return;
     }
-    this.turn(bearing, this.boss ? 6 : 7, dt);
+    this.turn(bearing, this.spec.turnRate ?? (this.boss ? 6 : 7), dt);
 
     this.think -= dt;
     if (this.boss && hero.state === 'drink' && !this.drinkSeen && dist > 3.5) {
@@ -286,7 +295,8 @@ export class Enemy implements Foe {
     const fx = Math.sin(bearing), fz = Math.cos(bearing);
     // Waiting for a turn, regulars stand further off and feint in and out.
     const waiting = !this.boss && !this.spec.shy && this.busy(world, false);
-    const want = waiting ? 3.8 + (Math.sin(this.bob * 1.9) > 0.6 ? -1.1 : 0.4) : this.spec.range;
+    const fleeing = this.spec.retreat !== undefined && this.rest > 0;
+    const want = fleeing ? this.spec.retreat! : waiting ? 3.8 + (Math.sin(this.bob * 1.9) > 0.6 ? -1.1 : 0.4) : this.spec.range;
     let along = clamp(dist - want, -1, 1), side = 0.55 * this.circle;
     if (this.spec.shy && dist > this.spec.shy && dist < want + 2) along = 0;
     if (dist > want + 3) side *= 0.2;
@@ -294,7 +304,7 @@ export class Enemy implements Foe {
     const mx = fx * along + fz * side, mz = fz * along - fx * side;
     const length = Math.hypot(mx, mz);
     if (length < 1e-3) return;
-    const haste = this.boss && dist > 7 ? 1.4 : along < 0 ? 0.7 : 1;
+    const haste = this.boss && dist > 7 ? 1.4 : along < 0 && !fleeing ? 0.7 : 1;
     this.walk(mx / length, mz / length, this.spec.speed * (this.phase === 2 ? 1.15 : 1) * Math.min(1, length) * haste, dt, world);
   }
 
@@ -451,18 +461,20 @@ export class Enemy implements Foe {
     this.set('move');
     const r = world.random();
     this.think = this.boss ? (this.phase === 2 ? 0.1 + r * 0.45 : 0.25 + r * 0.7) : 0.3 + r * 0.6;
-    this.rest = this.boss ? 0 : 0.9 + r;
+    this.rest = this.boss ? 0 : (0.9 + r) * (this.spec.rest ?? 1);
   }
 
   private release(m: Move, world: World): void {
     world.emit({ type: 'swing', who: this.id, move: this.act.move, anim: m.anim, at: { x: this.pos.x, y: this.pos.y, z: this.pos.z }, fury: !!m.fury, power: clamp(m.damage / 32, 0.2, 1) });
     if (m.blink) this.blink(m.blink, world);
+    if (m.hop) this.push(-Math.sin(this.yaw) * (m.hop / 0.25), -Math.cos(this.yaw) * (m.hop / 0.25), 0.25);
     if (!m.ground) return;
     for (const g of m.ground) {
-      const at = g.where === 'hero' ? world.hero.pos : this.pos;
+      const at = g.where === 'hero' ? world.hero.pos : this.pos, ahead = g.ahead ?? 0;
+      const cx = at.x + Math.sin(this.yaw) * ahead, cz = at.z + Math.cos(this.yaw) * ahead;
       for (let i = 0; i <= (g.extra ?? 0); i++) {
         const angle = i * 2.3 + world.random(), spread = i ? 2.2 + world.random() * 1.6 : 0;
-        const x = at.x + Math.sin(angle) * spread, z = at.z + Math.cos(angle) * spread;
+        const x = cx + Math.sin(angle) * spread, z = cz + Math.cos(angle) * spread;
         world.hazard({ kind: g.kind, at: { x, y: this.level.height(x, z), z }, radius: g.radius, warn: g.warn + i * 0.15, life: g.life, damage: g.damage, foe: this.id });
       }
     }
@@ -495,7 +507,8 @@ export class Enemy implements Foe {
       const dx = hero.pos.x - from.x, dy = hero.pos.y + 0.8 - from.y, dz = hero.pos.z - from.z;
       const d = Math.hypot(dx, dy, dz) || 1;
       const dir = { x: dx / d, y: dy / d, z: dz / d };
-      world.shoot({ kind: v.kind, foe: this.id, from, vel: { x: dir.x * v.speed, y: dir.y * v.speed, z: dir.z * v.speed }, radius: v.radius, damage: v.damage, force: v.force, homing: v.homing, life: 5 });
+      const lift = 0.5 * (v.gravity ?? 0) * (d / v.speed);
+      world.shoot({ kind: v.kind, foe: this.id, from, vel: { x: dir.x * v.speed, y: dir.y * v.speed + lift, z: dir.z * v.speed }, radius: v.radius, damage: v.damage, force: v.force, homing: v.homing, gravity: v.gravity, life: 5 });
       world.emit({ type: 'shoot', who: this.id, shot: v.kind, at: from, dir, charge: 0 });
       this.flying.push(d / v.speed);
       this.shotsFired++;
@@ -506,7 +519,7 @@ export class Enemy implements Foe {
     const hero = world.hero;
     const dx = hero.pos.x - this.pos.x, dz = hero.pos.z - this.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d > m.reach + HERO_RADIUS) return;
+    if (d > m.reach + HERO_RADIUS || (m.inner && d < m.inner)) return;
     if (d > this.radius + HERO_RADIUS + 0.2 && Math.abs(wrap(Math.atan2(dx, dz) - this.yaw)) > m.arc) return;
     // A diver still high up can't touch anyone.
     if (this.pos.y - hero.pos.y > 1.8) return;
@@ -554,9 +567,12 @@ export class Enemy implements Foe {
     // The veil works both ways: a boss can't be worn down from outside its arena.
     const a = this.arena, hero = world.hero.pos;
     if (a && Math.hypot(hero.x - a.x, hero.z - a.z) > a.radius + 0.5) return 0;
+    // Catches the rim: without this the free strike after a thread pull would only ring off the bronze.
+    if (hit.how === 'thread' && this.spec.shield) this.dragged = 1.2;
+    if (this.turned(hit)) return this.block(hit, world);
     const fatal = hit.how === 'fatal';
     let damage = hit.damage;
-    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * FATAL.boss) : Math.max(damage, this.health);
+    if (fatal) damage = this.boss ? Math.max(damage, this.maxHealth * FATAL.boss) : this.spec.elite ? damage : Math.max(damage, this.health);
     damage = Math.min(damage, this.health);
     this.health -= damage;
     this.sinceDamage = 0;
@@ -587,6 +603,8 @@ export class Enemy implements Foe {
     if (this.pendingShift && !this.open) { this.shift(); return damage; }
     this.stagger(hit.poise, world);
     if (this.open || this.state === 'held') return damage;
+    // Burn and fire ticks never flinch.
+    if (hit.quiet) return damage;
 
     // A crane caught low comes down.
     if (this.spec.hover && (this.alt < this.spec.hover - 1 || hit.how === 'thread')) { this.ground(); return damage; }
@@ -595,6 +613,8 @@ export class Enemy implements Foe {
     const shot = hit.how === 'needle' || hit.how === 'shell' || hit.how === 'returned';
     if (hit.weak && shot && phase === 'windup' && !this.act.fury && (!this.boss || this.poise >= 0.7)) { this.flinch(this.boss ? 1.1 : 0.8); return damage; }
     if (this.boss) return damage;
+    // A charged blow or shell knocks a raised shield aside.
+    if (this.spec.shield && this.shielded && (hit.topples || hit.power >= 0.9)) { this.flinch(1.1); return damage; }
     if (this.sinceFlinch > 2) this.flinches = 0;
     const heavy = hit.power >= (this.light ? 0.5 : 0.9);
     // Lights only interrupt a foe that isn't committed, and not for ever.
@@ -603,6 +623,24 @@ export class Enemy implements Foe {
       this.sinceFlinch = 0; this.flinches++;
       this.flinch(heavy ? 0.65 : 0.3);
     }
+    return damage;
+  }
+
+  /** Whether a raised shield meets this blow: quick, light things from its front half. */
+  private turned(hit: HitOnFoe): boolean {
+    if (hit.quiet || !this.shielded || (hit.how !== 'light' && hit.how !== 'needle')) return false;
+    return hit.dirX * Math.sin(this.yaw) + hit.dirZ * Math.cos(this.yaw) < 0;
+  }
+
+  /** It costs a little, so hammering at the shield is slow rather than useless. */
+  private block(hit: HitOnFoe, world: World): number {
+    const damage = Math.min(hit.damage * 0.1, this.health);
+    this.health -= damage;
+    this.sinceDamage = 0;
+    world.emit({ type: 'block', foe: this.id, at: hit.at, dirX: hit.dirX, dirZ: hit.dirZ });
+    if (this.health <= 0.5) { this.die(hit, world); return damage; }
+    if (!this.awake) this.wake(world);
+    this.stagger(hit.poise * 0.15, world);
     return damage;
   }
 
