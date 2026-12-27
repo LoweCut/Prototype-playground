@@ -314,8 +314,8 @@ export function playRun(skill: Skill, seed: number, only?: string[]): Run {
   }
 
   const route: (string | { rest: number } | { take: string })[] = [
-    { rest: 0 }, 'grove-first', 'grove-pair', 'grove-lantern', { take: 'embers-pool' }, { rest: 1 }, 'general', { rest: 1 },
-    'stairs-cranes', { take: 'embers-ledge' }, 'stairs-drum', { take: 'tool-lance' }, 'stairs-mix', { take: 'embers-snow' }, 'stairs-top',
+    { rest: 0 }, 'grove-first', 'grove-pair', 'grove-lantern', { take: 'embers-font' }, { rest: 1 }, 'general', { rest: 1 },
+    'stairs-cranes', { take: 'embers-ledge' }, 'stairs-drum', { take: 'tool-lance' }, 'stairs-mix', { take: 'embers-ash' }, 'stairs-top',
     'temple-ambush', { take: 'embers-stele' }, 'temple-drums', { take: 'tool-thread' }, { take: 'embers-court' }, { rest: 2 }, 'abbot', { rest: 3 }, 'belleater',
   ];
   let shrine = -1;

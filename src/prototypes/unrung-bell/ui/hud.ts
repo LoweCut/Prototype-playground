@@ -125,7 +125,7 @@ export class Hud {
     this.focus.setAttribute('role', 'img');
     this.vitals.append(this.health.node, this.stamina.node, el('div', { className: 'unrung-bell-vitals__row' }, this.qi, this.focus));
     this.kit.append(this.gourd.node, this.tool.node, this.still.node, this.spirit.node);
-    this.embers.append(el('i', { className: 'unrung-bell-embers__lantern' }), this.embersCount, el('span', { className: 'unrung-bell-embers__word' }, 'embers'), this.embersGain);
+    this.embers.append(el('i', { className: 'unrung-bell-embers__gem' }), this.embersCount, el('span', { className: 'unrung-bell-embers__word' }, 'embers'), this.embersGain);
     this.boss.append(el('div', { className: 'unrung-bell-boss__head' }, this.bossName, this.bossState), this.bossHealth.node, this.bossPoise.node);
     this.prompt.append(this.promptKey, this.promptLabel);
     this.low.append(this.hint, this.prompt, this.boss);
@@ -234,10 +234,10 @@ export class Hud {
           break;
         case 'death': this.closeCard(); this.announce(event.lost > 0 ? `${event.lost} embers left where you fell` : '', 'The bell is silent', 6, 'death'); break;
         case 'won': this.announce('', 'The bell rings', 5, 'area'); break;
-        case 'shrine': if (event.first) this.announce('Shrine', 'A lamp is lit', 1.7, 'area'); break;
+        case 'shrine': if (event.first) this.announce('Shrine', 'A brazier wakes', 1.7, 'area'); break;
         case 'pickup': this.openCard(event.title, event.text); break;
         case 'spiritgained':
-          this.openCard('A spirit follows you', `The ${event.spirit === 'general' ? 'General' : 'Abbot'} will fight once when you call.`);
+          this.openCard('A spirit follows you', `The ${event.spirit === 'general' ? 'General' : 'Oracle'} will fight once when you call.`);
           break;
         case 'parry':
           this.chainLeft = 2.6;
@@ -299,7 +299,7 @@ export class Hud {
     key(this.still, 'still');
     this.spirit.node.hidden = hero.spirit === null;
     this.cool(this.spirit, hero.spiritCooldown, hero.spiritMax);
-    text(this.spirit.label, hero.spirit === 'abbot' ? 'Abbot' : 'General');
+    text(this.spirit.label, hero.spirit === 'abbot' ? 'Oracle' : 'General');
     key(this.spirit, 'spirit');
   }
   private cool(slot: { node: HTMLElement; note: HTMLElement }, left: number, max: number): void {

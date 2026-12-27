@@ -1,14 +1,14 @@
-/** Shared anatomy: limbs that blend at the joint, paws, masks, tails and cloth. */
+/** Shared anatomy: limbs that blend at the joint, hands, feet, face plates, tubes and cloth. */
 import type { Body } from './body';
 import type { Rect, Ring, Skin, V3 } from './build';
 import { SMOOTH } from '../shade';
 
-export type Side = 'L' | 'R';
+type Side = 'L' | 'R';
 export const sign = (s: Side): number => (s === 'L' ? 1 : -1);
 export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const off = (p: V3, x: number, y: number, z: number): V3 => [p[0] + x, p[1] + y, p[2] + z];
 
-export interface Limb {
+interface Limb {
   color: string;
   /** Radii: root, upper swell, joint, lower swell, end. */
   r: readonly [number, number, number, number, number];
@@ -47,7 +47,7 @@ export function hand(body: Body, side: Side, color: string, s: number, claw?: st
   if (claw) for (const z of [-0.35, 0, 0.35]) body.skin.spike(claw, off(p, -x * s * 0.1, -s, z * s), off(p, -x * s * 0.45, -s * 1.75, z * s * 1.3 + s * 0.3), s * 0.13, bone, 4);
 }
 
-/** A paw or shoe under the ankle. */
+/** A boot or sandal under the ankle. */
 export function foot(body: Body, side: Side, color: string, w: number, length: number, claw?: string): void {
   const bone = `foot${side}`, p = body.at(bone);
   const ground = p[1];
@@ -97,7 +97,7 @@ export function tube(body: Body, color: string, points: readonly V3[], radii: re
     const next = points[i + 1];
     if (next) rings.push({ p: lerp3(p, next, 0.5), r: mixR(radii[i]!, radii[i + 1]!), s: names[i]!, c: o.colors?.[i], f: o.f });
   });
-  // Tails are soft all over, whatever their profile; four sides or fewer is a claw.
+  // Trailing shapes are soft all over, whatever their profile; four sides or fewer is a claw.
   const sides = o.sides ?? 7;
   body.skin.loft(color, rings, sides < 5 ? { sides } : { sides, along: SMOOTH, round: SMOOTH });
 }
@@ -116,11 +116,49 @@ export function band(body: Body, color: string, p: V3, rx: number, rz: number, h
   ], { sides });
 }
 
-/** A fur ruff: a short skirt of points. */
-export function ruff(body: Body, color: string, p: V3, inner: number, outer: number, drop: number, skin: Skin, points = 9): void {
-  body.skin.loft(color, [
-    { p: off(p, 0, drop * 0.7, 0), r: inner * 0.7, s: skin },
-    { p, r: inner, s: skin },
-    { p: off(p, 0, -drop * 0.55, 0), r: outer, s: skin, f: (a) => (Math.round((a * points) / Math.PI) % 2 ? 0.72 : 1.12), dy: (_, i) => (i % 2 ? drop * 0.3 : -drop * 0.45) },
-  ], { sides: points * 2, open: true });
+/** A brush stroke on an atlas: a curve from a to b through `bend`, `w` wide at the start and gone to a point. */
+export function stroke(c: CanvasRenderingContext2D, color: string, a: readonly [number, number], bend: readonly [number, number], b: readonly [number, number], w: number): void {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / l) * w * 0.5, ny = (dx / l) * w * 0.5;
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(a[0] + nx, a[1] + ny);
+  c.quadraticCurveTo(bend[0] + nx * 0.8, bend[1] + ny * 0.8, b[0], b[1]);
+  c.quadraticCurveTo(bend[0] - nx * 0.8, bend[1] - ny * 0.8, a[0] - nx, a[1] - ny);
+  c.fill();
+}
+
+/** A run of Greek key, `n` turns of size `s`, its top left at x, y. */
+export function meander(c: CanvasRenderingContext2D, color: string, x: number, y: number, s: number, n: number): void {
+  c.strokeStyle = color;
+  c.lineWidth = s * 0.17;
+  c.lineJoin = 'miter';
+  c.beginPath();
+  c.moveTo(x, y + s);
+  for (let i = 0; i < n; i++) {
+    const o = x + i * s * 1.2;
+    for (const [px, py] of [[0, 1], [0, 0], [1, 0], [1, 0.72], [0.36, 0.72], [0.36, 0.36], [0.68, 0.36]] as const) c.lineTo(o + px * s, y + py * s);
+    c.moveTo(o, y + s);
+    c.lineTo(o + s * 1.2, y + s);
+  }
+  c.stroke();
+}
+
+/** A tapering rod through `points`: horns, rims, filigree, cracks. All on one bone. */
+export function rod(body: Body, color: string, points: readonly V3[], radii: readonly number[], skin: Skin,
+  o: { sides?: number; weapon?: boolean; glow?: boolean; colors?: readonly string[] } = {}): void {
+  const to = o.glow ? (o.weapon ? body.weaponGlow : body.glow) : o.weapon ? body.weapon : body.skin;
+  to.loft(color, points.map((p, i) => ({ p, r: radii[Math.min(i, radii.length - 1)]!, s: skin, c: o.colors?.[i] })), { sides: o.sides ?? 5 });
+}
+
+/** A round ring in the plane facing `axis`. */
+export function hoop(body: Body, color: string, at: V3, radius: number, thick: number, axis: 'x' | 'y' | 'z', skin: Skin,
+  o: { segments?: number; weapon?: boolean; glow?: boolean } = {}): void {
+  const n = o.segments ?? 14;
+  const p = (i: number): V3 => {
+    const a = (i / n) * Math.PI * 2, u = Math.cos(a) * radius, v = Math.sin(a) * radius;
+    return axis === 'x' ? off(at, 0, v, u) : axis === 'y' ? off(at, u, 0, v) : off(at, u, v, 0);
+  };
+  // Short straight lengths, so the ring never twists on itself.
+  for (let i = 0; i < n; i++) rod(body, color, [p(i), p(i + 1)], [thick], skin, { sides: 4, weapon: o.weapon, glow: o.glow });
 }

@@ -149,7 +149,7 @@ export const RECIPES: Record<string, Recipe> = {
   ready: make(-23, 0.45, (o) => { wood(o, note(17), 0.7, 0, 0.09); partial(o, note(17) * 2.01, 0.3, 0.1); }, 1),
   focus: make(-24, 0.7, (o) => { partial(o, note(5), 0.8, 0.22, { to: note(10), glide: 0.15, attack: 0.08 }); noise(o, 0.5, 0.4, 0.16, 500, { type: 'band', q: 2, to: 2500, attack: 0.15 }); }, 1),
   notice: make(-22, 0.5, (o) => { partial(o, 185, 1, 0.12, { to: 277, glide: 0.1, attack: 0.05 }); noise(o, 0.35, 0.7, 0.1, 900, { type: 'band', q: 3, attack: 0.06 }); }),
-  // A foe comes apart: paper and breath going up.
+  // A foe comes apart: ash and breath going up.
   kill: make(-19, 1.3, (o) => { thud(o, 0.3); noise(o, 1.1, 0.9, 0.35, 600, { type: 'band', q: 1.5, to: 3400, attack: 0.15 }); grains(o, 16, 0.8, 0.35, 3200, 0.1); partial(o, note(10), 0.3, 0.35, { to: note(12), attack: 0.2 }); }, 2),
   bossdown: make(-12, 6, (o) => { gong(o, 73.4, 1, 2.4); boom(o, 1.2); noise(o, 4, 0.5, 1.2, 500, { at: 0.3, type: 'band', q: 1.4, to: 3000, attack: 1 }); }, 1),
   gong: make(-15, 4.5, (o) => gong(o, 98, 1, 1.6), 1),
@@ -197,19 +197,19 @@ export const RECIPES: Record<string, Recipe> = {
   m_tek: make(-28, 0.18, (o) => { noise(o, 0.07, 1, 0.012, 1900, { type: 'band', q: 1.2 }); partial(o, 390, 0.4, 0.02); }, 3),
   m_taiko: make(-16.5, 1.2, (o) => { drum(o, 58, 1, 0.24); drum(o, 117, 0.45, 0.12); }, 2),
   m_wood: make(-27, 0.2, (o) => wood(o, 760, 1, 0, 0.025), 2),
-  m_fish: make(-24, 0.4, (o) => wood(o, note(8), 1, 0, 0.07), 2),
+  m_block: make(-24, 0.4, (o) => wood(o, note(8), 1, 0, 0.07), 2),
   m_gong: make(-21, 5, (o) => gong(o, note(-2), 1, 2), 1),
   m_clash: make(-26, 1.2, (o) => { noise(o, 1.1, 1, 0.3, 3800, { type: 'band', q: 1.1 }); gong(o, 392, 0.2, 0.35); }, 1),
-  drip: make(-36, 0.4, (o) => partial(o, rand(700, 1100), 1, 0.05, { to: rand(1400, 2000), glide: 0.04, attack: 0.004 }), 4),
-  farwood: make(-33, 0.7, (o) => { wood(o, 240, 1, 0, 0.09); wood(o, 240, 0.5, 0.21, 0.08); }, 2),
-  chirp: make(-40, 0.5, (o) => { for (let i = 0; i < 3; i++) partial(o, rand(2100, 2500), 1, 0.025, { at: i * 0.09, to: rand(2600, 3100), attack: 0.01 }); }, 3),
+  chain: make(-34, 0.9, (o) => { for (let i = 0; i < 5; i++) partial(o, rand(1300, 2600), 0.7, 0.05, { at: i * rand(0.05, 0.1), attack: 0.001 }); grains(o, 7, 0.4, 0.5, 3200); }, 3),
+  crackle: make(-34, 0.6, (o) => { grains(o, 12, 0.45, 1, 2600); noise(o, 0.3, 0.5, 0.08, 300, { attack: 0.03 }); }, 4),
+  moan: make(-35, 2.2, (o) => { partial(o, rand(150, 190), 1, 0.7, { to: rand(105, 125), glide: 0.8, attack: 0.5 }); noise(o, 1.8, 0.4, 0.5, 420, { type: 'band', q: 3, to: 240, attack: 0.5 }); }, 3),
 };
 
-/** Guqin-like string, one per degree, made as the music asks for it. */
+/** A short, bright lyre string, one per degree, made as the music asks for it. */
 export function stringRecipe(degree: number): Recipe {
   return make(-24, 3.4, (o) => {
     const f = note(degree);
-    pluck(o, f, 1, { decay: 3.6, bright: 0.28, damp: 0.45, bend: 0.025 });
+    pluck(o, f, 1, { decay: 1.1, bright: 0.8, damp: 0.3, bend: 0.012 });
     partial(o, f, 0.12, 0.5, { attack: 0.004 });
   }, 2);
 }

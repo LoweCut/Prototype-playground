@@ -1,6 +1,6 @@
 /**
- * Restrained, generative music: pads, sparse strings and long silences by area; hand drums when something
- * is awake; a driving pattern for each boss. Notes are written a fraction of a second ahead.
+ * Generative music that never sits still: a lyre riff in seven over frame drum and low strings on the way, hand
+ * drums when something is awake, a driving pattern for each boss. Notes are written a fraction of a second ahead.
  */
 import type { AreaId, FoeKind } from '../types';
 import { rand } from './dsp';
@@ -10,11 +10,18 @@ import { note } from './scale';
 export interface Mood { area: AreaId; fighters: number; boss: FoeKind | null; phase: number; silent: boolean }
 
 /** Which degree feels like home, what the wind and water do, and what stirs now and then. */
-const AREA: Record<AreaId, { home: number; wind: number; tone: number; water: number; odd: string; every: number }> = {
-  grove: { home: 0, wind: 0.035, tone: 520, water: 0.028, odd: 'drip', every: 2.6 },
-  stairs: { home: 2, wind: 0.085, tone: 780, water: 0, odd: 'farwood', every: 17 },
-  temple: { home: 3, wind: 0.05, tone: 300, water: 0, odd: 'farwood', every: 11 },
-  lake: { home: 1, wind: 0.02, tone: 420, water: 0.02, odd: 'drip', every: 6 },
+const AREA: Record<AreaId, { home: number; wind: number; tone: number; water: number; odd: string; every: number; bpm: number }> = {
+  grove: { home: 0, wind: 0.03, tone: 380, water: 0.03, odd: 'chain', every: 7, bpm: 96 },
+  stairs: { home: 2, wind: 0.06, tone: 240, water: 0.02, odd: 'crackle', every: 1.6, bpm: 108 },
+  temple: { home: 3, wind: 0.04, tone: 460, water: 0, odd: 'moan', every: 9, bpm: 90 },
+  lake: { home: 1, wind: 0.035, tone: 260, water: 0.03, odd: 'moan', every: 12, bpm: 84 },
+};
+/** The walking riffs, fourteen sixteenths to the bar (3+2+2), one pair a region; degrees above its home. */
+const RIFFS: Record<AreaId, [string, string]> = {
+  grove: ['0 . 0 2 . 3 0 . 2 . 1 . 0 .', '0 . 0 2 . 3 5 . 3 . 2 . 1 .'],
+  stairs: ['0 0 . 3 . 2 0 . 0 3 4 . 3 .', '0 0 . 5 . 4 3 . 2 3 2 . 0 .'],
+  temple: ['0 . 2 . 4 . 5 . 4 . 2 . 3 .', '0 . 2 . 4 . 7 . 5 . 4 . 2 .'],
+  lake: ['0 . . 0 . 1 0 . . . -1 . 0 .', '0 . . 0 . 3 2 . . . 1 . -1 .'],
 };
 
 /** One bar of sixteen. x hard, o soft. `bow` and `reed` are degrees relative to the boss's home; '.' rests. */
@@ -38,12 +45,12 @@ const THEMES: Record<'general' | 'abbot' | 'belleater', Theme> = {
     bow: [bar('0 . . 0 . . 1 . 0 . . . . . . .'), bar('0 . . 0 . . 2 . 3 . . . 2 . 1 .')],
     reed: [[0, 8, 3], [3, 10, 5], [8, 9, 2], [10, 8, 2], [12, 7, 4]], every: 4,
   },
-  // Slow, a fish drum that never varies, long bowed notes.
+  // Slow, a woodblock that never varies, long bowed notes.
   abbot: {
     home: 3, bpm: [78, 92],
     drums: [
-      { m_fish: 'x...x...x...x...', m_taiko: 'x...............', m_tek: '..........o..o..' },
-      { m_fish: 'x.x.x.x.x.x.x.xx', m_taiko: 'x.......x..x....', m_tek: '....o..o....o.oo', m_clash: 'x...............' },
+      { m_block: 'x...x...x...x...', m_taiko: 'x...............', m_tek: '..........o..o..' },
+      { m_block: 'x.x.x.x.x.x.x.xx', m_taiko: 'x.......x..x....', m_tek: '....o..o....o.oo', m_clash: 'x...............' },
     ],
     bow: [bar('0 . . . . . . . . . . . . . . .'), bar('-1 . . . . . . . 1 . . . . . . .')],
     reed: [[0, 9, 6], [6, 11, 2], [8, 10, 8]], every: 4,
@@ -64,11 +71,7 @@ export class Score {
   private next = 0;
   private step = 0;
   private theme = '';
-  private phrase = 2;
-  private pad = 0;
-  private padTurn = 0;
   private odd = 4;
-  private bird = 9;
   private readonly wind: { tone: BiquadFilterNode; gain: GainNode };
   private readonly water: GainNode;
   private readonly loops: AudioScheduledSourceNode[] = [];
@@ -114,52 +117,39 @@ export class Score {
       this.odd = area.every * rand(0.5, 1.7);
       this.mix.play(area.odd, { bus: 'amb', pan: rand(-0.8, 0.8), wet: 0.6, rank: 0, gain: rand(0.6, 1) });
     }
-    this.bird -= dt;
-    if (this.bird <= 0) {
-      this.bird = rand(9, 24);
-      if (mood.area === 'grove' && !mood.fighters && !mood.boss) this.mix.play('chirp', { bus: 'amb', pan: rand(-0.9, 0.9), rank: 0, wet: 0.5 });
-    }
-    if (mood.silent) { this.next = 0; this.phrase = Math.max(this.phrase, 3); this.pad = Math.max(this.pad, 2); return; }
+    if (mood.silent) { this.next = 0; this.step = 0; return; }
 
-    const theme = mood.boss ? (mood.boss === 'abbot' || mood.boss === 'belleater' ? mood.boss : 'general') : mood.fighters ? 'fight' : '';
+    const theme = mood.boss ? (mood.boss === 'abbot' || mood.boss === 'belleater' ? mood.boss : 'general') : mood.fighters ? 'fight' : 'walk';
     if (theme !== this.theme) {
       this.theme = theme;
       this.step = 0;
       this.next = now + 0.08;
-      if (!theme) this.phrase = rand(2.5, 5);
     }
-    if (!theme) return this.quiet(area.home, dt);
     if (this.next < now - 0.3 || !this.next) this.next = now + 0.05;
     while (this.next < now + 0.22) {
       const delay = Math.max(0, this.next - now);
-      const bpm = theme === 'fight' ? 92 : THEMES[theme].bpm[mood.phase > 1 ? 1 : 0];
-      if (theme === 'fight') this.hands(delay, mood.fighters, area.home);
+      const bpm = theme === 'walk' ? area.bpm : theme === 'fight' ? 108 : THEMES[theme].bpm[mood.phase > 1 ? 1 : 0];
+      if (theme === 'walk') this.walk(delay, mood.area, 60 / bpm / 4);
+      else if (theme === 'fight') this.hands(delay, mood.fighters, area.home);
       else this.boss(THEMES[theme], mood.phase > 1, delay, 60 / bpm / 4);
       this.step++;
       this.next += 60 / bpm / 4;
     }
   }
 
-  private quiet(home: number, dt: number): void {
-    this.pad -= dt;
-    if (this.pad <= 0) {
-      this.pad = rand(11, 19);
-      // Two or three soft voices, an octave apart from the strings, then nothing for a while.
-      const shape = [[0, 3], [-2, 1, 3], [0, 2], [1, 4]][this.padTurn++ % 4]!;
-      shape.forEach((d, i) => this.swell(note(home + d + 5), rand(7, 10), 0.013, (i - 1) * 0.45, i * 0.7));
-    }
-    this.phrase -= dt;
-    if (this.phrase > 0) return;
-    this.phrase = rand(4.5, 11);
-    let degree = home + 5 + Math.floor(rand(0, 4)), at = 0;
-    const count = 1 + Math.floor(rand(0, 4)), pan = rand(-0.4, 0.4);
-    for (let i = 0; i < count; i++) {
-      // Walk by step, and end at home.
-      if (i === count - 1 && count > 2) degree = home + 5;
-      this.mix.play(`s_${degree}`, { bus: 'music', delay: at, pan, rank: 1, gain: rand(0.55, 0.9), wet: 0.3 });
-      at += rand(0.28, 0.5) * (i === 1 ? 2.2 : 1);
-      degree += [-2, -1, 1, 1, 2][Math.floor(rand(0, 5))]!;
-    }
+  /** On the way: eight bars of riff, four of drum and drone, and round again. */
+  private walk(delay: number, place: AreaId, sixteenth: number): void {
+    const s = this.step % 14, bars = Math.floor(this.step / 14), turn = bars % 12, home = AREA[place].home;
+    const play = (name: string, gain: number, pan = 0) => this.mix.play(name, { bus: 'music', delay: delay + rand(0, 0.008), gain, pan, rank: 1, wet: 0.08 });
+    if (s === 0) play('m_dum', 0.6);
+    if (s === 6 || s === 10) play('m_tek', 0.6, 0.25);
+    if (s === 13 && bars % 2) play('m_tek', 0.35, -0.25);
+    if (s === 0 && turn % 4 === 0) this.bow(note(home - 5), sixteenth * 40, 0.02, delay);
+    if (turn > 7) return;
+    const d = RIFFS[place][bars % 4 === 3 ? 1 : 0].split(' ')[s]!;
+    if (d === '.') return;
+    play(`s_${home + 5 + Number(d)}`, s === 0 || s === 6 || s === 10 ? 0.75 : 0.5, -0.15);
+    if (s === 0) play(`s_${home}`, 0.6, 0.15);
   }
 
   /** The skirmish: a frame drum and fingers, thicker with more foes. */
@@ -197,19 +187,6 @@ export class Score {
     sources[0]!.onended = () => { for (const n of [...nodes, ...sources]) n.disconnect(); };
   }
 
-  /** A soft pad note: two detuned triangles. */
-  private swell(f: number, length: number, volume: number, pan: number, delay: number): void {
-    const ctx = this.mix.ctx, at = ctx.currentTime + delay;
-    const gain = new GainNode(ctx, { gain: 0 }), place = new StereoPannerNode(ctx, { pan });
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(volume, at + length * 0.4);
-    gain.gain.linearRampToValueAtTime(0, at + length);
-    gain.connect(place).connect(this.mix.bus.music);
-    const sources = [-7, 8].map((detune) => new OscillatorNode(ctx, { type: 'triangle', frequency: f, detune }));
-    for (const o of sources) o.connect(gain);
-    this.voice([gain, place], sources, at, at + length + 0.05);
-  }
-
   /** Low bowed string: saws through a filter that opens as the bow bites. */
   private bow(f: number, length: number, volume: number, delay: number): void {
     const ctx = this.mix.ctx, at = ctx.currentTime + delay, end = at + Math.max(0.2, length) + 0.12;
@@ -226,7 +203,7 @@ export class Score {
     this.voice([gain, tone], sources, at, end);
   }
 
-  /** A suona-like double reed: nasal band, late vibrato, a scoop up into the note. */
+  /** A double reed, like an aulos: nasal band, late vibrato, a scoop up into the note. */
   private reed(f: number, length: number, delay: number): void {
     const ctx = this.mix.ctx, at = ctx.currentTime + delay, end = at + length + 0.1;
     const gain = new GainNode(ctx, { gain: 0 }), nose = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1500, Q: 1.8 });

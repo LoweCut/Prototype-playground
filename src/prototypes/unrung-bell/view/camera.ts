@@ -169,6 +169,13 @@ export class ChaseCamera {
     this.look.set(sin * cp, sp, cos * cp).multiplyScalar(10).add(this.pos);
     // Tall screens keep the thumbs' buttons below her. Not while aiming: that ray must stay true.
     this.look.y -= portrait * 0.55 * (1 - aim) + squeezed * 5;
+    if (squeezed > 0) {
+      // Close above her, tip down as far as it takes to keep her on the screen.
+      const level = Math.hypot(this.look.x - this.pos.x, this.look.z - this.pos.z);
+      const toHer = Math.atan2(y + 1 - this.pos.y, Math.hypot(x - this.pos.x, z - this.pos.z));
+      const lowest = Math.max(-1.35, toHer + THREE.MathUtils.degToRad(this.fov) * 0.3);
+      this.look.y = Math.min(this.look.y, this.look.y + (this.pos.y + Math.tan(Math.min(0, lowest)) * level - this.look.y) * smooth(0, 0.35, squeezed));
+    }
 
     this.watchBoss(view);
     if (this.cine > 0) this.pushIn(view, dt);
