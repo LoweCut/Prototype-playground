@@ -253,7 +253,7 @@ export class Loom extends BossBody {
     for (let i = 0; i < 2; i++) this.skeins[i]!.visible = !!a && (a.move === 'threads' || a.move === 'cocoons') && a.phase !== 'recover';
     this.eyesAndDark(f, k, lamp);
     // Enough to see her face by, until the dark.
-    if (f.phase < 3 && !dying) lamp(f.x + f.facing * 1.2, f.y + 3.4, 2.2, 5.5, '#c9b4e0', 0.42);
+    if (f.phase < 3 && !dying) lamp(f.x + f.facing * 1.2, f.y + 3.4, 3, 9, '#d6c4e6', 0.85);
     // Stowed behind her back: out of sight.
     this.node('shears').visible = this.node('shears').position.z > -0.8;
     // Her own thread, up to wherever she tied it.
@@ -276,6 +276,6 @@ export class Loom extends BossBody {
       const node = this.eyes[i]!, o = clamp(eye * 1.25 - (i % 2) * 0.25); node.visible = third && dusk > 0.4 && !(dying && k > 0.12);
       node.scale.set(1 + o * 0.12, Math.max(0.1, o * 1.12), 1);
     }
-    if (third && eye > 0.3 && !dying) lamp(f.x, f.y + 3.2, 1.2, 3.5, '#e8b44a', 0.35 * eye);
+    if (third && eye > 0.3 && !dying) lamp(f.x, f.y + 3.2, 1.2, 6, '#e8b44a', 0.7 * eye);
   }
 }

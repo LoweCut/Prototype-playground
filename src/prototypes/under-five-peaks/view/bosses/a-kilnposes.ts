@@ -12,17 +12,22 @@ const arms = (l: V3, r: V3, fl: V3 = [-0.3, 0, 0], fr: V3 = fl, hl: V3 = [0, 0, 
 export const IDLE: Pose = add(stoop(0.2), { chest: [0.2, 0, 0], head: [-0.06, 0, 0] }, arms([-0.22, 0, 0.3], [-0.22, 0, -0.3], [-0.3, 0, 0]));
 
 /** Down on his front knees: the calf's legs and neck by name. */
-const limbs = (front: number, frontKnee: number, back: number, backKnee: number): Pose => ({ cfl: [front, 0, 0], cfr: [front, 0, 0], cfl2: [frontKnee, 0, 0], cfr2: [frontKnee, 0, 0], cbl: [back, 0, 0], cbr: [back, 0, 0], cbl2: [backKnee, 0, 0], cbr2: [backKnee, 0, 0] });
+const limbs = (front: number, frontKnee: number, back: number, backKnee: number): Pose => ({ cfl: [front, 0, 0], cfr: [front, 0, 0], cfl2: [frontKnee, 0, 0], cfr2: [frontKnee, 0, 0], cbl: [back, 0,
+  0], cbr: [back, 0, 0], cbl2: [backKnee, 0, 0], cbr2: [backKnee, 0, 0] });
 export const CALF: Pose = add(limbs(0, 0, 0, 0), { cneck: [0, 0, 0], chead: [0.05, 0, 0] });
 
 export const BEATS: Beats = {
   fist: {
-    up: add(stoop(0.3), { 'hips@': [0, 0, -0.4], chest: [-0.22, -0.55, -0.1], head: [0.1, 0.45, 0], jaw: [0.45, 0, 0] }, arms([-1.1, 0, 0.35], [-3.05, 0, -0.35], [-0.5, 0, 0], [-0.8, 0, 0], [0, 0, 0], [-0.4, 0, 0])),
-    hit: add(stoop(0.55), { 'hips@': [0, 0, 1.0], chest: [0.55, 0.45, 0.08], head: [-0.4, -0.3, 0], jaw: [0.7, 0, 0], 'armR@': [0, 0, 0.5] }, arms([0.6, 0, 0.4], [-1.25, 0, 0.05], [-0.4, 0, 0], [-0.05, 0, 0])),
+    up: add(stoop(0.3), { 'hips@': [0, 0, -0.4], chest: [-0.22, -0.55, -0.1], head: [0.1, 0.45, 0], jaw: [0.45, 0, 0] }, arms([-1.1, 0, 0.35], [-3.05, 0, -0.35], [-0.5, 0, 0], [-0.8, 0, 0], [0, 0,
+      0], [-0.4, 0, 0])),
+    hit: add(stoop(0.55), { 'hips@': [0, 0, 1.0], chest: [0.55, 0.45, 0.08], head: [-0.4, -0.3, 0], jaw: [0.7, 0, 0], 'armR@': [0, 0, 0.5] }, arms([0.6, 0, 0.4], [-1.25, 0, 0.05], [-0.4, 0, 0],
+      [-0.05, 0, 0])),
   },
   otherfist: {
-    up: add(stoop(0.35), { 'hips@': [0, 0, -0.2], chest: [-0.15, 0.7, 0.1], head: [0.05, -0.5, 0], jaw: [0.45, 0, 0] }, arms([-3.05, 0, 0.35], [-0.9, 0, -0.4], [-0.8, 0, 0], [-0.5, 0, 0], [-0.4, 0, 0], [0, 0, 0])),
-    hit: add(stoop(0.55), { 'hips@': [0, 0, 1.0], chest: [0.55, -0.45, -0.08], head: [-0.4, 0.3, 0], jaw: [0.7, 0, 0], 'armL@': [0, 0, 0.5] }, arms([-1.25, 0, -0.05], [0.6, 0, -0.4], [-0.05, 0, 0], [-0.4, 0, 0])),
+    up: add(stoop(0.35), { 'hips@': [0, 0, -0.2], chest: [-0.15, 0.7, 0.1], head: [0.05, -0.5, 0], jaw: [0.45, 0, 0] }, arms([-3.05, 0, 0.35], [-0.9, 0, -0.4], [-0.8, 0, 0], [-0.5, 0, 0], [-0.4, 0,
+      0], [0, 0, 0])),
+    hit: add(stoop(0.55), { 'hips@': [0, 0, 1.0], chest: [0.55, -0.45, -0.08], head: [-0.4, 0.3, 0], jaw: [0.7, 0, 0], 'armL@': [0, 0, 0.5] }, arms([-1.25, 0, -0.05], [0.6, 0, -0.4], [-0.05, 0, 0],
+      [-0.4, 0, 0])),
   },
   bothfists: {
     up: add(stoop(0.06, 0.18), { 'hips@': [0, 0.15, -0.4], chest: [-0.5, 0, 0], head: [-0.15, 0, 0], jaw: [0.9, 0, 0] }, arms([-3.0, 0, 0.42], [-3.0, 0, -0.42], [-0.3, 0, -0.2], [-0.3, 0, 0.2])),
@@ -41,8 +46,10 @@ export const BEATS: Beats = {
   },
   // Head down, one hoof scraping: everything says where he's going.
   charge: {
-    up: add(stoop(0.6), { 'hips@': [0, 0, -0.6], chest: [0.75, 0, 0], head: [-0.2, 0, 0], 'head@': [0, -0.35, 0.65], legR: [1.0, 0, 0], shinR: [-0.3, 0, 0] }, arms([0.55, 0, 0.45], [0.55, 0, -0.45], [-1.1, 0, 0])),
-    hit: add(stoop(0.35), { 'hips@': [0, 0, 0.6], chest: [0.85, 0, 0], head: [-0.3, 0, 0], 'head@': [0, -0.3, 0.35], legL: [-0.6, 0, 0], legR: [0.7, 0, 0] }, arms([0.9, 0, 0.35], [-1.0, 0, -0.35], [-1.0, 0, 0])),
+    up: add(stoop(0.6), { 'hips@': [0, 0, -0.6], chest: [0.75, 0, 0], head: [-0.2, 0, 0], 'head@': [0, -0.35, 0.65], legR: [1.0, 0, 0], shinR: [-0.3, 0, 0] }, arms([0.55, 0, 0.45], [0.55, 0, -0.45],
+      [-1.1, 0, 0])),
+    hit: add(stoop(0.35), { 'hips@': [0, 0, 0.6], chest: [0.85, 0, 0], head: [-0.3, 0, 0], 'head@': [0, -0.3, 0.35], legL: [-0.6, 0, 0], legR: [0.7, 0, 0] }, arms([0.9, 0, 0.35], [-1.0, 0, -0.35],
+      [-1.0, 0, 0])),
     reach: 0.55,
   },
   reglaze: {
@@ -56,7 +63,8 @@ export const BEATS: Beats = {
   },
   leapback: {
     up: add(stoop(1.05, 0.2), { chest: [0.55, 0, 0], head: [-0.35, 0, 0] }, arms([0.9, 0, 0.45], [0.9, 0, -0.45], [-0.3, 0, 0])),
-    hit: { chest: [-0.15, 0, 0], head: [0.2, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.7, 0, 0.6], [-2.7, 0, -0.6], [-0.4, 0, 0]), legL: [-1.1, 0, 0.3], legR: [-1.1, 0, -0.3], shinL: [1.6, 0, 0], shinR: [1.6, 0, 0] },
+    hit: { chest: [-0.15, 0, 0], head: [0.2, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.7, 0, 0.6], [-2.7, 0, -0.6], [-0.4, 0, 0]), legL: [-1.1, 0, 0.3], legR: [-1.1, 0, -0.3], shinL: [1.6, 0, 0],
+      shinR: [1.6, 0, 0] },
     left: add(stoop(0.95, 0.25), { chest: [0.7, 0, 0], head: [-0.5, 0, 0] }, arms([-0.8, 0, 0.5], [-0.8, 0, -0.5], [-0.3, 0, 0])),
     reach: 0.8,
   },

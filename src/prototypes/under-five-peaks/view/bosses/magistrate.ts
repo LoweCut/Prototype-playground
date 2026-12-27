@@ -307,7 +307,7 @@ export class Magistrate extends BossBody {
       depth > 0.2 || f.state === 'shift' ? 4 : 1);
     this.stepClones(f);
     // The court is dim and he's dark red: a little candle of his own, and more when he calls the wind.
-    if (depth < 0.3 && !dying) lamp(f.x + f.facing * 1.6, f.y + 4.6, 2.2, 5.5, '#e8c08a', 0.34);
+    if (depth < 0.3 && !dying) lamp(f.x + f.facing * 1.6, f.y + 4.6, 3, 9, '#ecca98', 0.7);
     if (a?.move === 'twisters' && a.phase !== 'recover') lamp(f.x, f.y + 7, 1, 4, '#e8c070', 0.45);
   }
 

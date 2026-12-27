@@ -18,7 +18,8 @@ export const IDLE2: Pose = add(crouch(0.36), { chest: [0.5, 0, 0], head: [-0.36,
 
 /** Flat on his back or curled: the roll. `tight` 0-1. */
 const ball = (tight: number): Pose => ({
-  'hips@': [0, -0.55 + 0.75 * tight, -0.1], hips: [0.55 * tight, 0, 0], chest: [0.85 + 0.45 * tight, 0, 0], 'chest@': [0, -0.2 * tight, -0.15 * tight], head: [0.7 + 0.35 * tight, 0, 0], 'head@': [0, -0.5 * tight, -0.3 * tight], jaw: [0, 0, 0],
+  'hips@': [0, -0.55 + 0.75 * tight, -0.1], hips: [0.55 * tight, 0, 0], chest: [0.85 + 0.45 * tight, 0, 0], 'chest@': [0, -0.2 * tight, -0.15 * tight], head: [0.7 + 0.35 * tight, 0, 0], 'head@': [0,
+    -0.5 * tight, -0.3 * tight], jaw: [0, 0, 0],
   armL: [-1.1, 0, 0.1], armR: [-1.1, 0, -0.1], foreL: [-1.5 - 0.3 * tight, 0, -0.5], foreR: [-1.5 - 0.3 * tight, 0, 0.5], pawL: [-0.6, 0, 0], pawR: [-0.6, 0, 0],
   legL: [-1.5 - 0.4 * tight, 0, 0.15], legR: [-1.5 - 0.4 * tight, 0, -0.15], shinL: [1.9 + 0.2 * tight, 0, 0], shinR: [1.9 + 0.2 * tight, 0, 0], footL: [-0.3, 0, 0], footR: [-0.3, 0, 0],
 });
@@ -26,19 +27,24 @@ const ball = (tight: number): Pose => ({
 export const BEATS: Beats = {
   // The great paw goes up behind his head: the tallest shape he makes on his near side.
   swipe: {
-    up: add(crouch(0.3), { 'hips@': [0, 0, -0.35], chest: [-0.28, -0.45, -0.12], head: [0.2, 0.4, 0.05], jaw: [0.35, 0, 0], 'armR@': [-0.15, 0.35, -0.2] }, arms([-1.2, 0, 0.5], [-3.15, 0, -0.32], [-0.5, 0, 0], [-0.55, 0, 0], [0, 0, 0], [-0.5, 0, 0])),
-    hit: add(crouch(0.6), { 'hips@': [0, 0, 0.7], chest: [0.55, 0.35, 0.1], head: [-0.4, -0.2, 0], jaw: [0.75, 0, 0], 'armR@': [0, -0.1, 0.9] }, arms([0.9, 0, 0.5], [-1.5, 0, -0.18], [-0.3, 0, 0], [0, 0, 0], [0, 0, 0], [0.15, 0, 0])),
+    up: add(crouch(0.3), { 'hips@': [0, 0, -0.35], chest: [-0.28, -0.45, -0.12], head: [0.2, 0.4, 0.05], jaw: [0.35, 0, 0], 'armR@': [-0.15, 0.35, -0.2] }, arms([-1.2, 0, 0.5], [-3.15, 0, -0.32],
+      [-0.5, 0, 0], [-0.55, 0, 0], [0, 0, 0], [-0.5, 0, 0])),
+    hit: add(crouch(0.6), { 'hips@': [0, 0, 0.7], chest: [0.55, 0.35, 0.1], head: [-0.4, -0.2, 0], jaw: [0.75, 0, 0], 'armR@': [0, -0.1, 0.9] }, arms([0.9, 0, 0.5], [-1.5, 0, -0.18], [-0.3, 0, 0],
+      [0, 0, 0], [0, 0, 0], [0.15, 0, 0])),
   },
   // Then back the other way: crouched almost to the floor, paw wound under his chin, the other flung out behind.
   backswipe: {
     up: add(crouch(1.0, 0.3), { chest: [0.7, 0.65, 0.1], head: [-0.55, -0.45, 0], jaw: [0.2, 0, 0] }, arms([1.7, 0, 0.35], [-1.35, 0, 1.25], [-0.3, 0, 0], [-1.3, 0, 0])),
-    hit: add(crouch(0.4), { 'hips@': [0, 0.1, 0.8], chest: [0.1, -0.5, -0.12], head: [-0.1, 0.35, 0], jaw: [0.65, 0, 0], 'armR@': [-0.4, 0.2, 0.3] }, arms([-1.5, 0, 0.3], [-1.9, 0, -1.3], [-0.5, 0, 0], [0, 0, 0])),
+    hit: add(crouch(0.4), { 'hips@': [0, 0.1, 0.8], chest: [0.1, -0.5, -0.12], head: [-0.1, 0.35, 0], jaw: [0.65, 0, 0], 'armR@': [-0.4, 0.2, 0.3] }, arms([-1.5, 0, 0.3], [-1.9, 0, -1.3], [-0.5, 0,
+      0], [0, 0, 0])),
   },
   // Coils right down, leaps spread like a falling door, lands on his belly.
   bellyslam: {
     up: add(crouch(1.15, 0.3), { 'hips@': [0, -0.1, -0.5], hips: [0.3, 0, 0], chest: [0.85, 0, 0], head: [-1.2, 0, 0], jaw: [0.5, 0, 0] }, arms([1.95, 0, 0.6], [1.95, 0, -0.6], [-0.2, 0, 0])),
-    hit: { 'hips@': [0, 0.3, 0.3], hips: [0.55, 0, 0], chest: [0.35, 0, 0], head: [-0.95, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.5, 0, 1.0], [-2.5, 0, -1.0], [-0.25, 0, 0]), legL: [0.7, 0, 0.5], legR: [0.7, 0, -0.5], shinL: [0.55, 0, 0], shinR: [0.55, 0, 0] },
-    left: { 'hips@': [0, -0.85, 0.2], hips: [0.55, 0, 0], chest: [0.75, 0, 0], 'chest@': [0, -0.1, 0], head: [-0.95, 0, 0.1], jaw: [0.35, 0, 0], ...arms([-1.55, 0, 1.15], [-1.55, 0, -1.15], [-0.3, 0, 0]), legL: [-1.0, 0, 0.85], legR: [-1.0, 0, -0.85], shinL: [1.5, 0, 0], shinR: [1.5, 0, 0] },
+    hit: { 'hips@': [0, 0.3, 0.3], hips: [0.55, 0, 0], chest: [0.35, 0, 0], head: [-0.95, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.5, 0, 1.0], [-2.5, 0, -1.0], [-0.25, 0, 0]), legL: [0.7, 0, 0.5],
+      legR: [0.7, 0, -0.5], shinL: [0.55, 0, 0], shinR: [0.55, 0, 0] },
+    left: { 'hips@': [0, -0.85, 0.2], hips: [0.55, 0, 0], chest: [0.75, 0, 0], 'chest@': [0, -0.1, 0], head: [-0.95, 0, 0.1], jaw: [0.35, 0, 0], ...arms([-1.55, 0, 1.15], [-1.55, 0, -1.15], [-0.3,
+      0, 0]), legL: [-1.0, 0, 0.85], legR: [-1.0, 0, -0.85], shinL: [1.5, 0, 0], shinR: [1.5, 0, 0] },
     reach: 0.6,
   },
   bellroll: {
@@ -48,7 +54,8 @@ export const BEATS: Beats = {
   },
   // Both paws far back behind his head, leaning off the weight of the bell.
   overhead: {
-    up: add(crouch(0.25, 0.15), { 'hips@': [0, 0, -0.4], chest: [-0.55, 0, 0], head: [0.35, 0, 0], jaw: [0.5, 0, 0] }, arms([-3.5, 0, 0.25], [-3.5, 0, -0.25], [-0.55, 0, 0], [-0.55, 0, 0], [-0.3, 0, 0])),
+    up: add(crouch(0.25, 0.15), { 'hips@': [0, 0, -0.4], chest: [-0.55, 0, 0], head: [0.35, 0, 0], jaw: [0.5, 0, 0] }, arms([-3.5, 0, 0.25], [-3.5, 0, -0.25], [-0.55, 0, 0], [-0.55, 0, 0], [-0.3, 0,
+      0])),
     hit: add(crouch(0.85, 0.15), { 'hips@': [0, 0, 0.6], chest: [1.0, 0, 0], head: [-0.75, 0, 0], jaw: [0.7, 0, 0] }, arms([-1.65, 0, 0.12], [-1.65, 0, -0.12], [-0.1, 0, 0])),
     reach: 0.6,
   },
@@ -59,14 +66,16 @@ export const BEATS: Beats = {
   },
   // Rears up to his full height, arms wide as if to bless, mouth open.
   toll: {
-    up: add(crouch(0.05, 0.12), { 'hips@': [0, 0.25, 0], chest: [-0.45, 0, 0], head: [-0.5, 0, 0], jaw: [1.1, 0, 0] }, arms([-0.6, 0, 2.35], [-0.6, 0, -2.35], [0, 0, 0.4], [0, 0, -0.4], [0, 0, 0.3], [0, 0, -0.3])),
+    up: add(crouch(0.05, 0.12), { 'hips@': [0, 0.25, 0], chest: [-0.45, 0, 0], head: [-0.5, 0, 0], jaw: [1.1, 0, 0] }, arms([-0.6, 0, 2.35], [-0.6, 0, -2.35], [0, 0, 0.4], [0, 0, -0.4], [0, 0, 0.3],
+      [0, 0, -0.3])),
     hit: add(crouch(0.4, 0.2), { chest: [0.3, 0, 0], head: [-0.45, 0, 0], jaw: [1.0, 0, 0] }, arms([-1.5, 0, 1.25], [-1.5, 0, -1.25], [-0.9, 0, 0])),
     reach: 0.65,
   },
 };
 
 /** Clutching his head while the bell goes round inside it. */
-export const DAZED: Pose = add(crouch(0.75, 0.3), { chest: [0.22, 0, 0], head: [0.28, 0, 0], jaw: [0.6, 0, 0], 'armL@': [0, 0.35, 0.15], 'armR@': [0, 0.35, 0.15] }, arms([-1.75, 0, 0.55], [-1.75, 0, -0.55], [-1.9, 0, -0.6], [-1.9, 0, 0.6], [-0.3, 0, 0]));
+export const DAZED: Pose = add(crouch(0.75, 0.3), { chest: [0.22, 0, 0], head: [0.28, 0, 0], jaw: [0.6, 0, 0], 'armL@': [0, 0.35, 0.15], 'armR@': [0, 0.35, 0.15] }, arms([-1.75, 0, 0.55], [-1.75, 0,
+  -0.55], [-1.9, 0, -0.6], [-1.9, 0, 0.6], [-0.3, 0, 0]));
 export const ROAR: Pose = add(crouch(0.45, 0.25), { chest: [-0.2, 0, 0], head: [-0.55, 0, 0], jaw: [1.1, 0, 0] }, arms([0.25, 0, 1.25], [0.25, 0, -1.25], [-0.9, 0, 0]));
 export const SLUMP: Pose = add(crouch(0.6), { chest: [0.85, 0, 0], head: [0.35, 0, 0] }, arms([-0.7, 0, 0.1], [-0.7, 0, -0.1], [-0.2, 0, 0]));
 /** Dropping onto his backside, legs out in front, and staying there. */
@@ -76,5 +85,6 @@ export const SIT: Pose = {
   ...arms([0.3, 0, 0.6], [0.3, 0, -0.6], [-0.7, 0, -0.2], [-0.7, 0, 0.2], [-0.5, 0, 0]),
 };
 /** Falling in from off the screen. */
-export const FALLING: Pose = { chest: [0.2, 0, 0], head: [-0.2, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.8, 0, 0.6], [-2.8, 0, -0.6], [-0.4, 0, 0]), legL: [-0.9, 0, 0.2], legR: [-0.2, 0, -0.2], shinL: [1.4, 0, 0], shinR: [0.9, 0, 0] };
+export const FALLING: Pose = { chest: [0.2, 0, 0], head: [-0.2, 0, 0], jaw: [0.8, 0, 0], ...arms([-2.8, 0, 0.6], [-2.8, 0, -0.6], [-0.4, 0, 0]), legL: [-0.9, 0, 0.2], legR: [-0.2, 0, -0.2],
+  shinL: [1.4, 0, 0], shinR: [0.9, 0, 0] };
 export const LANDED: Pose = add(crouch(1.15, 0.35), { chest: [0.75, 0, 0], head: [-0.5, 0, 0] }, arms([-0.9, 0, 0.75], [-0.9, 0, -0.75], [-0.4, 0, 0]));

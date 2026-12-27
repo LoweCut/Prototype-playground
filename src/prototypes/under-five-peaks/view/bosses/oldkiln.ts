@@ -46,7 +46,8 @@ export class OldKiln extends BossBody {
       bit: (p, draw, rest = 0.2) => { const m = this.mesh(p, draw); this.crumbs.add(m, rest); return m; },
       loose: (p, pos: V3, turn: V3, gain, stiff, damp, draw) => this.loose(p, pos, turn, gain, stiff, damp, draw, true),
     }, A);
-    this.ember = new Build().box({ size: [0.24, 0.3, 0.08], rot: [0, 0, 0.5], color: '#ffa23c', glow: 1 }).box({ at: [0.16, -0.2, 0], rot: [0, 0, -0.6], size: [0.07, 0.26, 0.07], color: '#ff7a2c', glow: 1 }).box({ at: [-0.12, 0.2, 0], rot: [0, 0, -0.4], size: [0.06, 0.24, 0.07], color: '#ff7a2c', glow: 1 }).mesh(this.atlas);
+    this.ember = new Build().box({ size: [0.24, 0.3, 0.08], rot: [0, 0, 0.5], color: '#ffa23c', glow: 1 }).box({ at: [0.16, -0.2, 0], rot: [0, 0, -0.6], size: [0.07, 0.26, 0.07], color: '#ff7a2c',
+      glow: 1 }).box({ at: [-0.12, 0.2, 0], rot: [0, 0, -0.4], size: [0.06, 0.24, 0.07], color: '#ff7a2c', glow: 1 }).mesh(this.atlas);
     this.ember.position.set(0, 0.04, 0.74); this.node('cbody').add(this.ember);
     this.smoke = new Puffs(this.root, this.atlas, 9, 0.82, '#5a4c50', 2.0); this.wisp = new Puffs(this.root, this.atlas, 4, 0.22, '#7a6c6e', 1.2);
     // Gilt running off him as the glaze comes over, and the pips that circle a stunned head.
@@ -67,9 +68,11 @@ export class OldKiln extends BossBody {
       const quick = Math.sin(this.t * 5.2);
       if (!moving) return add(CALF, { 'cbody@': [0, quick * 0.025, 0], cneck: [quick * 0.04, 0, 0], chead: [0, Math.sin(this.t * 0.9) * 0.2, Math.sin(this.t * 0.6) * 0.1] });
       const g = gait(this.stride, 2.4);
-      return add(CALF, { 'cbody@': [0, g.bob * 0.18, 0], cbody: [g.l * 0.06, 0, 0], cneck: [0.15 + g.bob * 0.1, 0, 0], cfl: [g.l * 0.7, 0, 0], cbr: [g.l * 0.7, 0, 0], cfr: [g.r * 0.7, 0, 0], cbl: [g.r * 0.7, 0, 0], cfl2: [g.upL * 1.2, 0, 0], cbr2: [g.upL, 0, 0], cfr2: [g.upR * 1.2, 0, 0], cbl2: [g.upR, 0, 0] });
+      return add(CALF, { 'cbody@': [0, g.bob * 0.18, 0], cbody: [g.l * 0.06, 0, 0], cneck: [0.15 + g.bob * 0.1, 0, 0], cfl: [g.l * 0.7, 0, 0], cbr: [g.l * 0.7, 0, 0], cfr: [g.r * 0.7, 0, 0],
+        cbl: [g.r * 0.7, 0, 0], cfl2: [g.upL * 1.2, 0, 0], cbr2: [g.upL, 0, 0], cfr2: [g.upR * 1.2, 0, 0], cbl2: [g.upR, 0, 0] });
     }
-    if (!moving) return add(IDLE, { 'chest@': [0, breath * 0.09, 0], chest: [breath * 0.03, 0, 0], head: [-breath * 0.03, Math.sin(this.t * 0.5) * 0.08, 0], armL: [0, 0, breath * 0.04], armR: [0, 0, -breath * 0.04] });
+    if (!moving) return add(IDLE, { 'chest@': [0, breath * 0.09, 0], chest: [breath * 0.03, 0, 0], head: [-breath * 0.03, Math.sin(this.t * 0.5) * 0.08, 0], armL: [0, 0, breath * 0.04], armR: [0, 0,
+      -breath * 0.04] });
     const g = gait(this.stride, 5.4);
     return add(IDLE, {
       'hips@': [0, g.bob * 0.28 - 0.18, 0], hips: [0, g.l * 0.1, g.l * 0.09], chest: [g.bob * 0.07, -g.l * 0.14, -g.l * 0.12], head: [-g.bob * 0.1, g.l * 0.08, g.l * 0.08],
@@ -80,12 +83,15 @@ export class OldKiln extends BossBody {
   protected override special(f: Foe, k: number): Pose | null {
     const small = this.isCalf(f), side = (p: Pose): Pose => (this.near > 0 ? p : mirrored(p));
     if (f.state === 'intro') return k < 0.4 ? ASLEEP : k < 0.56 ? side(add(stoop(0.2), BEATS.fist!.up)) : k < 0.74 ? side(BEATS.fist!.hit) : k < 0.95 ? ROUSED : null;
-    if (f.state === 'stagger') return add(DAZED, { chest: [Math.sin(this.t * 2.2) * 0.05, Math.sin(this.t * 1.8) * 0.18, 0], head: [0, Math.sin(this.t * 2.6) * 0.25, Math.sin(this.t * 2.1) * 0.2] });
+    if (f.state === 'stagger') return small ? SAT : add(DAZED, { chest: [Math.sin(this.t * 2.2) * 0.05, Math.sin(this.t * 1.8) * 0.18, 0], head: [0, Math.sin(this.t * 2.6) * 0.25,
+      Math.sin(this.t * 2.1) * 0.2] });
     if (f.state === 'shift') {
       if (f.phase === 2) return k < 0.3 ? COLD : k < 0.66 ? add(COLD, { head: [0.1, Math.sin(this.t * 16) * 0.08, 0], chest: [0, Math.sin(this.t * 19) * 0.05, 0] }) : k < 0.95 ? ROUSED : null;
       return k < BURST ? add(COLD, { head: [-0.6, Math.sin(this.t * 22) * 0.16, 0], chest: [-0.4, Math.sin(this.t * 25) * 0.1, 0], jaw: [1.0, 0, 0] }) : k < 0.7 ? LYING : k < 0.85 ? SAT : null;
     }
     if (f.state === 'dying') {
+      // Giving up and going is not dying: he only settles.
+      if (num(f, 'left')) return small ? SAT : ASLEEP;
       if (small) return k < 0.16 ? BAWL : k < 0.45 ? SAT : add(LYING, { chead: [smooth((k - 0.5) / 0.2) * 0.2, 0, 0] });
       return k < 0.18 ? ROUSED : COLD;
     }
@@ -100,12 +106,12 @@ export class OldKiln extends BossBody {
   }
   protected override begin(f: Foe): void { this.near = f.facing; this.lastX = f.x; this.lastY = f.y; this.smoke.clear(); this.wisp.clear(); }
   override update(f: Foe, frame: Frame, lamp: Lamp): void {
-    this.near = f.facing; this.yawTo = f.state === 'dying' && f.time > f.length * 0.2 ? 0.6 : 1.0; super.update(f, frame, lamp);
+    this.near = f.facing; this.yawTo = f.state === 'dying' && !num(f, 'left') && f.time > f.length * 0.2 ? 0.6 : 1.0; super.update(f, frame, lamp);
   }
 
   // ---------------------------------------------------------------- fire, smoke, glaze and ruin
   protected override live(f: Foe, frame: Frame, lamp: Lamp): void {
-    const k = clamp(f.time / Math.max(0.01, f.length)), shift = f.state === 'shift', dying = f.state === 'dying', small = this.isCalf(f), dt = this.dt;
+    const k = clamp(f.time / Math.max(0.01, f.length)), shift = f.state === 'shift', dying = f.state === 'dying' && !num(f, 'left'), small = this.isCalf(f), dt = this.dt;
     const skin: Skin = f.phase >= 2 && f.armoured ? 'gold' : f.phase === 2 && !(shift && k < 0.7) ? 'crack' : f.phase >= 3 ? 'gold' : 'clay';
     if (skin !== this.skin) { this.skin = skin; for (const s of this.swaps) s.mesh.geometry = s.geo[skin]; }
     this.ruin(f, k, small);
@@ -116,12 +122,15 @@ export class OldKiln extends BossBody {
     const flicker = frame.calm ? 0 : Math.sin(this.t * 13) * 0.5 + Math.sin(this.t * 7.3) * 0.5;
     this.node('door').rotation.x = belly * 1.75;
     this.fire.fire.visible = heat > 0.12; this.fire.cold.visible = !this.fire.fire.visible;
-    this.fire.tongues.forEach((m, i) => { m.visible = heat > 0.12; m.scale.y = heat * (0.55 + belly * 0.8 + (frame.calm ? 0 : Math.sin(this.t * (9 + i * 2.3) + i * 2) * 0.22)); m.position.z = 1.0 + belly * (0.6 + (i % 2) * 0.3); m.scale.x = 1 + belly * 0.4; });
+    this.fire.tongues.forEach((m, i) => { m.visible = heat > 0.12; m.scale.y = heat * (0.55 + belly * 0.8 + (frame.calm ? 0 : Math.sin(this.t * (9 + i * 2.3) + i * 2) * 0.22));
+      m.position.z = 1.0 + belly * (0.6 + (i % 2) * 0.3); m.scale.x = 1 + belly * 0.4; });
     // Door down, it roars out sideways at the hero.
     const roar = f.action?.move === 'furnace' && f.action.phase === 'active', jet = this.fire.jet; jet.visible = roar;
-    if (roar) { const grow = smooth(f.action!.k * 6) * (1 - smooth((f.action!.k - 0.85) / 0.15) * 0.5); jet.scale.set(1, 1, grow); jet.children.forEach((c, i) => { c.scale.setScalar(frame.calm ? 1 : 1 + Math.sin(this.t * 22 + i * 1.9) * 0.22); c.rotation.z = Math.floor(this.t * 16) * 0.6 + i; }); }
+    if (roar) { const grow = smooth(f.action!.k * 6) * (1 - smooth((f.action!.k - 0.85) / 0.15) * 0.5); jet.scale.set(1, 1, grow);
+      jet.children.forEach((c, i) => { c.scale.setScalar(frame.calm ? 1 : 1 + Math.sin(this.t * 22 + i * 1.9) * 0.22); c.rotation.z = Math.floor(this.t * 16) * 0.6 + i; }); }
     const flame = small ? 0 : heat * (0.55 + belly * 0.45 + flicker * 0.06);
-    if (flame > 0.05) { at.set(0, 0.9, 1.6); this.node('chest').updateWorldMatrix(true, false); at.applyMatrix4(this.node('chest').matrixWorld); lamp(at.x, at.y, 1.4, 6 + belly * 4, '#ff8a3c', flame); }
+    if (flame > 0.05) { at.set(0, 0.9, 1.6); this.node('chest').updateWorldMatrix(true, false); at.applyMatrix4(this.node('chest').matrixWorld);
+      lamp(at.x, at.y, 1.4, 6 + belly * 4, '#ff8a3c', flame); }
     // The calf's ember: breathing, and going out.
     const glow = dying ? 1 - smooth((k - 0.15) / 0.5) : num(f, 'quit') ? 0.55 : 1;
     this.ember.visible = glow > 0.08; this.ember.scale.setScalar(glow * (1 + (frame.calm ? 0 : Math.sin(this.t * 4) * 0.18)));
@@ -132,7 +141,7 @@ export class OldKiln extends BossBody {
     this.lastX = f.x; this.lastY = f.y;
   }
   private ruin(f: Foe, k: number, small: boolean): void {
-    const big = this.node('giant'), little = this.node('calf'), shift = f.state === 'shift' && f.phase === 3, dying = f.state === 'dying';
+    const big = this.node('giant'), little = this.node('calf'), shift = f.state === 'shift' && f.phase === 3, dying = f.state === 'dying' && !num(f, 'left');
     little.visible = small; const away = -this.near;
     if (shift && k >= BURST) { this.shell.release(away); const a = f.time - f.length * BURST; this.shell.fly(a, smooth((a - 1.1) / 0.6)); this.showShell(a < 1.7); big.visible = false; return; }
     if (dying && !small && k >= CRUMBLE) { this.shell.release(away); const a = f.time - f.length * CRUMBLE; this.shell.fly(a, smooth((a - 1.4) / 1.2) * 0.6); return; }
@@ -162,7 +171,8 @@ export class OldKiln extends BossBody {
   private seeing(f: Foe): void {
     const on = f.state === 'stagger';
     for (let i = 0; i < 3; i++) {
-      const m = this.stars[i]!; m.visible = on; if (!on) continue; const head = this.node('head'); head.updateWorldMatrix(true, false); at.set(0, 1.9, 0).applyMatrix4(head.matrixWorld).sub(this.root.position);
+      const m = this.stars[i]!; m.visible = on; if (!on) continue; const head = this.node('head'); head.updateWorldMatrix(true, false);
+        at.set(0, 1.9, 0).applyMatrix4(head.matrixWorld).sub(this.root.position);
       const a = this.t * 4 + (i / 3) * Math.PI * 2; m.position.set(at.x + Math.cos(a) * 1.4, at.y + Math.sin(a) * 0.3 + 0.3, 1.4 + Math.sin(a) * 0.3); m.rotation.z = a;
     }
   }

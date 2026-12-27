@@ -20,7 +20,8 @@ export class Cinderpaw extends BossBody {
   private readonly art: CinderArt = paintCinder(this.atlas);
   /** Which way he faces decides which arm is the near one. */ private near = 1;
   protected get beats(): Beats { return this.near > 0 ? BEATS : BEATS_L; }
-  private readonly holder = new THREE.Group(); private readonly bell: THREE.Group; private readonly crack: THREE.Mesh; private readonly ropes: THREE.Mesh[] = []; private readonly rings: THREE.Mesh[] = [];
+  private readonly holder = new THREE.Group(); private readonly bell: THREE.Group; private readonly crack: THREE.Mesh; private readonly ropes: THREE.Mesh[] = [];
+    private readonly rings: THREE.Mesh[] = [];
   private readonly whole: THREE.Object3D[] = []; private readonly torn: THREE.Object3D[] = [];
   private readonly ball: THREE.Group; private curled = false; private rang = 9;
 
@@ -39,7 +40,8 @@ export class Cinderpaw extends BossBody {
   private legs(): void {
     const A = this.art;
     this.joint('hips', this.body, 0, 1.75, 0);
-    this.mesh('hips', (b) => { b.box({ at: [0, 0.2, -0.05], size: [2.25, 1.0, 1.55], taper: 1.08, patch: A.fur }).box({ at: [0, 0.25, -0.86], rot: [0.5, 0, 0], size: [0.55, 0.45, 0.45], patch: A.furDark }); });
+    this.mesh('hips', (b) => { b.box({ at: [0, 0.2, -0.05], size: [2.25, 1.0, 1.55], taper: 1.08, patch: A.fur }).box({ at: [0, 0.25, -0.86], rot: [0.5, 0, 0], size: [0.55, 0.45, 0.45],
+      patch: A.furDark }); });
     for (const [s, S] of [[1, 'L'], [-1, 'R']] as const) {
       this.joint(`leg${S}`, 'hips', s * 0.78, 0, 0); this.mesh(`leg${S}`, (b) => { b.box({ from: 'top', at: [s * 0.04, 0.3, 0], size: [0.98, 1.15, 1.08], taper: 1.1, patch: A.fur }); });
       this.joint(`shin${S}`, `leg${S}`, 0, -0.8, 0); this.mesh(`shin${S}`, (b) => { b.box({ from: 'top', at: [0, 0.08, 0], size: [0.8, 0.86, 0.9], taper: 1.08, patch: A.furDark }); });
@@ -57,7 +59,8 @@ export class Cinderpaw extends BossBody {
       b.box({ from: 'base', at: [0, 1.25, -0.02], size: [3.0, 1.1, 1.8], taper: [0.82, 0.76], lean: [0, 0.06], patch: A.fur });
       // The hump and the ash-tipped ruff round the neck.
       b.box({ at: [0, 2.45, -0.25], rot: [-0.15, 0, 0], size: [2.1, 0.6, 1.25], taper: 0.66, patch: A.furAsh });
-      for (const s of [1, -1]) b.box({ at: [s * 0.82, 2.15, 0.45], rot: [0.2, 0, -s * 0.55], size: [0.85, 0.55, 0.75], taper: 0.7, patch: A.furAsh }).box({ at: [s * 1.45, 2.05, -0.1], rot: [0, 0, -s * 0.6], size: [0.55, 0.45, 0.9], taper: 0.55, patch: A.furAsh });
+      for (const s of [1, -1]) b.box({ at: [s * 0.82, 2.15, 0.45], rot: [0.2, 0, -s * 0.55], size: [0.85, 0.55, 0.75], taper: 0.7, patch: A.furAsh }).box({ at: [s * 1.45, 2.05, -0.1], rot: [0, 0,
+        -s * 0.6], size: [0.55, 0.45, 0.9], taper: 0.55, patch: A.furAsh });
       b.box({ at: [0, 1.6, 0.8], rot: [0.12, 0, 0], size: [1.2, 0.7, 0.3], taper: 1.3, patch: A.furAsh });
     });
   }
@@ -72,16 +75,21 @@ export class Cinderpaw extends BossBody {
       b.box({ at: [0, 0.12, 0.75], size: [0.74, 0.46, 0.55], taper: [0.82, 0.8], patch: A.muzzle }).box({ at: [0, 0.28, 1.05], size: [0.34, 0.24, 0.14], color: '#ffffff', patch: A.nose });
     });
     this.joint('jaw', 'head', 0, -0.08, 0.45);
-    this.mesh('jaw', (b) => { b.box({ at: [0, -0.1, 0.27], size: [0.66, 0.24, 0.6], taper: 1.08, patch: A.muzzle, faces: { top: '#5a1c1c' } }).box({ at: [0, 0.04, 0.5], size: [0.56, 0.1, 0.08], patch: A.teeth }).box({ at: [0, -0.14, 0.2], size: [0.6, 0.2, 0.42], patch: A.furDark }); });
-    for (const s of [1, -1]) this.loose('head', [s * 0.6, 0.86, -0.1], [0, 0, -s * 0.3], 0.25, 140, 9, (b) => { b.box({ from: 'base', size: [0.46, 0.46, 0.26], taper: 0.6, patch: A.furDark }).box({ at: [0, 0.2, 0.14], size: [0.22, 0.22, 0.04], color: '#6a4a42' }); }, true);
+    this.mesh('jaw', (b) => { b.box({ at: [0, -0.1, 0.27], size: [0.66, 0.24, 0.6], taper: 1.08, patch: A.muzzle, faces: { top: '#5a1c1c' } }).box({ at: [0, 0.04, 0.5], size: [0.56, 0.1, 0.08],
+      patch: A.teeth }).box({ at: [0, -0.14, 0.2], size: [0.6, 0.2, 0.42], patch: A.furDark }); });
+    for (const s of [1, -1]) this.loose('head', [s * 0.6, 0.86, -0.1], [0, 0, -s * 0.3], 0.25, 140, 9, (b) => { b.box({ from: 'base', size: [0.46, 0.46, 0.26], taper: 0.6,
+      patch: A.furDark }).box({ at: [0, 0.2, 0.14], size: [0.22, 0.22, 0.04], color: '#6a4a42' }); }, true);
   }
   private arms(): void {
     const A = this.art;
     for (const [s, S] of [[1, 'L'], [-1, 'R']] as const) {
-      this.joint(`arm${S}`, 'chest', s * 1.55, 1.85, 0.05); this.mesh(`arm${S}`, (b) => { b.box({ at: [s * 0.02, 0.02, 0], size: [0.95, 0.8, 1.05], taper: 0.72, patch: A.furAsh }).box({ from: 'top', at: [0, 0.05, 0], size: [0.86, 1.35, 0.95], taper: 1.14, patch: A.fur }); });
-      this.joint(`fore${S}`, `arm${S}`, s * 0.04, -1.18, 0); this.mesh(`fore${S}`, (b) => { b.box({ from: 'top', at: [0, 0.14, 0], size: [0.98, 1.22, 1.02], taper: 0.84, patch: A.furDark }).box({ at: [s * 0.3, -0.1, -0.36], rot: [0.4, 0, -s * 0.3], size: [0.38, 0.55, 0.3], taper: 0.3, patch: A.furAsh }); });
+      this.joint(`arm${S}`, 'chest', s * 1.55, 1.85, 0.05); this.mesh(`arm${S}`, (b) => { b.box({ at: [s * 0.02, 0.02, 0], size: [0.95, 0.8, 1.05], taper: 0.72, patch: A.furAsh }).box({ from: 'top',
+        at: [0, 0.05, 0], size: [0.86, 1.35, 0.95], taper: 1.14, patch: A.fur }); });
+      this.joint(`fore${S}`, `arm${S}`, s * 0.04, -1.18, 0); this.mesh(`fore${S}`, (b) => { b.box({ from: 'top', at: [0, 0.14, 0], size: [0.98, 1.22, 1.02], taper: 0.84,
+        patch: A.furDark }).box({ at: [s * 0.3, -0.1, -0.36], rot: [0.4, 0, -s * 0.3], size: [0.38, 0.55, 0.3], taper: 0.3, patch: A.furAsh }); });
       this.joint(`paw${S}`, `fore${S}`, 0, -1.1, 0.04); this.mesh(`paw${S}`, (b) => {
-        b.box({ from: 'top', at: [0, 0.14, 0.06], size: [1.14, 0.78, 1.15], taper: 0.86, patch: A.furDark, faces: { bottom: A.pad } }).box({ at: [-s * 0.56, -0.2, 0.3], rot: [0, 0, -s * 0.3], size: [0.28, 0.46, 0.38], patch: A.furDark });
+        b.box({ from: 'top', at: [0, 0.14, 0.06], size: [1.14, 0.78, 1.15], taper: 0.86, patch: A.furDark, faces: { bottom: A.pad } }).box({ at: [-s * 0.56, -0.2, 0.3], rot: [0, 0, -s * 0.3],
+          size: [0.28, 0.46, 0.38], patch: A.furDark });
         for (let i = 0; i < 4; i++) b.box({ at: [(i - 1.5) * 0.27, -0.66, 0.66], rot: [0.55, 0, 0], size: [0.18, 0.46, 0.2], taper: [1.3, 1.3], patch: A.claw });
       });
     }
@@ -100,19 +108,26 @@ export class Cinderpaw extends BossBody {
     keep(this.whole, this.mesh('armL', (b) => { b.box({ from: 'top', at: [0.04, 0.3, 0], size: [1.08, 0.95, 1.18], taper: 1.06, patch: A.cassock }); }));
     keep(this.torn, this.mesh('armL', (b) => { b.box({ from: 'top', at: [0.04, 0.24, 0], size: [1.04, 0.4, 1.14], patch: A.cassockTorn }); }));
     // Skirts: each panel swings on its own.
-    const panel = (list: THREE.Object3D[], p: V3, size: V3, gain: number, torn: boolean) => keep(list, this.loose('hips', p, [0, 0, 0], gain, 55, 6, (b) => { b.box({ from: 'top', size, taper: 0.9, patch: torn ? A.hemTorn : A.cassockHem }); }));
-    panel(this.whole, [0.25, 0.55, 0.9], [1.55, 1.45, 0.1], 0.7, false); panel(this.whole, [1.22, 0.55, -0.05], [0.1, 1.5, 1.35], 0.6, false); panel(this.whole, [-1.22, 0.5, -0.1], [0.1, 0.85, 1.2], 0.6, false); panel(this.whole, [0, 0.55, -0.88], [2.2, 1.55, 0.1], 0.9, false);
+    const panel = (list: THREE.Object3D[], p: V3, size: V3, gain: number, torn: boolean) => keep(list, this.loose('hips', p, [0, 0, 0], gain, 55, 6, (b) => { b.box({ from: 'top', size, taper: 0.9,
+      patch: torn ? A.hemTorn : A.cassockHem }); }));
+    panel(this.whole, [0.25, 0.55, 0.9], [1.55, 1.45, 0.1], 0.7, false); panel(this.whole, [1.22, 0.55, -0.05], [0.1, 1.5, 1.35], 0.6, false);
+      panel(this.whole, [-1.22, 0.5, -0.1], [0.1, 0.85, 1.2], 0.6, false); panel(this.whole, [0, 0.55, -0.88], [2.2, 1.55, 0.1], 0.9, false);
     panel(this.torn, [0.5, 0.5, 0.9], [0.8, 1.45, 0.1], 1.1, true); panel(this.torn, [1.22, 0.45, -0.2], [0.1, 1.0, 0.8], 1, true); panel(this.torn, [-0.2, 0.55, -0.88], [1.6, 1.55, 0.1], 1.2, true);
     this.beads();
     // Straps that hold the bell, then their loose ends.
-    keep(this.whole, this.mesh('chest', (b) => { for (const x of [-0.75, 0.55]) b.box({ at: [x, 2.55, -0.1], rot: [0.05, 0, 0], size: [0.2, 0.14, 2.0], patch: A.rope }).box({ at: [x, 1.55, 0.99], rot: [0.06, 0, 0], size: [0.18, 1.6, 0.08], patch: A.rope }); }));
-    const end = (parent: string, p: V3, long: number, gain: number) => keep(this.torn, this.loose(parent, p, [0, 0, 0], gain, 40, 4, (b) => { b.box({ from: 'top', size: [0.16, long, 0.16], patch: A.rope }).box({ at: [0, -long, 0], size: [0.3, 0.3, 0.3], patch: A.rope }); }));
-    end('chest', [-1.05, 2.35, 0.75], 1.7, 1.1); end('chest', [0.6, 2.4, -0.95], 2.1, 1.3); end('chest', [-0.45, 0.2, 1.08], 0.9, 1.2); end('foreR', [-0.4, -0.75, 0.35], 0.9, 1); end('foreL', [0.4, -0.75, 0.35], 0.7, 1);
+    keep(this.whole, this.mesh('chest', (b) => { for (const x of [-0.75, 0.55]) b.box({ at: [x, 2.55, -0.1], rot: [0.05, 0, 0], size: [0.2, 0.14, 2.0], patch: A.rope }).box({ at: [x, 1.55, 0.99],
+      rot: [0.06, 0, 0], size: [0.18, 1.6, 0.08], patch: A.rope }); }));
+    const end = (parent: string, p: V3, long: number, gain: number) => keep(this.torn, this.loose(parent, p, [0, 0, 0], gain, 40, 4, (b) => { b.box({ from: 'top', size: [0.16, long, 0.16],
+      patch: A.rope }).box({ at: [0, -long, 0], size: [0.3, 0.3, 0.3], patch: A.rope }); }));
+    end('chest', [-1.05, 2.35, 0.75], 1.7, 1.1); end('chest', [0.6, 2.4, -0.95], 2.1, 1.3); end('chest', [-0.45, 0.2, 1.08], 0.9, 1.2); end('foreR', [-0.4, -0.75, 0.35], 0.9, 1);
+      end('foreL', [0.4, -0.75, 0.35], 0.7, 1);
   }
   /** Fist-size prayer beads: three strands on their own springs so they clack about after him. */
   private beads(): void {
-    const A = this.art, bead = (b: Build, x: number, y: number, z: number, s = 0.4) => b.box({ at: [x, y, z], rot: [0.5, 0.6, 0.4], size: [s, s, s], patch: A.bead }).box({ at: [x, y, z], rot: [-0.3, -0.2, -0.4], size: [s * 0.86, s * 0.86, s * 0.86], patch: A.bead });
-    for (const s of [1, -1]) this.loose('chest', [s * 1.15, 2.3, 0.95], [0, 0, 0], 0.35, 70, 6, (b) => { bead(b, s * -0.05, -0.18, 0.12); bead(b, s * -0.25, -0.55, 0.22); bead(b, s * -0.55, -0.85, 0.28); });
+    const A = this.art, bead = (b: Build, x: number, y: number, z: number, s = 0.4) => b.box({ at: [x, y, z], rot: [0.5, 0.6, 0.4], size: [s, s, s], patch: A.bead }).box({ at: [x, y, z], rot: [-0.3,
+      -0.2, -0.4], size: [s * 0.86, s * 0.86, s * 0.86], patch: A.bead });
+    for (const s of [1, -1]) this.loose('chest', [s * 1.15, 2.3, 0.95], [0, 0, 0], 0.35, 70, 6, (b) => { bead(b, s * -0.05, -0.18, 0.12); bead(b, s * -0.25, -0.55, 0.22);
+      bead(b, s * -0.55, -0.85, 0.28); });
     this.loose('chest', [0, 2.3, 0.95], [0, 0, 0], 0.55, 60, 5, (b) => {
       bead(b, -0.34, -1.08, 0.3); bead(b, 0.34, -1.08, 0.3); bead(b, 0, -1.22, 0.34, 0.56);
       b.box({ from: 'top', at: [0, -1.48, 0.34], size: [0.22, 0.18, 0.2], color: '#c08a3c' }).box({ from: 'top', at: [0, -1.66, 0.34], size: [0.3, 0.55, 0.16], taper: 1.6, color: '#a63d27' });
@@ -122,7 +137,8 @@ export class Cinderpaw extends BossBody {
   // ---------------------------------------------------------------- how he holds himself
   protected idle(f: Foe): Pose {
     const base = f.phase > 1 ? IDLE2 : IDLE, breath = Math.sin(this.t * 2.1);
-    const lively: Record<string, V3> = { 'chest@': [0, breath * 0.05, 0], chest: [breath * 0.025, 0, 0], head: [-breath * 0.03, Math.sin(this.t * 0.6) * 0.1, 0], armL: [0, 0, breath * 0.03], armR: [0, 0, -breath * 0.03] };
+    const lively: Record<string, V3> = { 'chest@': [0, breath * 0.05, 0], chest: [breath * 0.025, 0, 0], head: [-breath * 0.03, Math.sin(this.t * 0.6) * 0.1, 0], armL: [0, 0, breath * 0.03],
+      armR: [0, 0, -breath * 0.03] };
     if (Math.abs(f.vx) < 0.6 || !f.grounded) return add(base, lively);
     const g = gait(this.stride, 4.6), arm = this.near > 0 ? 'armL' : 'armR';
     const walk: Record<string, V3> = {
@@ -137,8 +153,10 @@ export class Cinderpaw extends BossBody {
   protected override special(f: Foe, k: number): Pose | null {
     const side = (p: Pose): Pose => (this.near > 0 ? p : mirrored(p));
     if (f.state === 'intro') return k < 0.45 ? FALLING : k < 0.6 ? LANDED : k < 0.9 ? ROAR : null;
-    if (f.state === 'stagger') return add(DAZED, { chest: [0, Math.sin(this.t * 3.2) * 0.3, Math.sin(this.t * 4.1) * 0.16], head: [Math.sin(this.t * 5) * 0.2, 0, Math.sin(this.t * 3.7) * 0.3], 'hips@': [Math.sin(this.t * 2.6) * 0.2, 0, 0] });
-    if (f.state === 'shift') return k < 0.22 ? SLUMP : k < 0.45 ? add(crouch(0.9), { chest: [0.3, 0.5, 0.2], head: [0.3, 0.4, 0], armL: [-0.8, 0, 0.9], armR: [-0.8, 0, -0.9] }) : k < 0.9 ? side(add(ROAR, { head: [0, Math.sin(this.t * 14) * 0.18, 0] })) : null;
+    if (f.state === 'stagger') return add(DAZED, { chest: [0, Math.sin(this.t * 3.2) * 0.3, Math.sin(this.t * 4.1) * 0.16], head: [Math.sin(this.t * 5) * 0.2, 0, Math.sin(this.t * 3.7) * 0.3],
+      'hips@': [Math.sin(this.t * 2.6) * 0.2, 0, 0] });
+    if (f.state === 'shift') return k < 0.22 ? SLUMP : k < 0.45 ? add(crouch(0.9), { chest: [0.3, 0.5, 0.2], head: [0.3, 0.4, 0], armL: [-0.8, 0, 0.9], armR: [-0.8, 0,
+      -0.9] }) : k < 0.9 ? side(add(ROAR, { head: [0, Math.sin(this.t * 14) * 0.18, 0] })) : null;
     if (f.state === 'dying') {
       if (num(f, 'left')) return LANDED;
       if (k < 0.14) return ROAR;

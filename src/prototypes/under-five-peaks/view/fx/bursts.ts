@@ -44,12 +44,12 @@ export class Bursts {
       case 'chip': {
         const t = tileTones(e.tile), away = Math.atan2(mid - e.y, h.x - e.x), px = e.x + Math.cos(away) * 0.45, py = e.y + Math.sin(away) * 0.45;
         if (e.tough) { this.clang = 0; m.add('hit', px, py, 0.55, 0.14, C.white, C.ember, away).n = 1; this.fan('spark', 6, px, py, away, 0.9, 7, 15, 0.12, 0.25, [C.lamp, C.white], 1, front); break; }
-        this.fan('chunk', 3 + 2 * (1 - e.left), px, py, away + 0.35, 0.8, 3, 8, 0.15, 1.8, t, TILE_GLOW[e.tile] ?? 0, front); if ((TILE_GLOW[e.tile] ?? 0) > 0) this.fan('spark', 2, px, py, away, 1, 5, 10, 0.1, 0.22, [t[1]], 1, front); break;
+        m.add('hit', px, py, 0.42, 0.1, C.white, t[1], away); this.fan('chunk', 4 + 2 * (1 - e.left), px, py, away + 0.35, 0.8, 4, 9, 0.2, 1.8, [t[1], t[1], t[0]], Math.max(0.35, TILE_GLOW[e.tile] ?? 0), front); if ((TILE_GLOW[e.tile] ?? 0) > 0) this.fan('spark', 2, px, py, away, 1, 5, 10, 0.1, 0.22, [t[1]], 1, front); break;
       }
       case 'break': {
         const t = tileTones(e.tile), glow = TILE_GLOW[e.tile] ?? 0; if (e.tile === T.web) { this.fan('flake', 6, e.x, e.y, 1.57, 2, 1, 4, 0.14, 1.2, t, 0.2); break; }
         this.puff(4, e.x, e.y - 0.1, 0.8, 2.6, 0.34, 0.38, [t[0], t[2]]);
-        this.fan('chunk', 4, e.x, e.y, Math.PI / 2, 1.9, 3, 9, 0.29, 7, t, glow, (q) => { q.x += (R() - 0.5) * 0.5; q.y += (R() - 0.5) * 0.4; q.rank = 1; }); this.fan('chunk', 4, e.x, e.y, Math.PI / 2, 2.4, 4, 10, 0.13, 2, t, glow);
+        m.add('ring', e.x, e.y, 1.1, 0.18, C.cream, t[1]); this.fan('chunk', 4, e.x, e.y, Math.PI / 2, 1.9, 3, 9, 0.34, 7, [t[1], t[0]], Math.max(0.28, glow), (q) => { q.x += (R() - 0.5) * 0.5; q.y += (R() - 0.5) * 0.4; q.rank = 1; }); this.fan('chunk', 5, e.x, e.y, Math.PI / 2, 2.4, 5, 11, 0.17, 2, t, Math.max(0.28, glow));
         if (glow) { m.add('glint', e.x, e.y, 0.9, 0.3, C.white, t[1]); this.fan('spark', 6, e.x, e.y, 1.57, 3.1, 5, 11, 0.13, 0.3, [t[1], C.white], 1); } break;
       }
       case 'wallbreak': { const t = WALL_COLOR[e.wall] ?? WALL_COLOR[0]!; this.fan('chunk', 5, e.x, e.y, 1.57, 2.4, 2, 6, 0.2, 3, t, 0, (q) => { q.z = -0.6; q.vz = 2; }); this.puff(3, e.x, e.y, 0.8, 2, 0.28, 0.35, [t[0], t[2]]); break; }
