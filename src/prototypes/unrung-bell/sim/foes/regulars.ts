@@ -12,7 +12,7 @@ const hHook = move('hook', 'rise', 0.9, 2.1, 16, { force: 0.6, lunge: lunge(1.6,
 const hPounce = move('pounce', 'thrust', 0.75, 2.1, 14, { lunge: { dist: 4.5, lead: 0.3 } });
 
 export const howler: KindSpec = {
-  name: 'Paper howler', health: 80, radius: 0.4, height: 1.7, head: 0.22, worth: 40, boss: false, light: true,
+  name: 'Wretch', health: 80, radius: 0.4, height: 1.7, head: 0.22, worth: 40, boss: false, light: true,
   speed: 3.6, range: 2.0, poiseMul: 1.3,
   strings: [
     string('twice', 0, 3.2, 3, 1.3, [step(hR, 0.2), step(hLate)]),
@@ -43,7 +43,7 @@ const lTwo = move('embers', 'cast', 0.95, 0, 0, { active: 1.0, volley: ember([0,
 const lSwat = move('swat', 'slashR', 0.7, 1.6, 8);
 
 export const lantern: KindSpec = {
-  name: 'Lantern acolyte', health: 65, radius: 0.4, height: 1.7, head: 0.3, worth: 45, boss: false, light: true,
+  name: 'Brazier Shade', health: 65, radius: 0.4, height: 1.7, head: 0.3, worth: 45, boss: false, light: true,
   speed: 2.2, range: 8, shy: 5, poiseMul: 1.4,
   strings: [
     string('ember', 2.5, 15, 3, 1.4, [step(lOne)]),
@@ -59,7 +59,7 @@ const cFeathers = move('feathers', 'throw', 0.75, 0, 0, { active: 0.5, volley: f
 const cSwoop = move('swoop', 'thrust', 0.95, 1.7, 14, { active: 0.2, dive: true, lunge: { dist: 9, lead: 0.4, stop: 1.0 } });
 
 export const crane: KindSpec = {
-  name: 'Folded crane', health: 45, radius: 0.6, height: 0.8, head: 0.3, worth: 35, boss: false, light: true,
+  name: 'Bronze Harpy', health: 45, radius: 0.6, height: 0.8, head: 0.3, worth: 35, boss: false, light: true,
   speed: 3.4, range: 6.5, shy: 3.5, poiseMul: 1.5, hover: 3,
   strings: [
     string('feathers', 2, 14, 3, 1.0, [step(cFeathers)]),
@@ -78,7 +78,7 @@ const dFury = move('split', 'slam', 1.15, 3.1, 32, { fury: true, force: 1, down:
 const dBeat = move('beat', 'roar', 1.0, 0, 0, { active: 0.3, ground: [wave(7, 0, 15)] });
 
 export const drummer: KindSpec = {
-  name: 'Stone drummer', health: 300, radius: 0.8, height: 1.5, head: 0.3, worth: 120, boss: false, light: false,
+  name: 'Drumbearer', health: 300, radius: 0.8, height: 1.5, head: 0.3, worth: 120, boss: false, light: false,
   speed: 2.0, range: 2.8, poiseMul: 0.8,
   strings: [
     string('club', 0, 4, 3, 1.6, [step(dClub, 0.2), step(dBoom)]),
