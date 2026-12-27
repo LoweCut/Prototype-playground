@@ -21,6 +21,10 @@ export interface Mood {
   disc: number; size: number; at: [number, number, number];
   /** The far silhouettes. */
   shape: number;
+  /** 0-1: how much of the cavern's roof shows overhead. */
+  rock?: number;
+  /** 0-1: rays round the disc. */
+  rays?: number;
   /** The river: deep colour, the glowing bands drifting on it, how bright they burn (over 1 blooms), its height. */
   river: { deep: number; bright: number; burn: number; y: number } | null;
 }
