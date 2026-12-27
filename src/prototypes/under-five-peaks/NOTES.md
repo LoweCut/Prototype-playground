@@ -11,6 +11,9 @@ since; the way out is down. Verb: **break things** (rock, and whoever is behind 
 **Voice.** Deadpan, tired, mundane against myth. Item lore: two dry sentences, one concrete object, then a sting.
 "The abbot counted his robes each night. He never counted his monks." Short plain UI text. No exposition, no exclamation marks.
 
+**Tested so far.** Bots have won full runs (teleporting to ores and arenas), so fights and crafting are measured but walking pace is not.
+Boss fights run 65-95 s in matching gear. Not yet played on a real phone, nor by someone new to it.
+
 ## Shape of a run (minutes)
 
 | | |

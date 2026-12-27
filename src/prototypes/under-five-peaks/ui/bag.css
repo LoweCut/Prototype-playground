@@ -5,6 +5,7 @@
   z-index: 20;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   width: min(1180px, calc(100% - 32px));
   height: min(660px, calc(100% - 32px));
   margin: auto;
@@ -206,13 +207,14 @@
 .ufp-no-pic { display: grid; place-items: center; width: 48px; height: 48px; color: var(--muted); }
 .ufp-sell { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 16px; align-items: start; }
 .ufp-sell .ufp-detail { max-height: none; }
+.ufp-sell .ufp-cells { grid-template-columns: repeat(8, 44px); }
 
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1040px) {
-  .ufp-page-bag { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); overflow-y: auto; gap: 14px; }
+  .ufp-page-bag { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: max-content max-content; align-content: start; overflow-y: auto; gap: 14px; }
   .ufp-page-bag .ufp-detail { grid-column: 2; max-height: none; }
   .ufp-page-bag .ufp-store { grid-row: 1 / span 2; }
-  .ufp-page-bag .ufp-person { overflow: visible; }
+  .ufp-page-bag .ufp-person { overflow: visible; min-height: auto; }
   .ufp-page-bag .ufp-cells { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
 }
 @media (max-width: 860px), (max-height: 500px) {
@@ -231,11 +233,13 @@
   .ufp-page-looks,
   .ufp-page-powers,
   .ufp-page-room { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+  .ufp-page-bag { grid-template-rows: none; grid-auto-rows: max-content; }
   .ufp-page-bag .ufp-person { grid-row: 1; }
   .ufp-page-bag .ufp-store { grid-row: 2; }
   .ufp-page-bag .ufp-detail { grid-column: 1; grid-row: 3; position: sticky; bottom: -10px; max-height: 46vh; overflow-y: auto; }
   .ufp-page-bag .ufp-detail.ufp-blank { position: static; }
   .ufp-page-bag .ufp-doll { height: 190px; }
+  .ufp-tab { min-width: 0; }
   .ufp-gallery { overflow: visible; }
   .ufp-page-craft { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
   .ufp-page-craft .ufp-detail { max-height: 42vh; }
@@ -246,8 +250,13 @@
   .ufp-cells .ufp-slot { height: 44px; }
   .ufp-swap { display: grid; grid-template-columns: minmax(0, 1fr); }
   .ufp-sell { grid-template-columns: minmax(0, 1fr); }
+  .ufp-sell .ufp-cells { grid-template-columns: repeat(auto-fill, minmax(41px, 1fr)); }
   .ufp-power { grid-template-columns: 48px minmax(0, 1fr); }
   .ufp-power .ufp-btn { grid-column: 1 / -1; }
+}
+@media (max-width: 385px) {
+  .ufp-tabs { gap: 2px; }
+  .ufp-tab { flex: 1 1 0; padding: 4px 0; font-size: 17px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .ufp-panel-top { min-height: 46px; }
@@ -259,4 +268,10 @@
   .ufp-page-craft { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
   .ufp-page-looks { grid-template-columns: 240px minmax(0, 1fr); }
   .ufp-page-looks .ufp-doll { height: 150px; }
+}
+/* A short screen has no room under the figure: the label of what's picked goes above it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .ufp-page-bag:has(.ufp-detail:not(.ufp-blank)) .ufp-detail { grid-row: 1; }
+  .ufp-page-bag:has(.ufp-detail:not(.ufp-blank)) .ufp-person { grid-row: 2; }
+  .ufp-page-bag .ufp-store { grid-row: 1 / span 2; }
 }

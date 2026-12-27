@@ -164,7 +164,7 @@ class BagPage implements Page {
     for (const c of [...this.cells, ...this.worn.values()]) c.root.setAttribute('aria-pressed', String(stack !== null && c.key === k));
     this.slip.classList.toggle('ufp-blank', !stack);
     if (!stack || !k) {
-      this.slip.replaceChildren(el('p', { className: 'ufp-does' }, 'Pick something to read its label.'), el('p', { className: 'ufp-against' }, this.ports.device() === 'touch' ? 'Hold and drag to move things. Drop one outside the bag to toss it.' : 'Drag to move, drop outside the bag to toss, double-click to wear.'));
+      this.slip.replaceChildren(el('p', { className: 'ufp-does' }, 'Pick something to read its label.'), el('p', { className: 'ufp-against' }, this.ports.device() === 'touch' ? 'Hold and drag to move things. Tap one to wear or toss it.' : 'Drag to move, drop outside the bag to toss, double-click to wear.'));
       return;
     }
     const i = Number(k.slice(1)), w = k.slice(1) as Worn, own = k[0] === 'e', info = ITEMS[stack.id];

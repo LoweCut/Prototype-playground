@@ -48,6 +48,13 @@ export class Menus {
     this.deathGo = button('Get up', Sprout, 'primary', () => this.call.revive());
     this.death.append(div('docket', span('stamp', 'Fell'), el('h1', {}, 'You broke'), this.deathText, div('actions', this.deathGo)));
   }
+  /** Esc with focus in the controls list folds it away first. True if it did. */
+  fold(): boolean {
+    const more = this.pause.querySelector<HTMLButtonElement>('.ufp-more[aria-expanded="true"]');
+    if (!more?.parentElement!.contains(document.activeElement)) return false;
+    more.click(); more.focus();
+    return true;
+  }
   hide(): void { for (const s of [this.title, this.pause, this.death, this.win, this.relic]) s.hidden = true; }
   private open(s: HTMLElement): void { this.hide(); s.hidden = false; replay(s, 'ufp-arrive'); s.querySelector<HTMLElement>('.ufp-primary')?.focus({ preventScroll: true }); }
   private switches(): HTMLElement {

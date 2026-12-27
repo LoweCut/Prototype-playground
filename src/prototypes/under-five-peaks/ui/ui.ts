@@ -142,6 +142,7 @@ export class Ui {
     if (k === 'wear') { if (m === 'play') this.feed.wear(); return; }
     if (k === 'tabLeft' || k === 'tabRight') { if (m === 'bag') this.bag.step(k === 'tabLeft' ? -1 : 1); return; }
     if (m === 'play') { this.pause(); return; }                   // back and pause
+    if (m === 'pause' && k === 'back' && this.menus.fold()) return;
     if (m === 'pause' || m === 'bag' || m === 'chest' || m === 'talk' || m === 'won') this.back();
   }
   private nav(x: number, y: number): void {
