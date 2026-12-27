@@ -172,10 +172,17 @@
 .unrung-bell-purse { display: flex; align-items: center; gap: 6px; padding: 0 4px; border: 10px solid transparent; border-image: var(--ubc-tag) 10 fill / 10px stretch; background: none; font-size: 0.875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .unrung-bell-purse svg { width: 22px; height: 22px; color: var(--ub-gilt); }
 .unrung-bell-purse b { color: var(--ub-gilt); font: 1.5rem/1 var(--ub-serif); }
-.unrung-bell-sparks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px 20px; margin-top: 10px; }
-.unrung-bell-sparks section { display: flex; flex-direction: column; gap: 4px; }
-/* Three states, each told apart without colour: burning ember and "Kindled"; a plate with a price; flat, with how short. */
-.unrung-bell-spark {
+/* Every panel sits in one cell, so the tallest sets the height; only the chosen one shows. */
+.unrung-bell-panels { display: grid; }
+.unrung-bell-sparks { grid-area: 1 / 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); grid-auto-rows: max-content; align-content: start; gap: 6px 10px; }
+.unrung-bell-sparks[inert] { visibility: hidden; }
+.unrung-bell-tabs--shrine button { flex-direction: column; flex-wrap: nowrap; position: relative; min-width: 0; }
+.unrung-bell-tabs--shrine button span { font: 0.9375rem/1.2 var(--ub-serif); }
+.unrung-bell-tabs--shrine small { display: flex; align-items: center; gap: 3px; font-size: 0.6875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Something here can be kindled: a gold stone in the corner. */
+.unrung-bell-tabs--shrine button.has-ready::after { content: ''; position: absolute; top: -6px; right: -3px; width: 7px; height: 7px; background: var(--ub-gilt); outline: 2px solid var(--ub-obsidian); rotate: 45deg; }
+/* Four states, each told apart without colour: burning ember and "Kindled"; a gilt frame and "Kindle"; flat, with how short; dashed, with a lock. */
+.unrung-bell-spark, .unrung-bell-spirit {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -191,23 +198,34 @@
   transition: filter var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
 }
 .unrung-bell-spark::before { content: ''; flex: none; width: 22px; height: 30px; background: var(--ubc-ember-off) center / 100% 100% no-repeat; }
-.unrung-bell-spark > span { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.unrung-bell-spark strong { font: 1rem/1.25 var(--ub-serif); }
-.unrung-bell-spark small { font-size: 0.75rem; line-height: 1.35; color: var(--ub-dim); }
+:is(.unrung-bell-spark, .unrung-bell-spirit) > span { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+:is(.unrung-bell-spark, .unrung-bell-spirit) strong { font: 1rem/1.25 var(--ub-serif); }
+:is(.unrung-bell-spark, .unrung-bell-spirit) small { font-size: 0.75rem; line-height: 1.35; color: var(--ub-dim); }
+.unrung-bell-spark em { font: italic 0.8125rem/1.35 var(--ub-serif); color: var(--ub-red-lit); }
 .unrung-bell-spark > b { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: center; justify-items: end; gap: 0 4px; color: var(--ub-gilt); font-size: 0.875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .unrung-bell-spark > b small { grid-column: 1 / -1; font-weight: 400; color: var(--ub-red-lit); }
+.unrung-bell .unrung-bell-spark.is-ready:not(:focus-visible) { outline: 2px solid var(--ub-brass); outline-offset: -3px; }
+.unrung-bell-spark.is-ready > b small { padding: 0 6px; background: var(--ub-gilt); color: var(--ub-ink); font-weight: 700; }
 .unrung-bell-spark.is-owned { border-image-source: var(--ubc-teal); }
 .unrung-bell-spark.is-owned small { color: var(--ub-pale); }
 .unrung-bell-spark.is-owned::before { background-image: var(--ubc-ember-on); }
-.unrung-bell-spark.is-short { border-image-source: none; box-shadow: 0 2px var(--ub-obsidian-lit); }
-.unrung-bell-spark.is-short > b { color: var(--ub-dim); }
+.unrung-bell-spark:is(.is-short, .is-locked) { border-image-source: none; box-shadow: 0 2px var(--ub-obsidian-lit); }
+.unrung-bell-spark:is(.is-short, .is-locked) > b, .unrung-bell-spark:is(.is-short, .is-locked) strong { color: var(--ub-dim); }
+.unrung-bell-spark.is-locked { border: 2px dashed var(--ub-bronze); padding: 8px 10px; box-shadow: none; }
+.unrung-bell-spark.is-locked::before { background: var(--ubc-ember-off) center / 100% 100% no-repeat; filter: grayscale(1) brightness(0.7); }
 .unrung-bell-spark[aria-disabled='true'] { cursor: default; }
-.unrung-bell-spark.is-short strong { color: var(--ub-dim); }
+/* Spirits: one of them follows, so they're radios. */
+.unrung-bell-spirits { grid-template-columns: 1fr; }
+.unrung-bell-spirit > i { flex: none; width: 14px; height: 14px; margin: 0 4px; border: 2px solid var(--ub-brass); rotate: 45deg; }
+.unrung-bell-spirit > b { display: flex; align-items: center; gap: 4px; color: var(--ub-gilt); font-size: 0.875rem; }
+.unrung-bell-spirit[aria-checked='true'] { border-image-source: var(--ubc-teal); }
+.unrung-bell-spirit[aria-checked='true'] > i { background: var(--ub-gilt); box-shadow: inset 0 0 0 2px var(--ub-obsidian); }
+.unrung-bell-spirit[aria-checked='true'] small { color: var(--ub-pale); }
 @media (hover: hover) {
-  .unrung-bell-spark:not([aria-disabled]):hover { filter: brightness(1.35); transform: translateX(3px); }
+  .unrung-bell-spark:not([aria-disabled]):hover, .unrung-bell-spirit[aria-checked='false']:hover { filter: brightness(1.35); transform: translateX(3px); }
   .unrung-bell-spark[aria-disabled]:hover { filter: brightness(1.12); }
 }
-.unrung-bell-spark:active { filter: brightness(0.82); transform: translateY(2px); }
+.unrung-bell-spark:active, .unrung-bell-spirit:active { filter: brightness(0.82); transform: translateY(2px); }
 .unrung-bell .unrung-bell-spark.is-denied { outline: 2px solid var(--ub-red-lit); outline-offset: -2px; animation: unrung-bell-no 260ms var(--ease-in-out); }
 .unrung-bell-sheet footer { flex: none; display: flex; flex-direction: column; gap: 6px; }
 .unrung-bell-reason { min-height: 1.35em; font: italic 0.875rem/1.35 var(--ub-serif); color: var(--ub-red-lit); }
@@ -259,7 +277,25 @@
   .unrung-bell-menu[data-menu='shrine'] header { flex-wrap: wrap; gap: 4px 12px; }
   .unrung-bell-menu { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
   .unrung-bell-spark { gap: 8px; }
+  .unrung-bell-spark.is-locked::before { display: none; }
+  .unrung-bell-tabs--shrine { gap: 2px; }
+  .unrung-bell-tabs--shrine button { border-width: 10px 4px; }
+  .unrung-bell-tabs--shrine button span { font-size: 0.75rem; }
   .unrung-bell-tabs button { flex-direction: column; font-size: 0.75rem; }
+}
+/* Short screens give the list every line they can. */
+@media (max-height: 640px) {
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-eyebrow { display: none; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-sheet { gap: 8px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-purse { border-width: 6px; }
+}
+@media (max-width: 360px) {
+  .unrung-bell-menu[data-menu='shrine'] header { flex-wrap: nowrap; gap: 8px; }
+  .unrung-bell-menu[data-menu='shrine'] h2 { font-size: 0.9375rem; letter-spacing: 0.04em; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-purse b { font-size: 1.125rem; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-purse { font-size: 0.75rem; gap: 4px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-purse svg { width: 16px; height: 16px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-lede { font-size: 0.8125rem; line-height: 1.3; }
 }
 @media (max-width: 340px) {
   .unrung-bell-spark::before { width: 11px; height: 15px; }
@@ -277,6 +313,15 @@
   .unrung-bell-menu[data-menu='shrine'] footer { flex-direction: row; align-items: center; justify-content: space-between; }
   .unrung-bell-menu[data-menu='shrine'] footer button { width: auto; }
   .unrung-bell-menu[data-menu='shrine'] .unrung-bell-lede { display: none; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-sparks { grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-tabs button { min-height: var(--tap); border-block-width: 4px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-tabs--shrine button { flex-direction: row; align-items: center; gap: 6px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-spirits { grid-template-columns: 1fr 1fr; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-sheet { gap: 6px; }
+  .unrung-bell-menu[data-menu='shrine'] :is(.unrung-bell-spark, .unrung-bell-spirit) { min-height: 48px; border-block-width: 4px; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-spark.is-locked { border-width: 2px; padding-block: 2px; }
+  .unrung-bell-menu[data-menu='shrine'] :is(.unrung-bell-spark, .unrung-bell-spirit) small { line-height: 1.25; }
+  .unrung-bell-menu[data-menu='shrine'] .unrung-bell-spark em { line-height: 1.25; }
   .unrung-bell-menu[data-menu='shrine'] .unrung-bell-purse { border-width: 6px; }
   /* Tabs beside the heading, to leave the list its height. */
   .unrung-bell-menu[data-menu='controls'] .unrung-bell-sheet { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto minmax(0, 1fr) auto; align-items: center; column-gap: 16px; width: min(640px, 100%); }

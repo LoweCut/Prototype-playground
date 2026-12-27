@@ -67,6 +67,20 @@ function boom(out: Float32Array, size: number, at = 0): void {
 function grains(out: Float32Array, count: number, span: number, amp: number, freq: number, at = 0): void {
   for (let i = 0; i < count; i++) noise(out, 0.02, amp * rand(0.4, 1), 0.004, freq * rand(0.7, 1.4), { at: at + rand(0, span), type: 'band', q: 1.4 });
 }
+/** Loose iron links knocking together. */
+function links(out: Float32Array, count: number, span: number, amp: number, f: number, at = 0): void {
+  for (let i = 0; i < count; i++) {
+    const t = at + (span * i) / count + rand(0, 0.015), g = f * rand(0.8, 1.25);
+    partial(out, g, amp * 0.7, 0.025, { at: t, attack: 0.001 });
+    partial(out, g * 2.76, amp * 0.45, 0.012, { at: t, attack: 0.001 });
+    noise(out, 0.015, amp * 0.8, 0.003, g * 2.2, { at: t, type: 'band', q: 2 });
+  }
+}
+/** Iron on an anvil: hard, bright and untuned. */
+function anvil(out: Float32Array, f: number, amp: number, ring: number, at = 0): void {
+  [1, 2.32, 3.87, 5.19].forEach((r, i) => partial(out, f * r, amp / (1 + i * 0.6), ring / (1 + i * 0.5), { at, attack: 0.001, phase: i }));
+  noise(out, 0.02, amp * 1.4, 0.004, 3600, { at, type: 'high' });
+}
 const mono = (seconds: number, draw: (out: Float32Array) => void): Float32Array[] => { const out = buffer(seconds); draw(out); return [out]; };
 const make = (level: number, seconds: number, draw: (out: Float32Array, v: number) => void, variants = 3): Recipe =>
   ({ level, variants, render: (v) => mono(seconds, (out) => draw(out, v)) });
@@ -116,6 +130,29 @@ export const RECIPES: Record<string, Recipe> = {
   tell_general: make(-18.5, 0.42, (o) => { noise(o, 0.32, 1, 0.12, 2200, { type: 'band', q: 9, to: 5200, attack: 0.07 }); partial(o, 1240, 0.25, 0.11, { to: 1900, glide: 0.1, attack: 0.05 }); partial(o, 1867, 0.18, 0.1, { to: 2800, attack: 0.06 }); }, 2),
   tell_abbot: make(-19, 0.55, (o) => { partial(o, note(15), 1, 0.2, { to: note(12), glide: 0.18, attack: 0.09 }); partial(o, note(15) * 3, 0.12, 0.1, { to: note(12) * 3, attack: 0.09 }); noise(o, 0.5, 0.8, 0.18, 1200, { type: 'band', q: 5, to: 780, attack: 0.1 }); }, 2),
   tell_belleater: make(-16, 0.55, (o) => { for (let i = 0; i < 11; i++) { partial(o, 88 + i, 0.75, 0.025, { at: i * 0.038 }); noise(o, 0.035, 0.9, 0.012, 420 + i * 25, { at: i * 0.038, type: 'band', q: 2 }); } grains(o, 8, 0.3, 0.4, 2900); }, 2),
+  // Shield rim dragged, then a chain settles.
+  tell_warden: make(-18.5, 0.5, (o) => { noise(o, 0.26, 1, 0.12, 700, { type: 'band', q: 6, to: 1500, attack: 0.1 }); partial(o, 196, 0.5, 0.1, { at: 0.02, to: 247, attack: 0.05 }); links(o, 4, 0.14, 0.8, 1500, 0.26); }, 2),
+  // A short growl and a snap of teeth.
+  tell_hound: make(-19, 0.4, (o) => { for (let i = 0; i < 12; i++) { partial(o, 92 + i * 5, 0.8, 0.014, { at: i * 0.02 }); noise(o, 0.02, 0.8, 0.008, 380 + i * 30, { at: i * 0.02, type: 'band', q: 2 }); } wood(o, 1250, 1, 0.28, 0.014); wood(o, 1500, 0.8, 0.31, 0.012); }, 2),
+  // The bow creaks as it's drawn, higher and tighter.
+  tell_archer: make(-20, 0.55, (o) => { for (let i = 0; i < 9; i++) wood(o, 420 + i * 70, 0.3 + i * 0.07, i * i * 0.0048, 0.009); partial(o, 392, 0.35, 0.2, { to: 784, glide: 0.3, attack: 0.28 }); }, 2),
+  // Old timber and the lantern swinging on its hook.
+  tell_oarsman: make(-17.5, 0.6, (o) => { partial(o, 78, 1, 0.16, { to: 116, glide: 0.25, attack: 0.1 }); noise(o, 0.45, 0.9, 0.2, 240, { type: 'band', q: 5, to: 430, attack: 0.2 }); partial(o, 1318, 0.2, 0.1, { at: 0.3 }); partial(o, 1975, 0.12, 0.07, { at: 0.3 }); wood(o, 150, 0.7, 0.36, 0.05); }, 2),
+  tell_gaoler: make(-16.5, 0.65, (o) => { links(o, 9, 0.38, 0.8, 900); partial(o, 73.4, 1, 0.2, { attack: 0.12 }); partial(o, 146.8 * 1.47, 0.35, 0.18, { at: 0.2 }); noise(o, 0.4, 0.6, 0.15, 320, { at: 0.15, type: 'band', q: 2, to: 800, attack: 0.15 }); }, 2),
+  // Two taps to find the anvil.
+  tell_smith: make(-17, 0.55, (o) => { anvil(o, 587, 0.55, 0.09); anvil(o, 587, 0.9, 0.16, 0.16); partial(o, 98, 0.6, 0.12, { at: 0.16 }); noise(o, 0.3, 0.4, 0.1, 1400, { at: 0.18, type: 'band', q: 1, attack: 0.04 }); }, 2),
+  // Marble blades drawn across each other: glassy and quick.
+  tell_huntress: make(-19, 0.42, (o) => { noise(o, 0.2, 1, 0.07, 3200, { type: 'band', q: 10, to: 7000, attack: 0.05 }); for (const [at, d] of [[0.02, 20], [0.11, 23]] as const) { partial(o, note(d), 0.6, 0.11, { at }); partial(o, note(d) * 2.76, 0.18, 0.05, { at }); } }, 2),
+
+  // Seen you. One voice each.
+  notice_warden: make(-22, 0.6, (o) => { noise(o, 0.3, 0.8, 0.1, 500, { type: 'band', q: 4, to: 340, attack: 0.05 }); partial(o, 147, 0.8, 0.15, { to: 196, attack: 0.05 }); links(o, 5, 0.25, 0.5, 1300, 0.2); }, 2),
+  notice_hound: make(-21, 0.8, (o) => { for (let i = 0; i < 24; i++) { partial(o, 80 + (i % 5) * 7 + i, 0.7, 0.02, { at: i * 0.024 }); noise(o, 0.03, 0.5 + i * 0.02, 0.012, 300 + i * 20, { at: i * 0.024, type: 'band', q: 1.6 }); } links(o, 3, 0.2, 0.3, 2100, 0.5); }, 2),
+  notice_archer: make(-23, 0.8, (o) => { grains(o, 14, 0.25, 0.9, 1700); wood(o, 230, 0.7, 0.02, 0.05); pluck(o, note(7), 0.8, { at: 0.28, decay: 0.5, bright: 0.8 }); }, 2),
+  notice_oarsman: make(-21, 1.2, (o) => { partial(o, 98, 1, 0.4, { to: 73.4, glide: 0.6, attack: 0.2 }); noise(o, 1, 0.6, 0.35, 380, { type: 'band', q: 4, to: 220, attack: 0.3 }); partial(o, 1318, 0.14, 0.25, { at: 0.5 }); }, 2),
+  notice_gaoler: make(-19, 1.3, (o) => { links(o, 14, 0.9, 0.6, 750); partial(o, 65, 1, 0.45, { to: 55, attack: 0.25 }); noise(o, 1.1, 0.8, 0.4, 260, { type: 'band', q: 3, attack: 0.3 }); }, 1),
+  notice_smith: make(-19, 1.3, (o) => { noise(o, 0.7, 1, 0.3, 200, { type: 'band', q: 1.2, to: 900, attack: 0.3 }); anvil(o, 392, 0.8, 0.3, 0.45); anvil(o, 392, 0.8, 0.3, 0.72); }, 1),
+  notice_huntress: make(-20, 1.1, (o) => { [15, 18, 20].forEach((d, i) => pluck(o, note(d), 0.7, { at: i * 0.09, decay: 0.8, bright: 0.9 })); noise(o, 0.5, 0.4, 0.16, 4200, { type: 'band', q: 6, attack: 0.15 }); }, 1),
+
   // Nothing else in the game rises backwards like this: a red strike is coming.
   fury: {
     level: -15,
@@ -129,8 +166,39 @@ export const RECIPES: Record<string, Recipe> = {
     }),
   },
 
-  reel: make(-13.5, 0.8, (o) => { noise(o, 0.05, 2, 0.01, 2600, { type: 'band', q: 0.8 }); wood(o, 150, 1, 0, 0.08); grains(o, 10, 0.12, 0.9, 1900, 0.01); partial(o, note(5), 0.45, 0.25); partial(o, note(5) * 1.01, 0.45, 0.25); }, 2),
-  topple: make(-14, 1, (o) => { thud(o, 1); drum(o, 62, 1, 0.2, 0.12); noise(o, 0.6, 0.7, 0.17, 900, { at: 0.12, to: 200 }); grains(o, 8, 0.3, 0.4, 1500, 0.14); }, 2),
+  // Posture broken: something cracks, then a low bell is struck and choked.
+  reel: make(-12, 1.1, (o) => {
+    noise(o, 0.04, 2.6, 0.007, 3200, { type: 'high' });
+    wood(o, 170, 1, 0, 0.07);
+    grains(o, 14, 0.09, 1.2, 2100, 0.005);
+    for (const [r, a] of [[0.5, 0.9], [1, 1], [1.19, 0.7], [2, 0.45], [2.67, 0.2]] as const) partial(o, note(0) * r, a, 0.3, { at: 0.09, attack: 0.001, to: note(0) * r * 0.93, glide: 0.4 });
+    noise(o, 0.25, 0.7, 0.05, 500, { at: 0.09 });
+    // The hand on the bronze.
+    for (let i = Math.floor(0.55 * RATE); i < o.length; i++) o[i]! *= Math.exp(-(i / RATE - 0.55) * 11);
+  }, 2),
+  // Weight arriving: knee, then the whole body, then dust.
+  topple: make(-12.5, 1.4, (o) => { thud(o, 0.6); boom(o, 0.55, 0.14); drum(o, 52, 1, 0.24, 0.14); noise(o, 0.9, 0.8, 0.24, 800, { at: 0.16, to: 150 }); grains(o, 14, 0.45, 0.45, 1400, 0.18); links(o, 4, 0.2, 0.2, 1100, 0.2); }, 2),
+
+  // A tower shield turns a blow: dull hide-and-bronze, no ring at all to mistake for a parry.
+  block: make(-17, 0.3, (o, v) => { noise(o, 0.05, 1.8, 0.008, 900 + v * 90, { type: 'band', q: 1.4 }); partial(o, 142 + v * 9, 1, 0.05, { to: 110 }); partial(o, 371, 0.55, 0.03); partial(o, 938 + v * 23, 0.45, 0.022); noise(o, 0.2, 0.5, 0.05, 2400, { at: 0.02, type: 'band', q: 7, to: 1300 }); }),
+  peal: make(-14, 2.4, (o) => { bell(o, note(5), 0.45, 1, 0); bell(o, note(10), 0.3, 0.8, 1, 0.07); bell(o, note(13), 0.22, 0.6, 2, 0.14); noise(o, 0.7, 0.9, 0.2, 600, { type: 'band', q: 1, to: 3200, attack: 0.08 }); thud(o, 0.6); }, 1),
+  secondwind: make(-15, 2.2, (o) => { thud(o, 0.4); thud(o, 0.5, 0.26); noise(o, 1.1, 0.9, 0.35, 500, { at: 0.45, type: 'band', q: 1.6, to: 2600, attack: 0.45 }); [5, 10, 13].forEach((d, i) => pluck(o, note(d), 0.6, { at: 0.5 + i * 0.12, decay: 1.4, bright: 0.4 })); partial(o, note(0), 0.4, 0.5, { at: 0.45, to: note(5), attack: 0.3 }); }, 1),
+
+  // Shots.
+  arrowShot: make(-21, 0.4, (o) => { pluck(o, note(2), 1, { decay: 0.18, bright: 0.9, damp: 0.3, bend: 0.08 }); wood(o, 300, 0.5); noise(o, 0.3, 0.9, 0.08, 3800, { at: 0.03, type: 'band', q: 3, to: 1400, attack: 0.04 }); }, 3),
+  hookShot: make(-19, 0.8, (o) => { noise(o, 0.6, 1, 0.22, 240, { type: 'band', q: 1.5, to: 900, attack: 0.18 }); links(o, 12, 0.55, 0.8, 1000, 0.05); partial(o, 98, 0.5, 0.15, { to: 70 }); }, 2),
+  slagShot: make(-20, 0.7, (o) => { partial(o, 120, 1, 0.09, { to: 320, glide: 0.08, attack: 0.02 }); noise(o, 0.55, 1, 0.18, 800, { type: 'band', q: 1, to: 300, attack: 0.05 }); grains(o, 14, 0.45, 0.5, 2800, 0.05); }, 2),
+  wheelThrow: make(-19, 0.75, (o) => { for (let i = 0; i < 6; i++) noise(o, 0.08, 1 - i * 0.11, 0.03, 900, { at: i * 0.095, type: 'band', q: 2.5, to: 2000, attack: 0.03 }); partial(o, 523, 0.3, 0.25); partial(o, 527, 0.3, 0.25); }, 2),
+  wheelCatch: make(-20, 0.3, (o) => { wood(o, 250, 1, 0, 0.03); partial(o, 523, 0.6, 0.05); partial(o, 1244, 0.35, 0.03); noise(o, 0.03, 1.2, 0.005, 2400, { type: 'band' }); }, 2),
+  arrowHit: make(-24, 0.3, (o) => { wood(o, 210, 1, 0, 0.04); partial(o, 92, 0.5, 0.05, { at: 0.02 }); noise(o, 0.15, 0.3, 0.05, 1800, { at: 0.02, type: 'band', q: 8 }); }, 2),
+  hookHit: make(-19, 0.6, (o) => { thud(o, 0.8); links(o, 7, 0.25, 0.7, 950, 0.02); }, 2),
+  slagHit: make(-19, 0.8, (o) => { thud(o, 0.5); noise(o, 0.7, 1, 0.2, 3000, { to: 500 }); grains(o, 20, 0.5, 0.6, 2600, 0.03); }, 2),
+
+  // Spirits of the new three.
+  spirit_gaoler: make(-13.5, 1.8, (o) => { gong(o, 73.4, 0.6, 0.7); links(o, 18, 0.7, 0.9, 850, 0.05); noise(o, 0.9, 1, 0.3, 200, { type: 'band', q: 1.4, to: 1500, attack: 0.3 }); boom(o, 0.5, 0.45); }, 1),
+  spirit_smith: make(-12.5, 2, (o) => { noise(o, 0.45, 1, 0.3, 400, { type: 'band', q: 1.2, to: 2400, attack: 0.4 }); anvil(o, 294, 1, 0.5, 0.45); boom(o, 0.9, 0.45); grains(o, 24, 0.8, 0.45, 2500, 0.55); }, 1),
+  spirit_huntress: make(-15, 1.6, (o) => { gong(o, 196, 0.25, 0.5); for (let i = 0; i < 7; i++) { pluck(o, note(12 + i), 0.6, { at: i * 0.085, decay: 0.5, bright: 0.95 }); noise(o, 0.12, 0.7, 0.035, 3400, { at: i * 0.085, type: 'band', q: 3, to: 1500 }); } }, 1),
+
   fatalBlow: make(-10.5, 3.5, (o) => { boom(o, 1.5); drum(o, 55, 1, 0.45); gong(o, 73.4, 0.6, 1.4); noise(o, 0.1, 2, 0.02, 3000, { type: 'band', q: 0.6 }); grains(o, 18, 0.25, 0.7, 2100); }, 1),
   still: make(-16, 0.5, (o) => wood(o, note(10), 1, 0, 0.07), 1),
   hush: make(-33, 3, (o) => { partial(o, note(20), 1, 1.1, { attack: 0.35 }); partial(o, note(20) + 2.5, 0.8, 1, { attack: 0.5 }); }, 1),
@@ -199,6 +267,8 @@ export const RECIPES: Record<string, Recipe> = {
   m_wood: make(-27, 0.2, (o) => wood(o, 760, 1, 0, 0.025), 2),
   m_block: make(-24, 0.4, (o) => wood(o, note(8), 1, 0, 0.07), 2),
   m_gong: make(-21, 5, (o) => gong(o, note(-2), 1, 2), 1),
+  m_anvil: make(-23, 0.45, (o) => anvil(o, 523, 1, 0.12), 2),
+  m_chain: make(-27, 0.3, (o) => links(o, 4, 0.1, 1, 1200), 3),
   m_clash: make(-26, 1.2, (o) => { noise(o, 1.1, 1, 0.3, 3800, { type: 'band', q: 1.1 }); gong(o, 392, 0.2, 0.35); }, 1),
   chain: make(-34, 0.9, (o) => { for (let i = 0; i < 5; i++) partial(o, rand(1300, 2600), 0.7, 0.05, { at: i * rand(0.05, 0.1), attack: 0.001 }); grains(o, 7, 0.4, 0.5, 3200); }, 3),
   crackle: make(-34, 0.6, (o) => { grains(o, 12, 0.45, 1, 2600); noise(o, 0.3, 0.5, 0.08, 300, { attack: 0.03 }); }, 4),
@@ -215,11 +285,12 @@ export function stringRecipe(degree: number): Recipe {
 }
 
 export function render(name: string, variant: number): Float32Array[] {
+  if (!known(name)) return [buffer(0.01)];
   const recipe = name.startsWith('s_') ? stringRecipe(Number(name.slice(2))) : RECIPES[name]!;
   const channels = recipe.render(variant);
   const seconds = channels[0]!.length / RATE;
   return finish(channels, recipe.level, name === 'greatbell' || name === 'fatalBlow' ? 0.85 : 0.75, name === 'greatbell' ? 5 : Math.min(0.8, seconds * 0.18));
 }
 /** Whether there's a recipe for it. */
-export const known = (name: string): boolean => name.startsWith('s_') || name in RECIPES;
-export const variants = (name: string): number => (name.startsWith('s_') ? 2 : (RECIPES[name]!.variants ?? 1));
+export const known = (name: string): boolean => /^s_-?\d+$/.test(name) || Object.prototype.hasOwnProperty.call(RECIPES, name);
+export const variants = (name: string): number => (name.startsWith('s_') ? 2 : (RECIPES[name]?.variants ?? 1));

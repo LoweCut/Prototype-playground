@@ -79,7 +79,7 @@ export class Mixer {
   /** Synthesise ahead of need. True if there was work to do. */
   prepare(name: string, variant = 0): boolean {
     const key = `${name}:${variant}`;
-    if (this.cache.has(key)) return false;
+    if (this.cache.has(key) || !known(name)) return false;
     const channels = render(name, variant), out = this.ctx.createBuffer(channels.length, channels[0]!.length, RATE);
     channels.forEach((d, i) => out.getChannelData(i).set(d));
     this.cache.set(key, out);
