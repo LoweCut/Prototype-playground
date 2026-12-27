@@ -53,7 +53,7 @@ export class MapPage implements Page {
       const go = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[e.key];
       if (go) { e.preventDefault(); e.stopPropagation(); this.x += (go[0] * 50) / this.zoom; this.y += (go[1] * 50) / this.zoom; this.later(); }
     });
-    const size = new ResizeObserver(() => { if (!this.root.hidden) this.draw(); });
+    const size = new ResizeObserver(() => { if (this.root.offsetParent) this.draw(); });
     size.observe(this.canvas);
     signal.addEventListener('abort', () => { size.disconnect(); cancelAnimationFrame(this.raf); }, { once: true });
   }

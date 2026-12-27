@@ -8,6 +8,8 @@ import type { Hour } from './clock';
 import { FAR, LAYERS, Plate, type Layer, type Paint } from './scenery';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+/** Blends, yet counts as opaque: three draws every `transparent` material after the opaque world, whatever its renderOrder. */
+const BLEND = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 const quad = new THREE.PlaneGeometry(2, 2);
 /** dark, light, what lies on it, lit windows, and the fog underground */
 const TINT: Record<BiomeId, { dark: RGB; light: RGB; cap: RGB; glow: RGB; fog: RGB }> = {
@@ -38,7 +40,7 @@ void main() {
     this.slot(FAR, ['grove', 'snow', 'dunes'], -99);
     for (const [name, layers] of Object.entries(LAYERS)) layers.forEach((l, i) => this.slot(l, [name as BiomeId], -90 + i));
     // low mist drifting over the ground, in front of the distance and behind the world
-    this.mist = this.add(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, uniforms: { uRes: res, uFog: v3(), uOff: { value: new THREE.Vector2() }, uAmount: { value: 0 }, uTime: LIGHT.uTime }, vertexShader: VERT, fragmentShader: /* glsl */ `
+    this.mist = this.add(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, ...BLEND, uniforms: { uRes: res, uFog: v3(), uOff: { value: new THREE.Vector2() }, uAmount: { value: 0 }, uTime: LIGHT.uTime }, vertexShader: VERT, fragmentShader: /* glsl */ `
 uniform vec2 uRes, uOff; uniform vec3 uFog; uniform float uAmount, uTime; varying vec2 vUv;
 float h(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -47,7 +49,7 @@ void main() { vec2 p = floor(gl_FragCoord.xy) + uOff; float n = n2(vec2(p.x * 0.
   private add(m: THREE.ShaderMaterial, order: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> { const mesh = new THREE.Mesh(quad as THREE.BufferGeometry, m); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.onBeforeRender = (r) => { const t = r.getRenderTarget(); if (t) this.size.set(t.width, t.height); else r.getDrawingBufferSize(this.size); }; this.group.add(mesh); return mesh; }
   private slot(layer: Layer, biomes: BiomeId[], order: number): void {
     const plate = new Plate(layer.w, layer.h, layer.wrapY ?? false), texture = new THREE.DataTexture(plate.data, layer.w, layer.h); texture.magFilter = texture.minFilter = THREE.NearestFilter; texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.colorSpace = THREE.NoColorSpace;
-    const under = !outdoors(biomes[0]!), m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, uniforms: { tPlate: { value: texture }, uSize: { value: new THREE.Vector2(layer.w, layer.h) }, uOff: { value: new THREE.Vector2() }, uDark: v3(), uBright: v3(), uCap: v3(), uGlow: v3(), uFog: v3(), uHaze: { value: layer.fog }, uAlpha: { value: 0 }, uSee: { value: new THREE.Vector4() }, uRes: { value: this.size }, ...LIGHT }, vertexShader: VERT, fragmentShader: /* glsl */ `
+    const under = !outdoors(biomes[0]!), m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, ...BLEND, uniforms: { tPlate: { value: texture }, uSize: { value: new THREE.Vector2(layer.w, layer.h) }, uOff: { value: new THREE.Vector2() }, uDark: v3(), uBright: v3(), uCap: v3(), uGlow: v3(), uFog: v3(), uHaze: { value: layer.fog }, uAlpha: { value: 0 }, uSee: { value: new THREE.Vector4() }, uRes: { value: this.size }, ...LIGHT }, vertexShader: VERT, fragmentShader: /* glsl */ `
 uniform sampler2D tPlate; uniform vec2 uSize, uOff, uRes; uniform vec3 uDark, uBright, uCap, uGlow, uFog; uniform float uHaze, uAlpha; uniform vec4 uSee; varying vec2 vUv; ${LIGHT_GLSL}
 void main() {
   vec2 p = floor(gl_FragCoord.xy) + uOff; ${under ? '' : 'if (p.y >= uSize.y) discard; p.y = max(p.y, 0.0);'} vec4 t = texture2D(tPlate, (p + 0.5) / uSize); if (t.a < 0.5) discard;
