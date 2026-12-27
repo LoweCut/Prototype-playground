@@ -25,7 +25,7 @@ export interface PoseStyle {
   /** 0 light - 1 heavy: slower settling, wider stance, smaller bob. */
   weight: number;
   hunch?: number; armSpread?: number; float?: boolean;
-  /** Radius in metres of a big head: hands are kept outside it. */
+  /** Radius in metres of the head: hands are kept outside it. */
   head?: number;
 }
 

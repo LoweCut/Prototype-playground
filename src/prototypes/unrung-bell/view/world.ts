@@ -1,4 +1,4 @@
-/** The mountain: sky and light that follow the hero, and the scenery in chunks along the climb. */
+/** The climb: sky and light that follow the hero, and the scenery in chunks along the climb. */
 import * as THREE from 'three';
 import type { GameEvent, GameView, Level, ViewPart } from '../types';
 import { buildGround } from './world/ground';

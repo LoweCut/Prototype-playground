@@ -64,7 +64,7 @@ export function pluck(out: Float32Array, freq: number, amp: number, o: { at?: nu
   const start = Math.floor((o.at ?? 0) * RATE), damp = o.damp ?? 0.5, loss = 0.001 ** (1 / ((o.decay ?? 2) * freq));
   let w = Math.ceil(period) + 1, last = 0;
   for (let i = start, n = 0; i < out.length; i++, n++) {
-    // The guqin's slide: the note arrives from slightly below.
+    // The string's slide: the note arrives from slightly below.
     const d = period * (1 + (o.bend ?? 0) * Math.exp(-n / (RATE * 0.09))) - damp * 0.5;
     const r = (w - d + size * 2) % size, j = Math.floor(r), frac = r - j;
     const x = line[j]! * (1 - frac) + line[(j + 1) % size]! * frac;

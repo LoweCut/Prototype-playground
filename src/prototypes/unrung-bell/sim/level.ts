@@ -143,7 +143,7 @@ for (const [id, a] of Object.entries(ARENAS)) {
     const o = P[other];
     const len = Math.hypot(o.x - c.x, o.z - c.z);
     const dx = (o.x - c.x) / len, dz = (o.z - c.z) / len;
-    // yaw is the way you walk through it going up the mountain; the veil spans `width` across that.
+    // yaw is the way you walk through it going up; the veil spans `width` across that.
     const up = side === 'in' ? -1 : 1;
     gates.push({ id: `${id}-${side}`, x: c.x + dx * a.r, z: c.z + dz * a.r, yaw: Math.atan2(dx * up, dz * up), width: 8.4, encounter: id, kind: 'fog' });
   }

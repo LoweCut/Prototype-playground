@@ -118,7 +118,7 @@ export class Sky {
     cam.left = cam.bottom = -SHADE; cam.right = cam.top = SHADE; cam.near = 1; cam.far = 90;
     this.sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
     this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.normalBias = 0.1;
     this.group.add(this.sun, this.sun.target);
     const dome = new THREE.Mesh(
       kit.own(new THREE.SphereGeometry(100, 20, 12)),

@@ -29,6 +29,9 @@ const seeded = (n: number): number => {
   return s - Math.floor(s);
 };
 
+/** Her own blows. Red is kept for what can hurt her. */
+const VIOLET = new THREE.Color('#9a62ff');
+
 export class Fx implements ViewPart {
   readonly group = new THREE.Group();
 
@@ -626,12 +629,12 @@ void main() {
     const { x, y, z } = e.at;
     const grow = 1 + Math.min(8, e.chain) * 0.07 + (e.fury ? 0.3 : 0);
     const along = this.toHero(e.foe, view)!;
-    const rays = this.bright.spawn(x, y, z, TILE.rays, BRASS, 2.1 * grow, 0.22);
-    rays.to = 2.5 * grow; rays.rot = rand(0, 1); rays.hold = 0.45;
-    const star = this.bright.spawn(x, y, z, TILE.star, GOLD, 1.7 * grow, 0.2);
-    star.to = 0.8; star.rot = rand(0.25, 0.55) * (Math.random() < 0.5 ? -1 : 1); star.hold = 0.55;
-    this.flash(x, y, z, 0.75 * grow, GOLD, TILE.disc, 0.08);
-    this.ring(x, y, z, 1.2, 4.6 * grow, 0.45, BRASS, MODE.face, 0.1);
+    const rays = this.bright.spawn(x, y, z, TILE.rays, BRASS, 1.5 * grow, 0.22);
+    rays.to = 1.9 * grow; rays.rot = rand(0, 1); rays.hold = 0.45;
+    const star = this.bright.spawn(x, y, z, TILE.star, GOLD, 1.25 * grow, 0.2);
+    star.to = 0.6; star.rot = rand(0.25, 0.55) * (Math.random() < 0.5 ? -1 : 1); star.hold = 0.55;
+    this.flash(x, y, z, 0.75 * grow, GOLD, TILE.disc, 0.06);
+    this.ring(x, y, z, 1, 3.4 * grow, 0.32, BRASS, MODE.face, 0.1);
     if (e.chain >= 3 || e.fury) this.ring(x, y, z, 0.3, 3.2 * grow, 0.55, GOLD, MODE.face, 0.07, 0.09);
     if (e.fury) this.ring(x, y, z, 0.5, 6, 0.42, FURY, MODE.face, 0.06, 0.03);
     this.sparks(x, y, z, along, Math.round(16 * grow), BRASS, 11, 0.42, 0.14);
@@ -653,8 +656,8 @@ void main() {
       this.sparks(x, y, z, this.dir, e.weak ? 5 : 2, e.weak ? QI : BRASS, 5, 0.18, 0.05);
     } else {
       const power = Math.min(1, e.how === 'heavy' || e.how === 'shell' ? Math.max(0.6, e.power) : e.power);
-      this.flash(x, y, z, 1.0 + power * 1.5, AMBER, TILE.burst, 0.13 + power * 0.08);
-      const cut = this.bright.spawn(x, y, z, TILE.slash, CRIMSON, 1.3 + power * 1.5, 0.16 + power * 0.07);
+      this.flash(x, y, z, 0.7 + power * 1.2, AMBER, TILE.burst, 0.13 + power * 0.08);
+      const cut = this.bright.spawn(x, y, z, TILE.slash, VIOLET, 1.1 + power * 1.3, 0.16 + power * 0.07);
       this.side = -this.side;
       cut.rot = this.side * rand(0.35, 0.9) + (this.side < 0 ? Math.PI : 0); cut.hold = 0.2;
       this.wedges(x, y, z, this.dir, 2 + Math.round(power * 3), AMBER, 4 + power * 5);
