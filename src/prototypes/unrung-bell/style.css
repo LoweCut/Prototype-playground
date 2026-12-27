@@ -26,6 +26,8 @@
   -webkit-touch-callout: none;
 }
 .unrung-bell canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+/* Playing, the mouse is the camera: there's no arrow over the world. Menus and the pause button bring it back. */
+.unrung-bell:not(.unrung-bell--menu) canvas { cursor: none; }
 .unrung-bell [hidden] { display: none !important; }
 .unrung-bell h1, .unrung-bell h2, .unrung-bell h3, .unrung-bell p, .unrung-bell dl, .unrung-bell dd { margin: 0; }
 .unrung-bell kbd {

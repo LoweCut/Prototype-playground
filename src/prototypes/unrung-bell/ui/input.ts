@@ -63,9 +63,15 @@ export class Controls {
   private lookY = 0;
 
   private mouse = 0; // buttons bitmask last seen
+  /** Where the pointer is across the canvas, -1 to 1, for when it can't be captured. */
   private mouseX = 0;
   private mouseY = 0;
+  /** This browser or frame never gives the mouse up to a page. */
   private lockRefused = false;
+  private lockFails = 0;
+  private askedAt = 0;
+  /** One request at a time: a second one while the first is out makes the browser drop both. */
+  private asking = false;
   private wheelAt = 0;
 
   private stick = { id: null as number | null, x: 0, y: 0, dx: 0, dy: 0 };
@@ -132,6 +138,7 @@ export class Controls {
     listen(window, 'keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.reset(), { signal });
     window.addEventListener('resize', () => this.dropTouches(), { signal });
+    document.documentElement.addEventListener('pointerleave', () => { this.mouseX = this.mouseY = 0; }, { signal });
     document.addEventListener('visibilitychange', () => document.hidden && this.reset(), { signal });
     // Capture phase, so the device is right before anything handles the press.
     window.addEventListener('pointerdown', (e) => {
@@ -157,13 +164,18 @@ export class Controls {
     listen(this.layer, 'contextmenu', (e) => e.preventDefault(), false);
 
     document.addEventListener('pointerlockchange', () => {
+      this.asking = false;
       // A lock asked for just before a menu opened can arrive after it.
-      if (document.pointerLockElement === canvas) return this.on ? undefined : this.unlock();
+      if (document.pointerLockElement === canvas) {
+        this.lockFails = 0;
+        return this.on ? undefined : this.unlock();
+      }
       this.mouse = 0;
       // Esc under pointer lock never reaches the page: losing the lock is the only sign.
       if (this.on && this.dev === 'keys') this.askPause();
     }, { signal });
-    document.addEventListener('pointerlockerror', () => { this.lockRefused = true; }, { signal });
+    // Right after Esc browsers say no for a second or so: `look` asks again. Only a run of refusals means never.
+    document.addEventListener('pointerlockerror', () => { this.asking = false; if (++this.lockFails >= 12) this.lockRefused = true; }, { signal });
     signal.addEventListener('abort', () => {
       this.unlock();
       this.layer.remove();
@@ -208,6 +220,14 @@ export class Controls {
   }
 
   look(dt: number): { yaw: number; pitch: number } {
+    // Take the mouse back as soon as the browser allows, without waiting for a click.
+    if (this.loose && navigator.userActivation?.isActive && performance.now() - this.askedAt > (this.asking ? 3000 : 250)) this.lock();
+    if (this.on && this.dev === 'keys' && this.lockRefused) {
+      // It can't be captured here, so at the edge of the view the camera keeps turning.
+      const push = (v: number) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.85) / 0.15;
+      this.lookX -= push(this.mouseX) * 2.6 * dt;
+      this.lookY -= push(this.mouseY) * 1.2 * dt;
+    }
     let yaw = this.lookX, pitch = this.lookY;
     this.lookX = this.lookY = 0;
     const pad = standardPad();
@@ -356,6 +376,7 @@ export class Controls {
   }
 
   reset(): void {
+    this.mouseX = this.mouseY = 0;
     this.keys.clear();
     this.pressed.clear();
     this.tool = null;
@@ -454,12 +475,16 @@ export class Controls {
 
   private lock(): void {
     if (this.lockRefused || document.pointerLockElement === this.canvas) return;
+    if (this.asking && performance.now() - this.askedAt < 3000) return;
+    this.askedAt = performance.now();
+    this.asking = true;
     try {
       // A promise in newer browsers; nothing in older ones.
       const asked = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
       asked?.catch((error: DOMException) => {
+        this.asking = false;
         // "Not allowed just yet" (soon after Esc) is worth asking again; anything else isn't.
-        if (error.name === 'NotSupportedError' || error.name === 'WrongDocumentError') this.lockRefused = true;
+        if (error.name === 'NotSupportedError' || error.name === 'WrongDocumentError' || (error.name === 'SecurityError' && /sandbox/i.test(error.message))) this.lockRefused = true;
       });
     } catch {
       this.lockRefused = true;
@@ -474,8 +499,6 @@ export class Controls {
     if (!this.on) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (e.pointerType === 'mouse') {
-      this.mouseX = e.clientX;
-      this.mouseY = e.clientY;
       const lockable = !this.lockRefused && document.pointerLockElement !== this.canvas;
       if (lockable) this.lock();
       else try { this.canvas.setPointerCapture(e.pointerId); } catch { /* locked */ }
@@ -509,11 +532,12 @@ export class Controls {
       const locked = document.pointerLockElement === this.canvas;
       // A second mouse button arrives as a move, not another pointerdown.
       if (locked || this.mouse) this.mouseButtons(e.buttons);
-      if (locked) this.addLook(e.movementX, e.movementY, MOUSE_LOOK);
-      else if (this.mouse) {
-        this.addLook(e.clientX - this.mouseX, e.clientY - this.mouseY, MOUSE_LOOK * 2);
-        this.mouseX = e.clientX;
-        this.mouseY = e.clientY;
+      // Captured or not, moving the mouse turns the camera.
+      this.addLook(e.movementX, e.movementY, MOUSE_LOOK);
+      if (!locked) {
+        const box = this.canvas.getBoundingClientRect(), across = (v: number) => Math.min(1, Math.max(-1, v * 2 - 1));
+        this.mouseX = across((e.clientX - box.left) / box.width);
+        this.mouseY = across((e.clientY - box.top) / box.height);
       }
       return;
     }
