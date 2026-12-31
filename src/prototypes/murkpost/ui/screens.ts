@@ -5,7 +5,7 @@ import { icon } from '../../../lib/icon';
 import { libraryLink } from '../../../lib/library';
 import { ITEMS } from '../data/items';
 import type { GameView, ItemId } from '../types';
-import { button, DISTRICTS, folder, itemArt, setText, type Ctx, type Hooks } from './common';
+import { button, DISTRICTS, folder, itemArt, roomy, setText, type Ctx, type Hooks } from './common';
 
 export interface Settings { sound: boolean; shake: boolean }
 
@@ -78,12 +78,14 @@ export class Rooms {
   private syncShop(v: GameView): void {
     const have = `You have ${v.stamps} stamps`;
     if (this.stamps.textContent !== have) this.stamps.replaceChildren(icon(Stamp, 16), have);
-    const key = v.shop.map((s) => `${s.item.uid},${s.sold},${s.price},${s.price > v.stamps}`).join();
+    // Pixels for an item's longer side, or 0 for the compact rows.
+    const big = !roomy() ? 0 : innerWidth >= 1600 ? 168 : 112;
+    const key = v.shop.map((s) => `${s.item.uid},${s.sold},${s.price},${s.price > v.stamps}`).join() + big;
     if (this.shopList.dataset.key === key) return;
     this.shopList.dataset.key = key;
     this.shopList.replaceChildren(...v.shop.map((s, i) => {
       const def = ITEMS[s.item.id];
-      const look = el('button', { type: 'button', className: 'mp-ware' }, itemArt(this.ctx.icons, s.item.id, 0, 18), el('span', {}, def.name));
+      const look = el('button', { type: 'button', className: 'mp-ware' }, itemArt(this.ctx.icons, s.item.id, 0, big ? Math.floor(Math.min(big * 0.75, big / Math.max(def.shape.length, def.shape[0]!.length))) : 18), el('span', {}, def.name));
       look.setAttribute('aria-label', `About ${def.name}`);
       look.addEventListener('click', () => this.inspect(s.item.id));
       const buy = button(s.sold ? 'Sold' : `Buy: ${s.price}`, s.sold ? null : ShoppingBag, () => {
@@ -218,7 +220,7 @@ export class Overlay {
       stats.append(el('div', {}, el('dt', {}, k), el('dd', {}, String(n))));
     const o = v.outfit;
     const worn = [o.helm, o.armour, o.cloak, o.gloves, o.boots, o.shield, o.lamp, o.weapon, ...o.slung, ...o.trinkets].filter((x): x is ItemId => !!x);
-    const gear = el('ul', { className: 'mp-gear' }, ...worn.map((id) => el('li', {}, itemArt(this.ctx.icons, id, 0, 14), el('span', {}, ITEMS[id].name))));
+    const gear = el('ul', { className: 'mp-gear' }, ...worn.map((id) => el('li', {}, itemArt(this.ctx.icons, id, 0, roomy() ? 24 : 14), el('span', {}, ITEMS[id].name))));
     this.open('end', won ? 'Delivered' : 'Run over',
       el('p', { className: 'mp-form__stamp' }, icon(won ? Stamp : BedDouble, 16), won ? 'Delivered' : 'Return to sender'),
       el('h2', { className: 'mp-form__title' }, won ? 'The letter arrived' : 'Blot ran dry'),

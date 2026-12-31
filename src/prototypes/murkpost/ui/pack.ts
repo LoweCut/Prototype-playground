@@ -5,7 +5,7 @@ import { icon } from '../../../lib/icon';
 import { ITEMS } from '../data/items';
 import { cellsOf, sizeOf } from '../sim/shape';
 import { PACK_H, PACK_W, type Game, type GameView, type Item } from '../types';
-import { button, itemArt, setText, type Ctx } from './common';
+import { button, itemArt, roomy, setText, type Ctx } from './common';
 
 type Turns = Item['turns'];
 interface Drag {
@@ -159,7 +159,7 @@ export class PackView {
   private resize(): void {
     const { width, height } = this.wrap.getBoundingClientRect();
     if (!width || !height) return;
-    const cell = Math.max(24, Math.min(68, Math.floor(Math.min(width / PACK_W, height / PACK_H))));
+    const cell = Math.max(24, Math.min(roomy() ? 160 : 68, Math.floor(Math.min(width / PACK_W, height / PACK_H))));
     if (cell === this.cell && this.board.style.width) return;
     this.cell = cell;
     this.board.style.setProperty('--cell', `${cell}px`);
@@ -281,8 +281,8 @@ export class PackView {
       }
       const turns = this.selected === it.uid ? this.turns : it.turns;
       const size = sizeOf(it.id, turns);
-      const small = Math.max(10, Math.min(22, Math.floor(36 / size.h)));
-      const sig = `${it.id},${turns},${it.charges}`;
+      const small = roomy() ? Math.floor(Math.min(76, 88 / size.h, 168 / size.w)) : Math.max(10, Math.min(22, Math.floor(36 / size.h)));
+      const sig = `${it.id},${turns},${it.charges},${small}`;
       if (node.dataset.sig !== sig) {
         node.dataset.sig = sig;
         node.replaceChildren(itemArt(this.ctx.icons, it.id, turns, small), el('span', { className: 'mp-loot__name' }, ITEMS[it.id].name));
@@ -298,6 +298,7 @@ export class PackView {
       : v.phase === 'loot' && Number.isFinite(v.picks) ? (v.picks > 0 ? `Take up to ${v.picks}. The rest stays behind.` : 'Nothing more to take.')
       : 'On the ground';
     setText(this.trayNote, note);
+    this.tray.classList.toggle('mp-tray--empty', !v.ground.length);
   }
 
   private syncActions(v: GameView): void {

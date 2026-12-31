@@ -64,6 +64,10 @@ export function folder(sheet: HTMLElement, body: HTMLElement, label: string, sou
   return { button: toggle, set };
 }
 
+/** A desktop-sized window, where pictures and panels grow to use the space. Matches "Roomy" in style.css. */
+export const roomyQuery = matchMedia('(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)');
+export const roomy = (): boolean => roomyQuery.matches;
+
 /** An item drawn over the cells it covers: kind-coloured cells, an outline on the real edge, and the picture. */
 export function itemArt(icons: Icons, id: ItemId, turns: Item['turns'], cell: number): HTMLElement {
   const { w, h } = sizeOf(id, turns);

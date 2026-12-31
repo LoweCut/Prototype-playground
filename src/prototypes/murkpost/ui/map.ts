@@ -4,7 +4,7 @@ import { el } from '../../../lib/dom';
 import { icon, setIcon } from '../../../lib/icon';
 import { reachable } from '../sim/map';
 import type { GameView, Room, RoomKind } from '../types';
-import { DISTRICTS, folder, setText, type Ctx } from './common';
+import { DISTRICTS, folder, roomy, setText, type Ctx } from './common';
 
 const KIND: Record<RoomKind, [IconNode, string]> = {
   start: [TrainFront, 'Start'], fight: [Swords, 'Fight'], elite: [Skull, 'Elite'], chest: [Gift, 'Parcels'], shop: [Store, 'Shop'],
@@ -21,6 +21,7 @@ export class MapView {
   private nodes = new Map<number, HTMLButtonElement>();
   private fold: ReturnType<typeof folder>;
   private shape = '';
+  private zoom = 1;
 
   constructor(private ctx: Ctx) {
     this.rails.setAttribute('class', 'mp-map__rails');
@@ -32,6 +33,17 @@ export class MapView {
     this.root.setAttribute('aria-label', 'Line map');
     this.fold = folder(this.root, this.scroll, 'Map', ctx.sound);
     head.append(this.fold.button);
+    const ro = new ResizeObserver(() => this.fit());
+    ro.observe(this.scroll);
+    ctx.signal.addEventListener('abort', () => ro.disconnect(), { once: true });
+  }
+
+  /** With room to spare, the whole line grows to fill the sheet. */
+  private fit(): void {
+    const w = parseFloat(this.field.style.width), h = parseFloat(this.field.style.height);
+    if (!w || !this.scroll.clientWidth) return;
+    this.zoom = roomy() ? Math.max(1, Math.min(2.6, (this.scroll.clientWidth - 24) / w, (this.scroll.clientHeight - 24) / h)) : 1;
+    this.field.style.zoom = String(this.zoom);
   }
 
   show(on: boolean): void {
@@ -110,11 +122,12 @@ export class MapView {
       node.style.left = `${p.x}px`;
       node.style.top = `${p.y}px`;
     }
+    this.fit();
     const at = `${v.floor}:${v.room}`;
     if (here && this.scroll.dataset.at !== at && this.scroll.clientWidth) {
       this.scroll.dataset.at = at;
       const p = pos(here);
-      this.scroll.scrollTo({ left: p.x - this.scroll.clientWidth / 2, top: p.y - this.scroll.clientHeight / 2 });
+      this.scroll.scrollTo({ left: p.x * this.zoom - this.scroll.clientWidth / 2, top: p.y * this.zoom - this.scroll.clientHeight / 2 });
     }
   }
 }
