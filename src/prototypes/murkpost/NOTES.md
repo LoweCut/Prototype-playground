@@ -30,3 +30,20 @@ Satchel rules: use items straight from the pack in battle; it's locked while fig
 everywhere else. Block goes at the start of your turn. Venom bites at the start of its owner's turn, ignores block,
 then drops by 1. Chill takes that much off each hit its owner lands, and drops by 1 at the end of its owner's turn.
 Might adds to each hit. Thorns hits back per hit taken. Mend heals at turn start, then drops by 1. Stun skips a turn.
+
+Rules found while balancing: anything that costs 0 works once a turn unless its data says otherwise (no energy loops);
+a foe can't be stunned twice running; from turn 14 foes gain 2 Might a turn, so fights end; with nothing that can hurt
+a foe, Blot flails for 4.
+
+## Files
+| Part | Files |
+| --- | --- |
+| Contract | `types.ts`, `data/items.ts`, `data/foes.ts` (all numbers and looks) |
+| Rules | `sim/*` (no DOM, no three.js) |
+| Playing events | `director.ts` (order, timing, numbers on screen), `index.ts` (wiring) |
+| View | `view/hero` (Blot and gear), `view/foes`, `view/world`, `view/{render,camera,fx,lofi,thumbs}.ts` |
+| Interface, sound | `ui/*`, `style.css`, `audio.ts`, `audio/*` |
+
+`node src/prototypes/murkpost/tests/run.mjs rules` checks the rules; `... bots [seeds]` plays runs. Run both after changing
+numbers. Over 200 seeds the careful bot wins 37% and the careless one never does. New item: add it to `data/items.ts`;
+`tsc` then insists every form has a model.

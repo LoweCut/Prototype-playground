@@ -260,12 +260,14 @@ export class Director {
         break;
       }
       case 'block':
+        if (e.n <= 0) break; // Soot can cancel it out.
         this.label(e.target, `+${e.n}`, 'block');
         fx.block(this.chest(e.target));
         sound.play('guard');
         await this.wait(0.14);
         break;
       case 'heal':
+        if (e.n <= 0) break;
         this.label(e.target, `+${e.n}`, 'heal');
         fx.heal(this.chest(e.target));
         sound.play('heal');

@@ -2,6 +2,7 @@
  * Two players over many seeds. `lazy` never moves anything once it is packed and clicks at random;
  * `decent` reads intents and tries placements for everything it is offered.
  *   node src/prototypes/murkpost/tests/run.mjs bots [seeds] [lazy,decent] [verbose]
+ * 40 seeds by default, to stay under a minute; pass 200 for steadier numbers.
  */
 import { ITEMS } from '../data/items';
 import { actValue, aurasOn, boardOf, capOf, costOf, def, hasDamage, maxHpOf, spotOk, useActs, type Board } from '../sim/effects';
@@ -12,7 +13,7 @@ import { PACK_H, PACK_W, WEAPONS, type Game, type Item, type ItemId, type Pack, 
 
 type Who = 'lazy' | 'decent';
 const args = (globalThis as unknown as { simArgs: string[] }).simArgs;
-const seeds = Number(args[0] ?? 200);
+const seeds = Number(args[0] ?? 40);
 const who = (args[1]?.split(',') ?? ['lazy', 'decent']) as Who[];
 
 let dice = 1;
@@ -236,6 +237,21 @@ function packLazy(g: Game) {
   }
 }
 
+/** Only a loose curse can hold us: drop things until every curse is in. */
+function makeRoom(g: Game) {
+  const curse = () => g.view.ground.find((i) => ITEMS[i.id].kind === 'curse');
+  for (let guard = 0; guard < 40; guard++) {
+    const it = curse();
+    if (!it) return;
+    let placed = false;
+    for (let y = 0; y < PACK_H && !placed; y++) for (let x = 0; x < PACK_W && !placed; x++) for (const t of [0, 1] as const) if (!placed) placed = g.place(it.uid, x, y, t);
+    if (placed) continue;
+    const drop = g.view.pack.items.filter((i) => ITEMS[i.id].kind !== 'curse').pop();
+    if (!drop) return;
+    g.lift(drop.uid);
+  }
+}
+
 interface Result { won: boolean; floor: number; turns: { kind: string; n: number; floor: number }[]; items: ItemId[]; hp: number; cells: number; diedTo: string; stuck: boolean; maxUses: number }
 
 function play(seed: number, me: Who): Result {
@@ -271,11 +287,8 @@ function play(seed: number, me: Who): Result {
     } else if (v.phase === 'loot') {
       if (decent) organise(g, 4); else packLazy(g);
       if (!g.leave()) {
-        // Only a loose curse can hold us: drop things until it fits.
-        const curse = v.ground.find((i) => ITEMS[i.id].kind === 'curse')!;
-        const drop = v.pack.items.find((i) => ITEMS[i.id].kind !== 'curse' && !WEAPONS.includes(ITEMS[i.id].kind));
-        if (drop) g.lift(drop.uid);
-        for (let y = 0; y < PACK_H; y++) for (let x = 0; x < PACK_W; x++) g.place(curse.uid, x, y, 0);
+        makeRoom(g);
+        g.leave();
       }
     } else if (v.phase === 'shop') {
       if (decent) {
@@ -304,8 +317,7 @@ function play(seed: number, me: Who): Result {
         g.choose(decent ? ok[0]?.[1] ?? choices.length - 1 : ok[Math.floor(roll() * ok.length)]![1]);
       }
       if (decent) organise(g, 3); else packLazy(g);
-      // Clear out until the loose curse goes in.
-      while (!g.leave() && v.pack.items.some((i) => ITEMS[i.id].kind !== 'curse')) { g.lift(v.pack.items.filter((i) => ITEMS[i.id].kind !== 'curse').pop()!.uid); packLazy(g); }
+      if (!g.leave()) { makeRoom(g); g.leave(); }
     }
   }
   const v = g.view;
