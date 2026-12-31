@@ -279,7 +279,6 @@
 }
 .mp-stop--done { background: #a9987a; }
 .mp-stop--unknown { border-style: dashed; background: var(--mp-paper-hi); color: var(--mp-ink-soft); }
-@media (min-width: 1000px) and (min-height: 640px) { .mp-map__field { zoom: 1.6; } }
 .mp-stop--can { background: var(--mp-amber); box-shadow: 0 3px 0 var(--mp-ink); cursor: pointer; }
 .mp-stop--can:active { scale: 0.95; }
 @media (hover: hover) { .mp-stop--can:hover { background: #ffc766; } }
@@ -447,16 +446,17 @@
   border-radius: 3px;
   background: var(--mp-ink);
   color: #fff;
-  font: 800 11px/14px ui-monospace, Menlo, Consolas, monospace;
+  font: 800 clamp(11px, calc(var(--cell, 50px) * 0.19), 22px)/1.27 ui-monospace, Menlo, Consolas, monospace;
   white-space: nowrap;
   pointer-events: none;
 }
+.mp-badge svg.icon { width: 0.95em; height: 0.95em; }
 .mp-badge--cost { background: var(--mp-amber); color: var(--mp-ink); border: 1px solid var(--mp-ink); }
 .mp-badge--num { translate: -100% -100%; flex-direction: column; align-items: flex-end; gap: 0; }
 .mp-badge--num b { display: inline-flex; align-items: center; gap: 2px; }
 .mp-badge--charge { translate: -100% 0; background: var(--mp-paper-hi); color: var(--mp-ink); border: 1px solid var(--mp-ink); }
 .mp-pips { display: inline-flex; gap: 2px; }
-.mp-pips i { width: 4px; height: 8px; background: var(--mp-ink); }
+.mp-pips i { width: 0.36em; height: 0.73em; background: var(--mp-ink); }
 
 .mp-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
 .mp-links path { stroke: var(--mp-amber); stroke-width: 3; stroke-dasharray: 6 4; filter: drop-shadow(0 0 2px var(--mp-ink)); }
@@ -591,6 +591,65 @@
 }
 @media (max-width: 380px) {
   .mp-actions .mp-btn { gap: 4px; font-size: 0.75rem; }
+}
+
+/* ---------- Roomy: a desktop window ---------- */
+@media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {
+  .murkpost { font-size: 16px; }
+  /* As wide as the satchel can use, once the tray and buttons have their height. */
+  .mp-dock { flex-basis: min(52vw, calc((100dvh - 260px) * 1.4 + 24px)); padding: 12px; }
+  .mp-pack { gap: 10px; }
+  .mp-note { padding: 6px 12px; font-size: 1.0625rem; }
+  .murkpost .mp-btn { min-height: var(--tap-lg); padding: 6px 16px; gap: 8px; font-size: 1.0625rem; }
+  .murkpost .mp-btn svg.icon { width: 24px; height: 24px; }
+  .mp-btn small { font-size: 0.9375rem; }
+  .mp-actions .mp-btn { min-height: 56px; }
+
+  .mp-tray { padding: 6px 8px 8px; }
+  .mp-tray__note { font-size: 0.9375rem; }
+  .mp-tray__list { gap: 12px; height: 128px; }
+  .mp-tray--empty { display: flex; align-items: center; justify-content: center; }
+  .mp-tray--empty .mp-tray__note { text-align: center; color: var(--mp-ink-soft); font-size: 1.0625rem; }
+  .mp-tray--empty .mp-tray__list { width: 0; padding: 0; }
+  .mp-loot { min-width: 104px; max-width: 190px; height: 122px; padding: 4px 8px; }
+  .mp-loot__name { font-size: 0.875rem; }
+
+  .mp-hud { gap: 8px; padding: 14px 14px 0; }
+  .mp-hp { flex-basis: 340px; height: 36px; font-size: 1.125rem; }
+  .mp-hp svg.icon { width: 20px; height: 20px; }
+  .mp-chips { gap: 6px; }
+  .mp-chip { padding: 3px 10px; font-size: 0.9375rem; }
+  .mp-chip svg.icon { width: 18px; height: 18px; }
+  .mp-where { font-size: 0.9375rem; }
+
+  /* Sheets end where their content does, so there's scene below instead of blank paper. */
+  .mp-sheet { inset: 132px 14px 14px; }
+  .mp-sheet:not(.mp-map) { bottom: auto; max-height: calc(100% - 146px); }
+  .mp-sheet__head { padding: 8px 10px 10px 16px; }
+  .mp-sheet__title { font-size: 1.25rem; }
+  .mp-sheet__body { gap: 12px; padding: 14px 16px 18px; font-size: 1.0625rem; }
+  .mp-sheet__meta { font-size: 1rem; }
+  .mp-shop__list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .murkpost .mp-buy { padding-inline: 6px; white-space: nowrap; }
+  .mp-shop__list li { flex-direction: column; align-items: stretch; }
+  .mp-ware { flex-direction: column; justify-content: space-between; min-height: 164px; padding: 14px 8px 10px; text-align: center; font-weight: 700; }
+  .murkpost .mp-choice { column-gap: 16px; padding: 14px 18px; }
+  .murkpost .mp-choice svg.icon { width: 40px; height: 40px; }
+
+  .mp-foe { width: 136px; gap: 4px; padding: 5px 6px; font-size: 0.875rem; }
+  .mp-foe__intent { font-size: 1.25rem; }
+  .mp-foe__intent svg.icon { width: 22px; height: 22px; }
+  .mp-foe__extras .mp-chip { font-size: 0.8125rem; }
+  .mp-herotag { padding: 3px 12px; font-size: 1.125rem; }
+  .mp-herotag svg.icon { width: 20px; height: 20px; }
+  .mp-card { width: min(100%, 480px); max-height: min(340px, 100%); }
+  .mp-card h3 { font-size: 1.125rem; }
+  .mp-card__facts { font-size: 0.9375rem; }
+  .mp-card__body { font-size: 1rem; }
+  .mp-hint { padding: 8px 16px; font-size: 1.0625rem; }
+  .mp-toast { font-size: 1.0625rem; }
+  .mp-form { width: min(100%, 480px); }
+  .murkpost .mp-how { font-size: 1rem; }
 }
 
 @keyframes mp-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }

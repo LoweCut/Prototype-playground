@@ -6,7 +6,7 @@ import { FOES } from '../data/foes';
 import { ITEMS } from '../data/items';
 import { describe } from '../sim/words';
 import type { Foe, Game, GameView, ItemId, Statuses, Status } from '../types';
-import { button, DISTRICTS, itemArt, KIND_NAME, setText, STATUS_NAME, type Ctx, type Hooks, type Icons, type SoundName } from './common';
+import { button, DISTRICTS, itemArt, KIND_NAME, roomy, roomyQuery, setText, STATUS_NAME, type Ctx, type Hooks, type Icons, type SoundName } from './common';
 import { MapView } from './map';
 import { PackView } from './pack';
 import { Overlay, Rooms, type Settings } from './screens';
@@ -90,6 +90,8 @@ export class Interface {
       sound: (name) => this.hooks.sound(name),
       toast: (text) => this.toast(text),
     };
+    // Pictures are drawn at a size, so redraw them when the window crosses the line.
+    roomyQuery.addEventListener('change', () => { if (this.view && !this.locked) this.sync(this.view); }, { signal });
     let saved: unknown;
     try { saved = JSON.parse(localStorage.getItem(HINT_KEY) ?? '[]'); } catch { saved = []; }
     this.done = new Set(Array.isArray(saved) ? (saved as Hint[]) : []);
@@ -359,7 +361,7 @@ export class Interface {
       this.ctx.run((g) => g.sell(uid));
     }, 'mp-buy'));
     this.card.replaceChildren(
-      el('header', {}, itemArt(this.ctx.icons, id, 0, 14),
+      el('header', {}, itemArt(this.ctx.icons, id, 0, roomy() ? 26 : 14),
         el('div', {}, el('h3', {}, def.name), el('p', { className: `mp-card__facts mp-rarity--${def.rarity}` }, facts.join(' · '))),
         ...(pinned ? [close] : [])),
       body);
